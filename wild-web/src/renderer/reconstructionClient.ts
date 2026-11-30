@@ -19,6 +19,7 @@ let cacheBytes = 0
 export function clearReconstructionCache(): void {
   cache.clear()
   cacheBytes = 0
+  worker?.postMessage({ type: 'clear-cache' })
 }
 
 /** 已离开的会话不再占用 Worker；下一次请求按需重建 Worker。 */

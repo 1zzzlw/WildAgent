@@ -51,7 +51,7 @@
             <span class="message-role">{{ getRoleLabel(message.role) }}</span>
             <span class="message-time">{{ formatTime(message.timestamp) }}</span>
           </div>
-          <div class="message-content" v-html="renderMarkdown(message.content)"></div>
+          <div class="message-content" v-html="renderMarkdown(message)"></div>
           <div
             v-if="message.role === 'agent' && (message.cited_chunk_ids?.length || message.evidence_status === 'insufficient')"
             class="rag-evidence"
@@ -261,11 +261,23 @@ const md = new MarkdownIt({
   },
 })
 
-function renderMarkdown(content: string): string {
-  return md.render(content)
+// 每条消息只保留当前文本的解析结果；消息离开会话后可以连同缓存一起回收。
+let markdownCache = new WeakMap<ChatMessage, { content: string; html: string }>()
+
+function renderMarkdown(message: ChatMessage): string {
+  const cached = markdownCache.get(message)
+  if (cached?.content === message.content) return cached.html
+  const html = md.render(message.content)
+  markdownCache.set(message, { content: message.content, html })
+  return html
+}
+
+function clearMarkdownCache(): void {
+  markdownCache = new WeakMap()
 }
 
 const agentStore = useAgentStore()
+watch(() => agentStore.currentSessionId, clearMarkdownCache)
 const auth = useAuthStore()
 const sceneStore = useSceneStore()
 const workspaceStore = useWorkspaceStore()
@@ -517,6 +529,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  clearMarkdownCache()
   if (messagesRef.value) {
     messagesRef.value.removeEventListener('scroll', handleUserScroll)
   }

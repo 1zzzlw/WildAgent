@@ -29,6 +29,7 @@ import {
   parseBlueprint as coreParseBlueprint,
   reconstructEntity as coreReconstructEntity,
   getEngineCapabilities,
+  type ElementGeometryCache,
 } from 'wild-core/primitive'
 
 /**
@@ -63,12 +64,12 @@ export function parseWildBlueprint(jsonText: string): Blueprint {
  * @param blueprint - 已解析的 Blueprint
  * @returns Promise<ReconstructedEntity> 重建后的实体数据
  */
-export async function reconstructWildEntity(blueprint: Blueprint): Promise<ReconstructedEntity> {
+export async function reconstructWildEntity(blueprint: Blueprint, geometryCache?: ElementGeometryCache): Promise<ReconstructedEntity> {
   try {
     // 高级组合构件先展开为 Core 已支持的基础元素；源 Blueprint 保持不变。
     const compilation = compileBlueprintComponents(blueprint as any)
     const validationIssues = validateBlueprint(blueprint, compilation)
-    const coreEntity = await coreReconstructEntity(compilation.blueprint)
+    const coreEntity = await coreReconstructEntity(compilation.blueprint, geometryCache)
     const reconstruction = buildReconstructionDiagnostics(
       blueprint as unknown as Record<string, any>,
       coreEntity.meshes,

@@ -28,6 +28,10 @@ export class WorldVisibilityRuntime {
   private readonly point = new THREE.Vector3()
   private readonly cameraPosition = new THREE.Vector3()
   private readonly cameraDirection = new THREE.Vector3()
+  private readonly edge = new THREE.Vector3()
+  private readonly cross = new THREE.Vector3()
+  private readonly towardCamera = new THREE.Vector3()
+  private readonly projections = new WeakMap<THREE.Vector3[], Occluder>()
 
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, draw: () => void): void {
     this.stats.tested = this.stats.occluded = this.stats.occluders = 0
@@ -72,20 +76,34 @@ export class WorldVisibilityRuntime {
       // 矩阵 Frobenius 范数提供保守的缩放上界，包含非均匀缩放与剪切。
       if (sphere && sphere.radius * scaleBound < 1.2) continue
       const cached = this.bounds(mesh)
+      const determinantSign = Math.sign(mesh.matrixWorld.determinant())
       for (const triangle of cached.triangles) {
         const [a,b,c] = triangle
-        const towardCamera = camera instanceof THREE.OrthographicCamera ? this.cameraDirection : this.cameraPosition.clone().sub(a)
-        const facing = new THREE.Vector3().subVectors(b,a).cross(new THREE.Vector3().subVectors(c,a))
-          .dot(towardCamera) * Math.sign(mesh.matrixWorld.determinant())
+        const towardCamera = camera instanceof THREE.OrthographicCamera ? this.cameraDirection : this.towardCamera.subVectors(this.cameraPosition,a)
+        const facing = this.edge.subVectors(b,a).cross(this.cross.subVectors(c,a))
+          .dot(towardCamera) * determinantSign
         if ((mesh.material as THREE.Material).side === THREE.FrontSide && facing <= 0) continue
-        const points = triangle.map(vertex => vertex.clone().applyMatrix4(this.viewProjection))
+        let projected = this.projections.get(triangle)
+        if (!projected) {
+          projected = { mesh, points: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], far: 0, area: 0 }
+          this.projections.set(triangle, projected)
+        }
+        const points = projected.points
+        let far = -Infinity
+        const view = camera.matrixWorldInverse.elements
+        for (let i=0; i<3; i++) {
+          const vertex = triangle[i]!
+          points[i]!.copy(vertex).applyMatrix4(this.viewProjection)
+          far = Math.max(far, -(view[2]*vertex.x + view[6]*vertex.y + view[10]*vertex.z + view[14]))
+        }
         if (points.some(p => p.z <= -1 || p.z >= 1)) continue
         if (points.every(p => p.x < -1) || points.every(p => p.x > 1)
           || points.every(p => p.y < -1) || points.every(p => p.y > 1)) continue
         const area = Math.abs((points[1].x-points[0].x)*(points[2].y-points[0].y)-(points[1].y-points[0].y)*(points[2].x-points[0].x))
         if (area < .005) continue
-        const far = Math.max(...triangle.map(vertex => -vertex.clone().applyMatrix4(camera.matrixWorldInverse).z))
-        occluders.push({ mesh, points, far, area })
+        projected.far = far
+        projected.area = area
+        occluders.push(projected)
       }
     }
     // 大面优先；限制判断预算，小构件不适合作遮挡体。
@@ -157,7 +175,8 @@ export class WorldVisibilityRuntime {
     for (let i=0; i<8; i++) {
       const {min,max} = bounds
       this.point.set(i&1 ? max.x:min.x, i&2 ? max.y:min.y, i&4 ? max.z:min.z)
-      const depth = -this.point.clone().applyMatrix4(camera.matrixWorldInverse).z
+      const view = camera.matrixWorldInverse.elements
+      const depth = -(view[2]*this.point.x + view[6]*this.point.y + view[10]*this.point.z + view[14])
       this.point.applyMatrix4(this.viewProjection)
       if (this.point.z <= -1 || this.point.z >= 1) return null
       result.minX=Math.min(result.minX,this.point.x); result.maxX=Math.max(result.maxX,this.point.x)
@@ -178,9 +197,10 @@ export class WorldVisibilityRuntime {
       if (!nextSign || sign && sign!==nextSign) return false
       sign=nextSign
       const margin=.002 * Math.hypot(dx,dy)
-      for (const x of [p.minX,p.maxX]) for (const y of [p.minY,p.maxY]) {
-        if ((dx*(y-a.y)-dy*(x-a.x))*sign <= margin) return false
-      }
+      // 边函数对 x/y 是线性的；取系数方向上的最小角点，等价于检查全部四角。
+      const x = -dy*sign < 0 ? p.maxX : p.minX
+      const y = dx*sign < 0 ? p.maxY : p.minY
+      if ((dx*(y-a.y)-dy*(x-a.x))*sign <= margin) return false
     }
     return true
   }

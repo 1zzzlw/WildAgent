@@ -11,6 +11,8 @@ import { generateArchitecturalSurfaceAttributes, generatePlanarUVs, scaleMetricU
 import { applyMaterials } from './materials/apply';
 import { getElementBuilder } from './registry';
 import { normalizeBlueprintInput } from './parser';
+import { ElementGeometryCache } from './geometryCache';
+export { ElementGeometryCache } from './geometryCache';
 export { parseBlueprint, normalizeBlueprintInput } from './parser';
 export { resolveSpatialRelations } from './resolver';
 export { getEngineCapabilities, registerElementBuilder } from './registry';
@@ -229,7 +231,7 @@ function bakeProceduralColors(meshes: MeshData[], materialParams: MaterialParams
 }
 
 // ─── 主入口 ───────────────────────────────────────
-export async function reconstructEntity(bp: Blueprint): Promise<ReconstructedEntity> {
+export async function reconstructEntity(bp: Blueprint, geometryCache?: ElementGeometryCache): Promise<ReconstructedEntity> {
   bp = normalizeBlueprintInput(bp) as Blueprint;
   const diagnostics: EngineDiagnostic[] = [];
   // 1. 展开模板
@@ -291,7 +293,10 @@ export async function reconstructEntity(bp: Blueprint): Promise<ReconstructedEnt
       || Boolean(material?.surfacePattern)
       || Boolean(material?.textureSet && bp.assets?.[material.textureSet]?.realWorldSizeMeters);
     try {
-      meshes = el.type === 'solid' && solidEvaluator ? solidEvaluator.build(el) : registration.build(el, metricUVs);
+      // 布尔实体还依赖 evaluator 的操作数图；沿用完整求值，不使用单实体缓存。
+      meshes = el.type === 'solid' && solidEvaluator ? solidEvaluator.build(el)
+        : geometryCache && el.type !== 'solid' ? geometryCache.build(el, metricUVs, registration.build)
+        : registration.build(el, metricUVs);
     } catch (buildError) {
       diagnostics.push({
         level: 'error',
