@@ -47,7 +47,8 @@ try {
   const { MaterialCache } = await vite.ssrLoadModule('/src/renderer/materialAdapter.ts')
   const { buildComponentEntries } = await vite.ssrLoadModule('/src/wild/componentDisplay.ts')
   let renders = 0
-  runtime.configureElementBehaviorRendering(() => renders++)
+  const reportedProblems = []
+  runtime.configureElementBehaviorRendering(() => renders++, message => reportedProblems.push(message))
   const source = (src, type = 'video_screen') => ({ meta: { version: '1.1', type: 'asset', name: 'behavior' },
     geometry: { elements: [], components: [{ type, id: 'screen', position: [0, 0, 0], src }] }, materials: {} })
   const build = async input => {
@@ -106,6 +107,20 @@ try {
   assert.match(runtime.elementBehaviorLabel(blank.getObjectByName('screen__screen')), /填写/)
   renderer.clearSceneObjectResources(blank)
 
+  for (const src of [
+    'https://www.bilibili.com/video/BV1mF1ozBEeH/',
+    '【每日精选】 https\\://www\\.bilibili.com/video/BV1mF1ozBEeH/?share_source=copy_web，',
+    'https://b23.tv/example',
+    'https://player.bilibili.com/player.html?bvid=BV1mF1ozBEeH',
+  ]) {
+    const before = players.length
+    const group = renderer.createSceneGroupFromEntity(await build(source(src)))
+    assert.equal(players.length, before, '播放页不应作为媒体文件请求')
+    renderer.toggleRuntimeInteraction(group.getObjectByName('screen__screen'))
+    assert.match(reportedProblems.at(-1), /B 站.*视频文件直链/)
+    renderer.clearSceneObjectResources(group)
+  }
+
   frameCallbacks = false
   const fallback = renderer.createSceneGroupFromEntity(await build(source('/fallback.webm')))
   const fallbackScreen = fallback.getObjectByName('screen__screen')
@@ -113,6 +128,7 @@ try {
   renderer.toggleRuntimeInteraction(fallbackScreen)
   await Promise.resolve(); await Promise.resolve()
   assert.equal(fallbackScreen.userData.mediaState, 'error')
+  assert.match(reportedProblems.at(-1), /跨域访问权限/)
   rejectPlay = false
   renderer.toggleRuntimeInteraction(fallbackScreen)
   await Promise.resolve()

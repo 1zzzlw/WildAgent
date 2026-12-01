@@ -20,6 +20,7 @@ import { useSceneStore } from '../../stores/sceneStore'
 import { useSelectionStore } from '../../stores/selectionStore'
 import { useBlockPlacementStore } from '../../stores/blockPlacementStore'
 import { useUIStore } from '../../stores/uiStore'
+import { FlightCamera } from '../../renderer/flightCamera'
 import { useWorldPackageStore } from '../../stores/worldPackageStore'
 import { useRenderPanelStore } from '../../stores/renderPanelStore'
 import { useAuthStore } from '../../stores/authStore'
@@ -81,7 +82,7 @@ import { applyWorldRenderQuality, configureWorldRenderer, resolveWorldIlluminati
 import { FixtureLightingRuntime } from '../../renderer/fixtureLightingRuntime'
 import { resolveBuildingApproach, type BuildingApproach } from '../../renderer/buildingApproach'
 import { isMechanismControl, tickMechanisms } from '../../renderer/mechanismRuntime'
-import { tickElementBehaviors } from '../../renderer/elementBehaviorRuntime'
+import { configureElementBehaviorRendering, tickElementBehaviors } from '../../renderer/elementBehaviorRuntime'
 import { WaterReflectionRuntime } from '../../renderer/waterReflectionRuntime'
 import {
   CAMERA_PRESETS,
@@ -126,6 +127,7 @@ const worldPackageStore = useWorldPackageStore()
 const renderPanel = useRenderPanelStore()
 const auth = useAuthStore()
 const roaming = useCharacterRoamingStore()
+let flightCamera: FlightCamera | null = null
 let characterRoaming: CharacterRoamingRuntime | null = null
 let roamingControlState: { orbitEnabled: boolean; transformEnabled: boolean } | null = null
 
@@ -275,6 +277,7 @@ onActivated(() => {
 })
 onDeactivated(() => {
   renderLoopActive = false
+  uiStore.flightCameraActive = false
   if (animationFrameId !== null) cancelAnimationFrame(animationFrameId)
   animationFrameId = null
   weatherClock.stop()
@@ -301,6 +304,7 @@ watch([
 })
 watch(() => sceneStore.document?.id, () => {
   placement.cancel()
+  uiStore.flightCameraActive = false
   roaming.stop()
   hasFramedScene = false
   hasNavigatedScene = false
@@ -325,6 +329,7 @@ watch(() => placement.request, request => {
   placementPreview?.clear()
   pointerDownPosition = null
   if (request) {
+    uiStore.flightCameraActive = false
     roaming.stop()
     viewMode.value = 'editor'
     renderPanel.showEdges = false
@@ -352,12 +357,38 @@ watch([
 ], persistEditorWorldState)
 
 watch(() => roaming.active, enabled => {
-  if (enabled) finishEntrance()
+  if (enabled) {
+    uiStore.flightCameraActive = false
+    finishEntrance()
+  }
   if (enabled) startCharacterRoaming()
   else stopCharacterRoaming()
 }, { flush: 'sync' })
 watch(() => roaming.view, view => characterRoaming?.setView(view))
 watch(() => roaming.captureNonce, () => characterRoaming?.capturePointer(), { flush: 'sync' })
+
+watch(() => uiStore.flightCameraActive, active => {
+  if (active) {
+    if (!camera || !renderer || !controls || transformControls?.dragging) {
+      uiStore.flightCameraActive = false
+      return
+    }
+    roaming.stop()
+    placement.cancel()
+    finishEntrance()
+    pointerDownPosition = null
+    componentTransformEnabled = false
+    clearComponentTransformControl()
+    controls.enabled = false
+    flightCamera = new FlightCamera(camera, renderer.domElement, markNeedsRender)
+  } else {
+    flightCamera?.dispose()
+    flightCamera = null
+    if (controls) controls.enabled = true
+  }
+  syncSelectionHighlights()
+  markNeedsRender()
+}, { flush: 'sync' })
 
 function startCharacterRoaming() {
   placement.cancel()
@@ -484,7 +515,7 @@ watch(() => renderPanel.presetRequest, request => {
 
 function frameSelection() {
   finishEntrance()
-  if (roaming.active) return
+  if (roaming.active || flightCamera) return
   if (!selectionStore.hasSelection || !sceneGroup) { resetViewToPreset(); return }
   sceneGroup.updateMatrixWorld(true)
   const bounds = collectElementBounds(translationRenderedIds(selectionStore.selectedIds))
@@ -524,6 +555,7 @@ function initThreeJS() {
   })
   configureWorldRenderer(renderer)
   configureMaterialRendering(renderer.capabilities.getMaxAnisotropy(), markNeedsRender)
+  configureElementBehaviorRendering(markNeedsRender, message => ElMessage.warning(message))
   configureKtx2Rendering(renderer)
 
   scene = new THREE.Scene()
@@ -718,7 +750,9 @@ function renderFrame() {
   const avatarWasVisible = characterRoaming?.avatar.visible ?? false
   const characterAnimating = characterRoaming?.tick(delta) ?? false
   const avatarVisibilityChanged = avatarWasVisible !== (characterRoaming?.avatar.visible ?? false)
-  const controlsAnimating = !roaming.active && (controls?.update() ?? false)
+  const flightAnimating = flightCamera?.tick(delta) ?? false
+  const controlsAnimating = !roaming.active && !flightCamera && (controls?.update() ?? false)
+  if (flightAnimating) needsRender = true
   if (characterAnimating || mechanismAnimating || entranceAnimating) needsRender = true
   // 锁鼠只代表相机仍需逐帧响应，不代表世界几何发生变化。
   // 第一视角隐藏人物后，转头/行走不应反复重画整栋建筑和室内灯的阴影。
@@ -749,7 +783,7 @@ function renderFrame() {
   const weatherAnimating = weatherVisuals?.tick(delta) ?? false
   if (weatherAnimating || controlsAnimating || behaviorAnimating) needsRender = true
   // 自动旋转：相机每帧都在动，保持渲染循环不进入休眠。
-  if (renderPanel.autoRotate && !roaming.active) needsRender = true
+  if (renderPanel.autoRotate && !roaming.active && !flightCamera) needsRender = true
   // 按需渲染休眠后的第一帧包含较长空闲时间，不能拿它计算实时 FPS。
   if (continuousFrame && delta > 0.0005) {
     fpsSmoothed = fpsSmoothed * 0.9 + (1 / delta) * 0.1
@@ -767,7 +801,7 @@ function renderFrame() {
     publishRenderStats()
   }
   continuousFrame = entranceAnimating || mechanismAnimating || behaviorAnimating || characterRoaming?.locked === true
-    || controlsAnimating || weatherAnimating || effectsAnimating || needsRender
+    || flightCamera?.moving || controlsAnimating || weatherAnimating || effectsAnimating || needsRender
   if (continuousFrame) {
     scheduleRenderFrame()
   }
@@ -932,7 +966,7 @@ function updateScene() {
 
 function playEntrance() {
   if (!renderPanel.entranceEnabled || !sceneStore.reconstructed?.meshes.length
-    || sceneStore.isReconstructing || roaming.active || placement.request || transformControls?.dragging) return
+    || sceneStore.isReconstructing || roaming.active || flightCamera || placement.request || transformControls?.dragging) return
   const entrance = worldRuntime?.getInstance('editor:active-blueprint')?.assembly
   if (!entrance) return
   entrance.start()
@@ -1050,7 +1084,7 @@ async function commitPlacement() {
 
 function handlePointerDown(event: PointerEvent) {
   finishEntrance()
-  if (roaming.active) return
+  if (roaming.active || flightCamera) return
   lastPointerSelectionId = null
   if (renderPanel.showEdges) return
   // 线框模式下建筑本体隐藏；展示模式仍允许设备按钮接收点击。
@@ -1069,7 +1103,7 @@ function handlePointerUp(event: PointerEvent) {
     if (event.button === 0 && start && Math.hypot(event.clientX - start.x, event.clientY - start.y) <= 5) void commitPlacement()
     return
   }
-  if (roaming.active) return
+  if (roaming.active || flightCamera) return
   if (renderPanel.showEdges) return
   if (suppressSelectionClick) {
     suppressSelectionClick = false
@@ -1129,7 +1163,7 @@ function handlePointerCancel() {
 /** 双击命中的构件启用移动轴；Shift 双击保留多选，Ctrl/Meta 切换选择不启用。 */
 function handleDoubleClick(event: MouseEvent) {
   if (placement.request) return
-  if (roaming.active) return
+  if (roaming.active || flightCamera) return
   if (viewMode.value === 'presentation' || renderPanel.showEdges
     || event.button !== 0 || event.ctrlKey || event.metaKey
     || !lastPointerSelectionId
@@ -1146,7 +1180,7 @@ function handleContextMenu(event: MouseEvent) {
     placement.cancel()
     return
   }
-  if (roaming.active) return
+  if (roaming.active || flightCamera) return
   if (renderPanel.showEdges) return
   if (!renderer || !camera || !sceneGroup) return
   const rect = renderer.domElement.getBoundingClientRect()
@@ -1198,7 +1232,7 @@ function getIntersectionElementId(intersection: THREE.Intersection): string | nu
 function syncSelectionHighlights() {
   clearSelectionHelpers()
   if (
-    roaming.active
+    roaming.active || flightCamera
     || viewMode.value === 'presentation'
     || renderPanel.showEdges
     || !scene
@@ -1273,7 +1307,7 @@ function syncComponentTransformControl() {
   clearComponentTransformControl()
   if (!sceneStore.canModifyManually) return
   if (
-    roaming.active
+    roaming.active || flightCamera
     || viewMode.value === 'presentation'
     || renderPanel.showEdges
     || !componentTransformEnabled
@@ -1716,7 +1750,7 @@ function updateLightingToBounds(center: THREE.Vector3, size: THREE.Vector3) {
 }
 
 function frameCameraToBounds(center: THREE.Vector3, size: THREE.Vector3) {
-  if (roaming.active) return
+  if (roaming.active || flightCamera) return
   if (!camera || !controls) return
   const preset = CAMERA_PRESETS[cameraPresetId.value]
   camera.fov = preset.fov
@@ -1913,7 +1947,7 @@ function applyEdgeMode() {
 
 function resetViewToPreset() {
   finishEntrance()
-  if (roaming.active) return
+  if (roaming.active || flightCamera) return
   if (hasSceneBounds) {
     frameCameraToBounds(sceneBoundsCenter, sceneBoundsSize)
     return
@@ -1992,6 +2026,7 @@ function markShadowsDirty() {
 }
 
 function cleanup() {
+  uiStore.flightCameraActive = false
   placement.cancel()
   placementUpdate++
   placementPreview?.dispose()
@@ -2060,6 +2095,7 @@ function cleanup() {
   postProcessing?.dispose()
   postProcessing = null
   configureMaterialRendering(1)
+  configureElementBehaviorRendering(() => {})
   disposeKtx2Rendering()
   worldLookRuntime.setActivationContext(undefined)
   if (renderer) renderer.dispose()

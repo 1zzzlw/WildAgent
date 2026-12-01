@@ -2,6 +2,27 @@ import * as THREE from 'three'
 import type { ExtensionElementBehavior } from 'wild-core/types'
 import type { ElementBehaviorContext, ElementBehaviorInstance } from './elementBehaviorRuntime'
 
+const PLAYBACK_ERROR = '视频无法播放。请检查直链、视频格式和服务器的跨域访问权限。'
+
+function sourceProblem(src: string): string {
+  if (!src) return '请先填写视频文件直链，例如可跨域读取的 MP4 或 WebM。'
+  // 分享内容可能带标题、Markdown 转义或中文标点，仅提取链接用于识别 B 站分享页。
+  const sharedUrl = src.replace(/\\([.:/])/g, '$1').match(/https?:\/\/[^\s<>"，。]+/i)?.[0]
+  if (sharedUrl) {
+    try {
+      const url = new URL(sharedUrl)
+      const { hostname, pathname } = url
+      const sitePage = ['bilibili.com', 'www.bilibili.com', 'm.bilibili.com'].includes(hostname)
+        && /^\/(video|bangumi\/play)(\/|$)/.test(pathname)
+      if (sitePage || hostname === 'b23.tv' || hostname === 'player.bilibili.com') {
+        return '这是 B 站播放页或分享链接。3D 屏幕需要可跨域读取的视频文件直链（MP4 或 WebM）。'
+      }
+    } catch { /* 由下面的地址检查或浏览器播放结果提供提示。 */ }
+    if (!/^https?:\/\//i.test(src)) return '请只填写视频资源地址，去掉分享标题和转义符。'
+  }
+  return ''
+}
+
 /** Three 0.160 的 VideoTexture 帧回调无法取消，改由行为实例持有并释放回调。 */
 class ManagedVideoTexture extends THREE.Texture {
   readonly isVideoTexture = true
@@ -36,8 +57,9 @@ export function createVideoBehavior(
   mesh.material = screen
   mesh.userData.ownsMaterial = true
   const label = '右键 · 播放/暂停视频'
-  if (!src) {
-    return { label: '请先填写视频资源地址', interact: () => {}, dispose: () => {} }
+  const problem = sourceProblem(src)
+  if (problem) {
+    return { label: problem, interact: () => context.reportProblem(problem), dispose: () => {} }
   }
 
   // 建筑 UV 使用米制平铺；视频按表面两条主轴归一化，完整映射到屏幕。
@@ -80,6 +102,7 @@ export function createVideoBehavior(
   }
   const status = (event?: Event) => {
     if (disposed) return
+    if (event?.type === 'error' && playRequested) context.reportProblem(PLAYBACK_ERROR)
     if (event?.type === 'pause' || video.ended || video.error) playRequested = false
     if (video.error) mesh.userData.mediaError = video.error.message
     if (video.readyState >= video.HAVE_CURRENT_DATA) texture.needsUpdate = true
@@ -100,6 +123,7 @@ export function createVideoBehavior(
       playRequested = false
       mesh.userData.mediaState = 'error'
       mesh.userData.mediaError = error instanceof Error ? error.message : String(error)
+      context.reportProblem(PLAYBACK_ERROR)
       context.requestRender()
     })
   }
@@ -109,8 +133,12 @@ export function createVideoBehavior(
   mesh.userData.mediaState = 'paused'
   if (behavior.config.autoplay === true) play()
   return {
-    get label() { return mesh.userData.mediaError ? '视频不可播放，请检查资源地址与访问权限' : label },
+    get label() { return mesh.userData.mediaError ? PLAYBACK_ERROR : label },
     interact() {
+      if (video.error) {
+        context.reportProblem(PLAYBACK_ERROR)
+        return
+      }
       if (playRequested || !video.paused) {
         playRequested = false
         playGeneration++

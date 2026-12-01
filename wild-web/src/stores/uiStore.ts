@@ -16,6 +16,7 @@ export const useUIStore = defineStore('ui', () => {
   const sidebarHidden = ref(false)
   const panelWidth = ref(Number.isFinite(preferences.width) ? Math.min(760, Math.max(300, preferences.width)) : 360)
   const viewportFocused = ref(false)
+  const flightCameraActive = ref(false)
   const shortcutsVisible = ref(false)
   const sessionPickerVisible = ref(false)
   const animationsEnabled = true
@@ -35,6 +36,6 @@ export const useUIStore = defineStore('ui', () => {
   watch([activePanel, panelOpen, panelWidth], ([panel, open, width]) => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ panel, open, width })) } catch { /* 偏好存储不可用。 */ }
   })
-  return { activePanel, panelOpen, panelWidth, sidebarHidden, viewportFocused, shortcutsVisible, sessionPickerVisible,
+  return { activePanel, panelOpen, panelWidth, sidebarHidden, viewportFocused, flightCameraActive, shortcutsVisible, sessionPickerVisible,
     animationsEnabled, soundsEnabled, openPanel, selectPanel, setPanelWidth }
 })

@@ -7,22 +7,28 @@
       <main ref="viewportRef" class="viewport-container" aria-label="建筑渲染视口">
         <CanvasViewport />
         <ViewportToolDock v-show="!roaming.active" />
-        <button v-if="ui.sidebarHidden && !ui.viewportFocused && !roaming.active" class="restore-sidebar" type="button"
+        <button v-if="ui.sidebarHidden && !ui.viewportFocused && !roaming.active && !ui.flightCameraActive" class="restore-sidebar" type="button"
           aria-label="显示侧栏" title="显示侧栏" @click="ui.sidebarHidden = false"><el-icon><DArrowRight /></el-icon></button>
         <CharacterRoamingPanel>
+          <button class="flight-camera-toggle" type="button" aria-label="摄像机模式" :aria-pressed="ui.flightCameraActive"
+            title="W/A/S/D 移动 · 空格上升 · Shift 下降 · 右键拖动转向 · Esc 退出"
+            @click="ui.flightCameraActive = !ui.flightCameraActive">
+            <el-icon><VideoCamera /></el-icon><span>摄像机</span>
+          </button>
           <button class="viewport-expand" type="button" :aria-label="ui.viewportFocused ? '退出渲染全屏' : '渲染界面全屏'"
             :aria-pressed="ui.viewportFocused" aria-keyshortcuts="Shift+F" :title="ui.viewportFocused ? '退出全屏 · Esc' : '渲染界面全屏 · Shift+F'"
             @click="ui.viewportFocused = !ui.viewportFocused">
             <el-icon><FullScreen /></el-icon><span>{{ ui.viewportFocused ? '退出全屏' : '全屏' }}</span>
           </button>
         </CharacterRoamingPanel>
+        <p v-if="ui.flightCameraActive" class="camera-controls" role="status">W/A/S/D 移动 · 空格上升 · Shift 下降 · 右键拖动转向 · Esc 退出</p>
       </main>
     </div>
   </div>
 </template>
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue'
-import { DArrowRight, FullScreen } from '@element-plus/icons-vue'
+import { DArrowRight, FullScreen, VideoCamera } from '@element-plus/icons-vue'
 import { agentBridge } from '../agent/agentBridge'
 import LoginGate from '../components/auth/LoginGate.vue'
 import { useAuthStore } from '../stores/authStore'
@@ -50,7 +56,7 @@ const render = useRenderPanelStore()
 const presence = usePresenceStore()
 const auth = useAuthStore()
 const roaming = useCharacterRoamingStore()
-const sidebarVisible = computed(() => !ui.viewportFocused && !ui.sidebarHidden && !roaming.active)
+const sidebarVisible = computed(() => !ui.viewportFocused && !ui.sidebarHidden && !roaming.active && !ui.flightCameraActive)
 const editorReady = ref(false)
 const viewportRef = ref<HTMLElement>()
 let nativeFullscreen = false
@@ -95,6 +101,7 @@ async function handleKeydown(event: KeyboardEvent) {
   const modifier = event.ctrlKey || event.metaKey
   if (modifier && event.key.toLowerCase() === 's') { event.preventDefault(); if (!workspace.isImporting) await workspace.saveScene(); return }
   if (roaming.active && roaming.locked) return
+  if (event.key === 'Escape' && ui.flightCameraActive) { ui.flightCameraActive = false; return }
   if (event.key === 'Escape') { ui.viewportFocused = false; return }
   if (typing) return
   if (modifier && event.key.toLowerCase() === 'b') {
@@ -151,5 +158,6 @@ onUnmounted(() => {
 .viewport-container:fullscreen { width: 100vw; height: 100dvh; }
 .restore-sidebar { position: absolute; left: 16px; bottom: 16px; z-index: 45; display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--studio-border); border-radius: 8px; color: var(--studio-text); background: var(--studio-glass); cursor: pointer; }
 .restore-sidebar:hover { background: var(--studio-hover); }
+.camera-controls { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 8px 12px; border-radius: 8px; background: var(--studio-glass); color: var(--studio-text); font-size: 12px; text-align: center; pointer-events: none; }
 @media (max-width: 760px) { .editor-main.with-sidebar { padding-left: 62px; } }
 </style>

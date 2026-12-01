@@ -50,6 +50,6 @@ const roaming = useCharacterRoamingStore()
 @media(max-width:760px){.character-roaming{right:8px;top:12px}.roaming-panel{max-width:245px;padding:11px}.roaming-actions{gap:5px}.roaming-actions button{padding:7px}}
 @media (max-width: 480px) {
   .roaming-launch, .viewport-operations :slotted(button) { min-width: 34px; padding: 0 6px; }
-  .roaming-launch span, .viewport-operations :deep(.viewport-expand span) { display: none; }
+  .roaming-launch span, .viewport-operations :deep(button > span:not(.el-icon)) { display: none; }
 }
 </style>

@@ -108,6 +108,7 @@ try {
     await p.wait(`!(${shown('.session-dialog')})`)
   }
   await p.wait('document.querySelector(".document-name").textContent==="切换目标"')
+  await p.wait('!document.querySelector(".el-message")')
   await click(exportButton)
   await p.wait(shown(glb))
   await screenshot('export')
@@ -131,6 +132,14 @@ try {
   await click('button[aria-label="渲染面板"]')
   await click('button[aria-label="渲染信息"]')
   assert.ok(await p.evaluate(shown('.render-control-root')))
+  const flightToggle = 'button[aria-label="摄像机模式"]'
+  await click(flightToggle)
+  assert.equal(await canvas('return s.uiStore.flightCameraActive && !s.controls.enabled'), true)
+  assert.equal(await p.evaluate(shown('.editor-dock')), false)
+  await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' })
+  await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' })
+  await p.wait(`${shown('.editor-dock')} && document.querySelector(${JSON.stringify(flightToggle)}).getAttribute('aria-pressed')==='false'`)
+  assert.equal(await canvas('return s.controls.enabled'), true)
   await click('button[aria-label="人物漫游"]')
   await p.wait('document.querySelector(".roaming-launch")?.getAttribute("aria-pressed")==="true"')
   assert.equal(await p.evaluate(shown('.editor-dock')), false)
