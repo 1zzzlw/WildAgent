@@ -23,6 +23,9 @@
       append-to-body
       @opened="searchInput?.focus()"
     >
+      <p v-if="scene.document?.dirty" class="session-save-notice" role="status">
+        <el-icon><WarningFilled /></el-icon>当前场景有未保存的修改。保存成功后才会切换会话。
+      </p>
       <div class="session-picker-tools">
         <el-input ref="searchInput" v-model="searchQuery" placeholder="搜索会话名称或 ID"
           :prefix-icon="Search" clearable aria-label="搜索会话" />
@@ -81,13 +84,15 @@
 import { ref, computed, watch } from 'vue'
 import { ElDialog, ElMessageBox, type InputInstance } from 'element-plus'
 import 'element-plus/es/components/dialog/style/css'
-import { ArrowDown, Plus, Search } from '@element-plus/icons-vue'
+import { ArrowDown, Plus, Search, WarningFilled } from '@element-plus/icons-vue'
 import { useAgentStore, formatRelativeTime } from '../../stores/agentStore'
 import type { SessionInfo } from '../../types/agent'
 import { useUIStore } from '../../stores/uiStore'
 import { useAuthStore } from '../../stores/authStore'
+import { useSceneStore } from '../../stores/sceneStore'
 import { usePresenceStore } from '../../extensions/presence/store'
 const auth = useAuthStore()
+const scene = useSceneStore()
 const presence = usePresenceStore()
 
 const agentStore = useAgentStore()
@@ -289,6 +294,18 @@ function sessionPresenceText(sessionId: string) {
 .dot-draft { background: var(--studio-warm); }
 .dot-generating { background: var(--studio-hover); }
 
+.session-save-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--studio-warm);
+  color: var(--studio-orange);
+  line-height: 1.5;
+}
+.session-save-notice .el-icon { flex: none; }
 .session-picker-tools {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

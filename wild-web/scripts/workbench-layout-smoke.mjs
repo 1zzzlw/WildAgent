@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { createServer } from 'vite'
+import { launchEditorBrowser } from './editor-browser.mjs'
+
+// 挂载真实工作台，通过隔离的 HTTP 数据验证界面和会话切换。
+const output = process.argv[2] || '../.workbuddy/editor-ui-20261201'
+const sample = JSON.parse(await readFile('scripts/fixtures/presentation.json', 'utf8'))
+const target = { ...sample, meta: { ...sample.meta, name: '切换目标' } }
+const primary = process.env.UI_BLUEPRINT ? JSON.parse(await readFile(process.env.UI_BLUEPRINT, 'utf8')) : sample
+const sessions = [primary, target].map((blueprint, index) => ({
+  session_id: `layout-${index}`, filename: `layout-${index}.wild`,
+  name: blueprint.meta.name, updated_at: Date.now() - index,
+}))
+let allowSave = true
+let writes = 0
+let guest = false
+const server = await createServer({
+  logLevel: 'error', server: { host: '127.0.0.1', port: 5192, strictPort: true },
+  plugins: [{ name: 'workbench-fixture', configureServer(server) {
+    server.middlewares.use((request, response, next) => {
+      const path = new URL(request.url, 'http://localhost').pathname
+      if (!path.startsWith('/api/')) return next()
+      let payload = {}
+      if (path === '/api/auth/session') payload = { id: 'layout-check', username: guest ? '访客' : 'zlw', role: guest ? 'guest' : 'editor', identity: guest ? 1 : 2 }
+      else if (path === '/api/sessions') payload = sessions
+      else if (path.startsWith('/api/scenes/') && request.method === 'PUT') {
+        writes++
+        if (!allowSave) { response.statusCode = 503; payload = { detail: '保存失败回归' } }
+      } else if (path === '/api/scenes/layout-0.wild') payload = primary
+      else if (path === '/api/scenes/layout-1.wild') payload = target
+      else if (path.endsWith('/messages') || path.endsWith('/turns')) payload = []
+      else if (path.startsWith('/api/sessions/')) payload = sessions.find(session => path.endsWith(session.session_id)) || {}
+      response.setHeader('Content-Type', 'application/json')
+      response.end(JSON.stringify(payload))
+    })
+  } }],
+})
+
+let browser
+try {
+  await mkdir(output, { recursive: true })
+  await server.listen()
+  browser = await launchEditorBrowser('http://127.0.0.1:5192/')
+  const p = browser.page
+  const shown = selector => `document.querySelector(${JSON.stringify(selector)})?.checkVisibility()`
+  const click = async selector => {
+    await p.wait(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el?.checkVisibility())return false;
+      const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})()`)
+    await p.click(selector)
+  }
+  const canvas = code => p.evaluate(`(async()=>{const s=document.querySelector('.canvas-viewport').__vueParentComponent.setupState;${code}})()`)
+  const screenshot = async name => {
+    await p.evaluate('Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect.getTiming().iterations)).map(a=>a.finished))')
+    await p.screenshot(`${output}/${name}.png`)
+  }
+  const exportButton = 'button[aria-label="导出"]'
+  const glb = '[role="menuitem"][aria-label="导出 GLB"]'
+  const wild = '[role="menuitem"][aria-label="导出 WILD"]'
+  const account = 'button[aria-label$="账号菜单"]'
+  const theme = '[role="menuitem"][aria-label="切换主题"]'
+  await p.wait('document.querySelector(".save-state")?.textContent.includes("已保存")')
+  await canvas("s.finishEntrance();s.applyTimePreset(true);s.renderPanel.requestPreset({type:'camera',value:'corner'})")
+  await canvas("s.renderPanel.requestPreset({type:'environment',value:'desert'})")
+  await canvas('await s.environmentRuntime.waitForPhotographicSky();s.environmentRuntime.flush()')
+  assert.equal(await p.evaluate('document.documentElement.dataset.theme'), 'dark')
+  assert.equal(await p.evaluate('document.querySelectorAll(".rail-group").length'), 3)
+  assert.ok(await p.evaluate(shown('.rail-stats')))
+  await p.wait('!document.querySelector(".el-notification")')
+  await screenshot('desktop')
+
+  await p.evaluate(`(()=>{const click=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(/\.(wild|glb)$/.test(this.download)){window.lastExport=this.download;return}click.call(this)}})()`)
+  await click(exportButton)
+  await p.wait(`${shown(wild)} && document.querySelector(${JSON.stringify(exportButton)}).getAttribute('aria-expanded') === 'true'`)
+  await click(wild)
+  await p.wait('window.lastExport?.endsWith(".wild")')
+  await p.wait(`!(${shown(glb)})`)
+  console.log('PASS file menu and WILD export')
+  await click(account)
+  await p.wait(shown(theme))
+  assert.equal(await p.evaluate('[...document.querySelectorAll("[role=menuitem]")].filter(e=>e.checkVisibility()).some(e=>e.textContent.includes("管理后台"))'), true)
+  await screenshot('account')
+  await click(theme)
+  assert.equal(await p.evaluate('document.documentElement.dataset.theme'), 'light')
+  await p.wait(`!(${shown(theme)})`)
+  await click(account)
+  await click(theme)
+  assert.equal(await p.evaluate('document.documentElement.dataset.theme'), 'dark')
+  await p.wait(`!(${shown(theme)})`)
+  await p.wait('!document.querySelector(".el-message")')
+  await click('button[aria-label="保存到服务器"]')
+  await p.wait('[...document.querySelectorAll(".el-message--success")].some(el=>el.textContent.includes("已保存到服务器"))')
+  assert.ok(writes > 0)
+
+  const sessionOption = '.session-select:not([aria-current="true"])'
+  await canvas('s.sceneStore.document.dirty=true')
+  for (const saving of [false, true]) {
+    allowSave = saving
+    await click('button.document-title')
+    await p.wait(shown('.session-save-notice'))
+    if (!saving) await screenshot('session')
+    await click(sessionOption)
+    if (!saving) {
+      await p.wait('!!document.querySelector(".el-message--error")')
+      assert.equal(await canvas('return s.sceneStore.document.dirty'), true)
+      assert.equal(await p.evaluate('document.querySelector(".document-name").textContent'), sessions[0].name)
+    }
+    await p.wait(`!(${shown('.session-dialog')})`)
+  }
+  await p.wait('document.querySelector(".document-name").textContent==="切换目标"')
+  await click(exportButton)
+  await p.wait(shown(glb))
+  await screenshot('export')
+  await click(glb)
+  await p.wait('window.lastExport?.endsWith(".glb")', 60000)
+  console.log('PASS theme, save, guarded session switch and GLB export')
+
+  await click('button[aria-label="隐藏侧栏"]')
+  assert.equal(await p.evaluate(shown('.editor-dock')), false)
+  await click('button[aria-label="显示侧栏"]')
+  await click('button[aria-label="视口"]')
+  await click('button[aria-label="场景环境"]')
+  await click('button[aria-label="场景环境：雪山"]')
+  await p.wait('document.querySelector("button[aria-label=\'场景环境：雪山\']").getAttribute("aria-pressed")==="true"')
+  await screenshot('viewport')
+  await click('button[aria-label="收起视口工具"]')
+  await click('button[aria-label="剖切预览"]')
+  await click('button[aria-label="切换水平剖切"]')
+  assert.equal(await canvas('return s.renderPanel.sectionEnabled'), true)
+  await click('button[aria-label="切换水平剖切"]')
+  await click('button[aria-label="渲染面板"]')
+  await click('button[aria-label="渲染信息"]')
+  assert.ok(await p.evaluate(shown('.render-control-root')))
+  await click('button[aria-label="人物漫游"]')
+  await p.wait('document.querySelector(".roaming-launch")?.getAttribute("aria-pressed")==="true"')
+  assert.equal(await p.evaluate(shown('.editor-dock')), false)
+  await canvas('if(document.pointerLockElement)document.exitPointerLock()')
+  await p.wait('!document.pointerLockElement')
+  await click('button[aria-label="人物漫游"]')
+  assert.ok(await p.evaluate(shown('.editor-dock')))
+  await click('button[aria-label="渲染界面全屏"]')
+  await p.wait('!!document.querySelector(".viewport-focused")')
+  assert.equal(await p.evaluate(shown('.editor-header')), false)
+  await click('button[aria-label="退出渲染全屏"]')
+  await p.wait('!document.querySelector(".viewport-focused")')
+
+  await p.resize(375, 812)
+  const collapse = 'button[aria-label="收起左侧面板"]'
+  if (await p.evaluate(shown(collapse))) await click(collapse)
+  await click('button[aria-label="视口"]')
+  await click('button[aria-label="场景环境"]')
+  assert.ok(await p.evaluate(`[...document.querySelectorAll('.editor-header button,.tool-panel button,.viewport-operations button')]
+    .filter(el=>el.checkVisibility()).every(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1})`))
+  assert.ok(await p.evaluate(`[...document.querySelectorAll('.viewport-operations button')].every(el=>{
+    const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})`), '窄屏的设置面板不能遮挡漫游与全屏')
+  await screenshot('mobile')
+  guest = true
+  await p.send('Page.reload')
+  await p.wait(shown('.editor-header'))
+  assert.ok(!await p.evaluate(shown('button[aria-label="保存到服务器"]')))
+  await click(exportButton)
+  await p.wait(shown(glb))
+  assert.ok(!await p.evaluate(shown(wild)))
+  assert.deepEqual(p.errors, [])
+  const report = { status: 'PASS', writes, desktop: true, mobileWidth: 375, guest: true, errors: p.errors }
+  await writeFile(`${output}/report.json`, JSON.stringify(report, null, 2))
+  console.log(JSON.stringify(report))
+} catch (error) {
+  if (browser) {
+    await browser.page.screenshot(`${output}/failure.png`)
+    console.error('请求次数', writes, await browser.page.evaluate('document.querySelector(".save-state")?.textContent'), browser.page.errors)
+  }
+  throw error
+} finally {
+  await browser?.close()
+  await server.close()
+}

@@ -9,22 +9,6 @@
       <div v-if="placement.request" class="placement-hint" role="status">
         正在放置：{{ placement.request.label }} · {{ placementMessage }}
       </div>
-      <div v-if="viewMode === 'editor'" class="stats">
-        <div v-if="sceneStore.document">
-          基础: {{ sceneStore.document.blueprint.geometry.elements?.length || 0 }} ·
-          组合: {{ sceneStore.document.blueprint.geometry.components?.length || 0 }}
-        </div>
-        <div v-if="sceneStore.reconstructed">
-          网格: {{ sceneStore.reconstructed.meshes.length }}
-        </div>
-        <div v-if="sceneStore.reconstructed?.diagnostics?.length" class="diagnostics">
-          诊断: {{ sceneStore.reconstructed.diagnostics.length }}
-        </div>
-        <div v-if="sceneStore.isReconstructing">
-          重建中...
-        </div>
-      </div>
-
     </div>
   </div>
 </template>
@@ -82,7 +66,8 @@ import {
   subscribeWorldEffects,
 } from '../../renderer/worldEffectRuntime'
 import { WorldCloudLayer } from '../../renderer/worldCloudLayer'
-import { applyGroundWeatherMaterial } from '../../renderer/groundWeatherMaterial'
+import { applyGroundWeatherMaterial, setGroundEnvironmentPreset } from '../../renderer/groundWeatherMaterial'
+import { populateScenicEnvironment } from '../../renderer/scenicEnvironment'
 import { setWaterSurfaceTime, setWaterSurfaceAnimated, setWaterSurfaceAppearance } from '../../renderer/waterSurfaceMaterial'
 import {
   createCelestialBody,
@@ -178,6 +163,7 @@ let directionalLight: THREE.DirectionalLight | null = null
 let shadowGround: THREE.Mesh<THREE.CircleGeometry, THREE.ShadowMaterial> | null = null
 let presentationGround: THREE.Mesh<THREE.CircleGeometry, THREE.MeshStandardMaterial> | null = null
 let builtInEnvironment: THREE.Group | null = null
+let scenicGroundMaterial: THREE.MeshStandardMaterial | null = null
 let builtInEnvironmentSignature = ''
 let postProcessing: WorldPostProcessingRuntime | null = null
 const fixtureLighting = new FixtureLightingRuntime()
@@ -642,7 +628,7 @@ function initThreeJS() {
   presentationGround.rotation.x = -Math.PI / 2
   presentationGround.position.y = -0.004
   presentationGround.scale.set(200, 200, 1)
-  // 地面本体负责受光，透明 ShadowMaterial 单独叠加可控的建筑投影，避免阴影重复变黑。
+  // 极简模式用单独投影层；景观模式在 applyEnvironmentAppearance 中改为直接受光。
   presentationGround.receiveShadow = false
   presentationGround.visible = false
   scene.add(presentationGround)
@@ -1132,7 +1118,7 @@ function handlePointerUp(event: PointerEvent) {
   selectionStore.setSelection(selectionAfterClickMany(selectionStore.selectedIds, selectableIds, mode))
   lastPointerSelectionId = selectableId
   // 收起侧栏或全屏时保持画布位置，避免双击第二下因视口缩放而落空。
-  if (uiStore.panelOpen && !uiStore.viewportFocused) uiStore.openPanel('properties')
+  if (uiStore.panelOpen && !uiStore.sidebarHidden && !uiStore.viewportFocused) uiStore.openPanel('properties')
 }
 
 function handlePointerCancel() {
@@ -1438,9 +1424,18 @@ function environmentColor(kind: 'groundColor' | 'fogColor') {
 
 function applyEnvironmentAppearance() {
   if (presentationGround) {
+    setGroundEnvironmentPreset(presentationGround.material, environmentPresetId.value)
+    // 景观地面是实心表面，需参与深度与 AO；透明圆盘只用于极简展示的外围淡出。
+    const transparent = environmentPresetId.value === 'minimal'
+    if (presentationGround.material.transparent !== transparent) {
+      presentationGround.material.transparent = transparent
+      presentationGround.material.depthWrite = !transparent
+      presentationGround.material.needsUpdate = true
+    }
+    presentationGround.receiveShadow = !transparent
     presentationGround.material.color.copy(environmentColor('groundColor'))
-    presentationGround.material.needsUpdate = true
   }
+  scenicGroundMaterial?.color.copy(environmentColor('groundColor'))
   if (scene?.fog) {
     scene.fog.color.copy(environmentColor('fogColor'))
   }
@@ -1448,11 +1443,13 @@ function applyEnvironmentAppearance() {
 
 function clearBuiltInEnvironment() {
   builtInEnvironmentSignature = ''
+  scenicGroundMaterial = null
   if (!builtInEnvironment) return
   const geometries = new Set<THREE.BufferGeometry>()
   const materials = new Set<THREE.Material>()
   builtInEnvironment.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return
+    if (object instanceof THREE.InstancedMesh) object.dispose()
     geometries.add(object.geometry)
     const objectMaterials = Array.isArray(object.material) ? object.material : [object.material]
     objectMaterials.forEach(material => materials.add(material))
@@ -1460,110 +1457,6 @@ function clearBuiltInEnvironment() {
   builtInEnvironment.clear()
   geometries.forEach(geometry => geometry.dispose())
   materials.forEach(material => material.dispose())
-}
-
-function addDistantHills(group: THREE.Group, radius: number, colors: number[], count = 3) {
-  const geometry = new THREE.SphereGeometry(1, 24, 12)
-  const materials = colors.map(color => new THREE.MeshStandardMaterial({
-    color,
-    roughness: 1,
-    metalness: 0,
-  }))
-  for (let index = 0; index < count; index += 1) {
-    const angle = index / count * Math.PI * 2 + 0.35
-    const distance = radius * (1.04 + (index % 2) * 0.08)
-    const width = radius * (0.36 + (index % 2) * 0.07)
-    const height = radius * (0.065 + (index % 3) * 0.012)
-    const hill = new THREE.Mesh(geometry, materials[index % materials.length])
-    hill.position.set(Math.cos(angle) * distance, -height * 0.72, Math.sin(angle) * distance)
-    hill.scale.set(width, height, width * (0.72 + (index % 2) * 0.08))
-    hill.rotation.y = angle * 0.7
-    group.add(hill)
-  }
-}
-
-function addSparseTrees(group: THREE.Group, radius: number, colors: number[], count: number) {
-  const treeScale = Math.max(0.75, Math.min(2.2, lightingExtent / 7))
-  const trunkGeometry = new THREE.CylinderGeometry(0.13, 0.18, 1.6, 7)
-  const crownGeometry = new THREE.ConeGeometry(0.82, 2.25, 9)
-  const trunks = new THREE.InstancedMesh(
-    trunkGeometry,
-    new THREE.MeshStandardMaterial({ color: 0x6b4930, roughness: 1 }),
-    count,
-  )
-  const crowns = new THREE.InstancedMesh(
-    crownGeometry,
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96 }),
-    count,
-  )
-  const transform = new THREE.Object3D()
-  for (let index = 0; index < count; index += 1) {
-    const angle = index / count * Math.PI * 2 + 0.5 + Math.sin(index * 2.7) * 0.12
-    const distance = radius * (0.88 + (index % 3) * 0.08)
-    const scale = treeScale * (0.82 + (index % 3) * 0.09)
-    const x = Math.cos(angle) * distance
-    const z = Math.sin(angle) * distance
-
-    transform.position.set(x, 0.8 * scale, z)
-    transform.scale.setScalar(scale)
-    transform.updateMatrix()
-    trunks.setMatrixAt(index, transform.matrix)
-
-    transform.position.set(x, 2.58 * scale, z)
-    transform.rotation.y = angle
-    transform.updateMatrix()
-    crowns.setMatrixAt(index, transform.matrix)
-    crowns.setColorAt(index, new THREE.Color(colors[index % colors.length]))
-  }
-  trunks.instanceMatrix.needsUpdate = true
-  crowns.instanceMatrix.needsUpdate = true
-  if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true
-  group.add(trunks, crowns)
-}
-
-function addAlpineMountains(group: THREE.Group, radius: number) {
-  const mountainGeometry = new THREE.ConeGeometry(1, 1, 7)
-  const snowGeometry = new THREE.ConeGeometry(1, 1, 7)
-  const rockMaterials = [0x66727a, 0x77838a, 0x58656d].map(color => (
-    new THREE.MeshStandardMaterial({ color, roughness: 0.98 })
-  ))
-  const snowMaterial = new THREE.MeshStandardMaterial({ color: 0xf2f6f8, roughness: 0.82 })
-  const count = 5
-  for (let index = 0; index < count; index += 1) {
-    const angle = index / count * Math.PI * 2 + 0.28
-    const distance = radius * (1.02 + (index % 2) * 0.1)
-    const base = radius * (0.18 + (index % 3) * 0.03)
-    const height = radius * (0.38 + (index % 3) * 0.06)
-    const mountain = new THREE.Mesh(mountainGeometry, rockMaterials[index % rockMaterials.length])
-    mountain.position.set(Math.cos(angle) * distance, height / 2, Math.sin(angle) * distance)
-    mountain.scale.set(base, height, base)
-    mountain.rotation.y = angle
-    group.add(mountain)
-
-    const capHeight = height * 0.38
-    const snowCap = new THREE.Mesh(snowGeometry, snowMaterial)
-    snowCap.position.set(mountain.position.x, height - capHeight / 2, mountain.position.z)
-    snowCap.scale.set(base * 0.42, capHeight, base * 0.42)
-    snowCap.rotation.y = angle
-    group.add(snowCap)
-  }
-}
-
-function addDesertRocks(group: THREE.Group, radius: number) {
-  const geometry = new THREE.DodecahedronGeometry(1, 0)
-  const materials = [0x8f5f3d, 0xa8744c, 0x74503b].map(color => (
-    new THREE.MeshStandardMaterial({ color, roughness: 1 })
-  ))
-  for (let index = 0; index < 3; index += 1) {
-    const angle = index / 3 * Math.PI * 2 + 0.65
-    const distance = radius * (0.78 + (index % 2) * 0.1)
-    const size = Math.max(0.45, Math.min(2.3, lightingExtent / 8)) * (0.7 + (index % 3) * 0.28)
-    const rock = new THREE.Mesh(geometry, materials[index % materials.length])
-    rock.position.set(Math.cos(angle) * distance, size * 0.55, Math.sin(angle) * distance)
-    rock.scale.set(size * 1.25, size, size * 0.85)
-    rock.rotation.set(index * 0.17, angle, index * 0.11)
-    group.add(rock)
-  }
 }
 
 function rebuildBuiltInEnvironment() {
@@ -1581,20 +1474,8 @@ function rebuildBuiltInEnvironment() {
     return
   }
 
-  // 环境只提供远处轮廓，主体观感由天空、主光与软阴影承担。
-  const radius = Math.max(30, lightingExtent * 3.6)
-  if (presetId === 'meadow') {
-    addDistantHills(builtInEnvironment, radius, [0x45613d, 0x56734a, 0x678058], 3)
-    addSparseTrees(builtInEnvironment, radius, [0x315d32, 0x426d39, 0x537b43], 4)
-  } else if (presetId === 'alpine') {
-    addAlpineMountains(builtInEnvironment, radius)
-  } else if (presetId === 'desert') {
-    addDistantHills(builtInEnvironment, radius, [0xa76c3d, 0xbc8047, 0xc99458], 4)
-    addDesertRocks(builtInEnvironment, radius)
-  } else {
-    addDistantHills(builtInEnvironment, radius, [0x595534, 0x6a5d35, 0x766440], 3)
-    addSparseTrees(builtInEnvironment, radius, [0x8b3c20, 0xaa5524, 0xc4772d, 0x71321f], 5)
-  }
+  scenicGroundMaterial = populateScenicEnvironment(builtInEnvironment, presetId, lightingExtent)
+  scenicGroundMaterial?.color.copy(environmentColor('groundColor'))
 }
 
 
@@ -1785,7 +1666,7 @@ function applyViewMode() {
   environmentRuntime?.setBackgroundVisible(!(renderPanel.showEdges && !roaming.active))
   cloudLayer?.setVisible(getWorldEffectState().clouds)
   ensureGridVisible()
-  if (shadowGround) shadowGround.visible = true
+  if (shadowGround) shadowGround.visible = !scenic
   applyGroundVisibility()
   if (builtInEnvironment) builtInEnvironment.visible = scenic
   if (transformControls) transformControls.visible = !presenting && !roaming.active
@@ -2213,18 +2094,6 @@ canvas {
   pointer-events: none;
 }
 
-.stats {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  background: var(--studio-bg);
-  padding: 8px 12px;
-  border-radius: 4px;
-  font-size: 12px;
-  color: var(--studio-text);
-  font-family: monospace;
-}
-
 .placement-hint {
   position: absolute;
   bottom: 20px;
@@ -2238,10 +2107,6 @@ canvas {
   color: var(--studio-accent);
   font-size: 13px;
   text-align: center;
-}
-
-.stats>div {
-  margin: 2px 0;
 }
 
 .viewport-toolbar {
@@ -2301,7 +2166,4 @@ canvas {
   }
 }
 
-.diagnostics {
-  color: var(--studio-orange);
-}
 </style>

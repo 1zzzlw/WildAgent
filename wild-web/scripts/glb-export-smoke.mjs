@@ -16,8 +16,13 @@ try {
   await p.wait('!!document.querySelector(".enter-button")')
   await p.evaluate(`(() => { const input = document.querySelector('input'); input.value = 'GLB导出回归'; input.dispatchEvent(new Event('input', {bubbles:true})); })()`)
   await p.click('.enter-button')
-  await p.wait(`!!document.querySelector('button[aria-label="导出 GLB"]')`)
-  assert.equal(await p.evaluate(`document.querySelector('button[aria-label="导出 GLB"]').disabled`), true)
+  const exportMenu = 'button[aria-label="导出"]'
+  const glbItem = '[role="menuitem"][aria-label="导出 GLB"]'
+  await p.wait(`!!document.querySelector(${JSON.stringify(exportMenu)})`)
+  await p.click(exportMenu)
+  await p.wait(`document.querySelector(${JSON.stringify(glbItem)})?.checkVisibility()`)
+  assert.equal(await p.evaluate(`document.querySelector(${JSON.stringify(glbItem)}).getAttribute('aria-disabled')`), 'true')
+  await p.click(exportMenu)
   const roundTrip = await p.evaluate(`(async () => {
     const threeUrl = performance.getEntriesByType('resource').map(entry => entry.name)
       .find(url => new URL(url).pathname.endsWith('/.vite/deps/three.js'));
@@ -113,11 +118,12 @@ try {
       return original.call(this);
     };
   })()`)
-  await p.wait(`!document.querySelector('button[aria-label="导出 GLB"]').disabled`)
   await p.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads })
+  await p.click(exportMenu)
+  await p.wait(`document.querySelector(${JSON.stringify(glbItem)})?.checkVisibility() && document.querySelector(${JSON.stringify(glbItem)}).getAttribute('aria-disabled') !== 'true'`)
   await p.screenshot(join(output, '01-导出按钮.png'))
-  await p.click('button[aria-label="导出 GLB"]')
-  await p.wait(`!!window.exportedGlb && !document.querySelector('button[aria-label="导出 GLB"]').disabled`)
+  await p.click(glbItem)
+  await p.wait(`!!window.exportedGlb && document.querySelector(${JSON.stringify(exportMenu)}).getAttribute('aria-busy') === 'false'`)
   const ui = await p.evaluate(`(async () => {
     const { GLTFLoader } = await import('/node_modules/three/examples/jsm/loaders/GLTFLoader.js');
     const buffer = await window.exportedGlb;

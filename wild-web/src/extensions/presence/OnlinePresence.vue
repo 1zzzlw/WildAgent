@@ -14,7 +14,7 @@
         :title="canShowPeople ? '查看当前在线用户' : '在线状态：' + presenceText"
       >
         <span class="presence-dot" :class="{ online: canShowPeople }" aria-hidden="true"></span>
-        <span>{{ presenceText }}</span>
+        <span v-if="!compact || canShowPeople">{{ compact ? presenceStore.onlineCount : presenceText }}</span>
       </button>
     </template>
 
@@ -52,6 +52,7 @@ import { useAuthStore } from '../../stores/authStore'
 import { MAX_VISITOR_NAME_LENGTH } from './types'
 import { normalizeVisitorName, usePresenceStore } from './store'
 
+defineProps<{ compact?: boolean }>()
 const presenceStore = usePresenceStore()
 const auth = useAuthStore()
 const canShowPeople = computed(() => presenceStore.isConnected && presenceStore.supported)

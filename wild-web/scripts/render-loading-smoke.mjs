@@ -50,7 +50,10 @@ try {
     await nextTick()
     assert(!isReactive(store.reconstructed)&&!isReactive(store.reconstructed.meshes[0]),'重建结果进入了深层响应式')
     const s=document.querySelector('.canvas-viewport').__vueParentComponent.setupState
-    s.environmentPresetId='meadow';s.rebuildBuiltInEnvironment()
+    window.presentationTest.render.requestPreset({type:'environment',value:'meadow'})
+    await nextTick()
+    // 与真实切换一致，等待照片天空与 IBL 落地后才比较复用和重建的画面。
+    await s.environmentRuntime.waitForPhotographicSky();s.environmentRuntime.flush()
     let children=[...s.builtInEnvironment.children]
     const originalMeshes=[...s.sceneGroup.children]
     s.updateScene()
@@ -68,7 +71,14 @@ try {
     s.clearBuiltInEnvironment();s.rebuildBuiltInEnvironment()
     readPixels()
     const recreatedPixels=readPixels()
-    assert(reusedPixels.every((value,i)=>value===recreatedPixels[i]),'复用环境与重新创建的像素不一致')
+    let changedPixels=0,maxDelta=0
+    for(let i=0;i<reusedPixels.length;i+=4){
+      const delta=Math.max(Math.abs(reusedPixels[i]-recreatedPixels[i]),
+        Math.abs(reusedPixels[i+1]-recreatedPixels[i+1]),Math.abs(reusedPixels[i+2]-recreatedPixels[i+2]),
+        Math.abs(reusedPixels[i+3]-recreatedPixels[i+3]))
+      if(delta)changedPixels++;maxDelta=Math.max(maxDelta,delta)
+    }
+    assert(changedPixels===0,'复用环境与重新创建的像素不一致: '+JSON.stringify({changedPixels,maxDelta}))
     children=[...s.builtInEnvironment.children]
     const originalY=s.environmentGroundY
     s.environmentGroundY+=1;s.rebuildBuiltInEnvironment()

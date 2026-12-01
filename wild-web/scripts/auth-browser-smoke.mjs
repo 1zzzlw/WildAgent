@@ -40,6 +40,7 @@ async function signIn(username, password='123456') {
 }
 async function logout() {
   const previous = await p.evaluate('performance.timeOrigin')
+  await clickUncovered('button[aria-label$="账号菜单"]')
   await clickUncovered('[aria-label="退出登录"]')
   await p.wait(`performance.timeOrigin > ${previous}`)
   await waitLogin()
@@ -69,7 +70,7 @@ try {
   await p.resize(390,600)
   assert.equal(await p.evaluate('document.querySelector(".login-page").scrollHeight>600 && document.querySelector("#login-email").getBoundingClientRect().top>0'),true)
   await p.resize(1440,1000)
-  await p.click('[aria-label="切换为暗色主题"]')
+  assert.equal(await p.evaluate('document.documentElement.dataset.theme'), 'dark')
   await p.screenshot(output + '/03-暗色登录.png')
   await p.click('[aria-label="切换为亮色主题"]')
 
@@ -87,15 +88,15 @@ try {
   assert.equal(await viewport('return s.auth.isGuest && !s.auth.canEdit'), true)
   const hidden = ['新建场景','打开 WILD','保存到服务器','导出 WILD','撤销','重做','构件库','属性','材质','模型配置','AI 对话']
   for (const label of hidden) assert.equal(await p.evaluate(`!!document.querySelector('[aria-label="${label}"]')`),false,label)
-  await p.wait('document.querySelector(".presence-tag")?.textContent.includes("1 人在线")')
+  await p.wait('document.querySelector(".presence-tag")?.getAttribute("aria-label").includes("1 人在线")')
   await p.evaluate(`window.extraPresenceSocket=new WebSocket(location.origin.replace('http','ws')+'/ws/agent?visitor_name=回归访客')`)
   await clickUncovered('.presence-tag')
   await p.wait('Array.from(document.querySelectorAll(".presence-client-name")).some(e=>e.textContent==="回归访客")')
   assert.equal(await p.evaluate('document.querySelectorAll(".presence-client-name").length'), 1)
-  assert.equal(await p.evaluate('document.querySelector(".presence-tag").textContent.includes("1 人在线")'), true)
+  assert.equal(await p.evaluate('document.querySelector(".presence-tag").getAttribute("aria-label").includes("1 人在线")'), true)
   await p.screenshot(output + '/04-游客与在线列表.png')
   await p.evaluate('extraPresenceSocket.close()')
-  await p.wait('document.querySelector(".presence-tag")?.textContent.includes("1 人在线")')
+  await p.wait('document.querySelector(".presence-tag")?.getAttribute("aria-label").includes("1 人在线")')
   await logout()
   await p.wait('document.querySelector(".presence-tag")?.textContent.includes("0 人在线")')
   await p.click('.guest-button')
@@ -138,7 +139,8 @@ try {
   await p.send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:downloads})
   await p.evaluate(`window.authDownloads=[];const click=HTMLAnchorElement.prototype.click;
     HTMLAnchorElement.prototype.click=function(){window.authDownloads.push(this.download);return click.call(this)};`)
-  await p.click('[aria-label="导出 GLB"]')
+  await p.click('button[aria-label="导出"]')
+  await clickUncovered('[role="menuitem"][aria-label="导出 GLB"]')
   await p.wait('window.authDownloads.some(name=>name.endsWith(".glb"))')
   const glbPath = await waitDownload('.glb')
   const glb = await readFile(glbPath)

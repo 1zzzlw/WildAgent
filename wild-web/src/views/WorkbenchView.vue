@@ -2,23 +2,27 @@
   <LoginGate v-if="!auth.user || !editorReady" :checking="!auth.initialized" />
   <div v-else :class="['wild-editor', { 'viewport-focused': ui.viewportFocused, 'reduce-motion': !ui.animationsEnabled }]" @click.capture="handleClickSound">
     <EditorTopBar v-show="!ui.viewportFocused" />
-    <div class="editor-main">
-      <LeftPanel v-show="!ui.viewportFocused" />
+    <div :class="['editor-main', { 'with-sidebar': sidebarVisible }]">
+      <LeftPanel v-show="sidebarVisible" />
       <main ref="viewportRef" class="viewport-container" aria-label="建筑渲染视口">
         <CanvasViewport />
         <ViewportToolDock v-show="!roaming.active" />
-        <CharacterRoamingPanel />
-        <button class="viewport-expand" type="button" :aria-label="ui.viewportFocused ? '退出渲染全屏' : '渲染界面全屏'"
-          :title="ui.viewportFocused ? '退出全屏 · Esc' : '渲染界面全屏 · Shift+F'" @click="ui.viewportFocused = !ui.viewportFocused">
-          <el-icon><FullScreen /></el-icon><span>{{ ui.viewportFocused ? '退出全屏' : '全屏' }}</span>
-        </button>
+        <button v-if="ui.sidebarHidden && !ui.viewportFocused && !roaming.active" class="restore-sidebar" type="button"
+          aria-label="显示侧栏" title="显示侧栏" @click="ui.sidebarHidden = false"><el-icon><DArrowRight /></el-icon></button>
+        <CharacterRoamingPanel>
+          <button class="viewport-expand" type="button" :aria-label="ui.viewportFocused ? '退出渲染全屏' : '渲染界面全屏'"
+            :aria-pressed="ui.viewportFocused" aria-keyshortcuts="Shift+F" :title="ui.viewportFocused ? '退出全屏 · Esc' : '渲染界面全屏 · Shift+F'"
+            @click="ui.viewportFocused = !ui.viewportFocused">
+            <el-icon><FullScreen /></el-icon><span>{{ ui.viewportFocused ? '退出全屏' : '全屏' }}</span>
+          </button>
+        </CharacterRoamingPanel>
       </main>
     </div>
   </div>
 </template>
 <script setup lang="ts">
-import { nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue'
-import { FullScreen } from '@element-plus/icons-vue'
+import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue'
+import { DArrowRight, FullScreen } from '@element-plus/icons-vue'
 import { agentBridge } from '../agent/agentBridge'
 import LoginGate from '../components/auth/LoginGate.vue'
 import { useAuthStore } from '../stores/authStore'
@@ -46,6 +50,7 @@ const render = useRenderPanelStore()
 const presence = usePresenceStore()
 const auth = useAuthStore()
 const roaming = useCharacterRoamingStore()
+const sidebarVisible = computed(() => !ui.viewportFocused && !ui.sidebarHidden && !roaming.active)
 const editorReady = ref(false)
 const viewportRef = ref<HTMLElement>()
 let nativeFullscreen = false
@@ -53,7 +58,11 @@ function enterEditor() {
   if (editorReady.value || !auth.user) return
   editorReady.value = true
   presence.setVisitorName(auth.user.username)
-  if (!auth.canEdit) ui.openPanel('sceneTree')
+  if (!auth.canEdit && ui.activePanel !== 'sceneTree' && ui.activePanel !== 'validation') {
+    const wasOpen = ui.panelOpen
+    ui.openPanel('sceneTree')
+    ui.panelOpen = wasOpen
+  }
   scene.document = scene.createEmptyDocument()
   agentBridge.disconnect()
   agentBridge.connect()
@@ -88,7 +97,12 @@ async function handleKeydown(event: KeyboardEvent) {
   if (roaming.active && roaming.locked) return
   if (event.key === 'Escape') { ui.viewportFocused = false; return }
   if (typing) return
-  if (modifier && event.key.toLowerCase() === 'b') { event.preventDefault(); ui.panelOpen = !ui.panelOpen; return }
+  if (modifier && event.key.toLowerCase() === 'b') {
+    event.preventDefault()
+    if (ui.sidebarHidden) ui.sidebarHidden = false
+    else ui.panelOpen = !ui.panelOpen
+    return
+  }
   if (modifier && ['z', 'y'].includes(event.key.toLowerCase())) {
     event.preventDefault()
     if (!scene.canModifyManually) return
@@ -131,6 +145,11 @@ onUnmounted(() => {
 })
 </script>
 <style scoped>
-.wild-editor{width:100vw;height:100dvh;display:flex;flex-direction:column;background:var(--studio-bg);color:var(--studio-text);overflow:hidden}.editor-main{flex:1;display:flex;min-height:0;min-width:0;position:relative;overflow:hidden}.viewport-container{flex:1;min-width:0;min-height:0;position:relative;overflow:hidden;background:var(--studio-surface)}.viewport-container:fullscreen{width:100vw;height:100dvh}.viewport-expand{position:absolute;right:16px;top:16px;z-index:40;display:flex;align-items:center;gap:7px;background:var(--studio-surface);backdrop-filter:blur(12px);color:var(--studio-text);border:1px solid var(--studio-border);border-radius:9px;padding:9px 12px;font-size:11px;cursor:pointer;transition:background .16s,transform .16s}.viewport-expand:hover{background:var(--studio-hover);transform:translateY(-1px)}
-@media(max-width:760px){.editor-main{padding-left:62px}.viewport-focused .editor-main{padding-left:0}}
+.wild-editor { width: 100vw; height: 100dvh; display: flex; flex-direction: column; background: var(--studio-bg); color: var(--studio-text); overflow: hidden; }
+.editor-main { flex: 1; display: flex; min-height: 0; min-width: 0; position: relative; overflow: hidden; }
+.viewport-container { flex: 1; min-width: 0; min-height: 0; position: relative; overflow: hidden; background: var(--studio-surface); }
+.viewport-container:fullscreen { width: 100vw; height: 100dvh; }
+.restore-sidebar { position: absolute; left: 16px; bottom: 16px; z-index: 45; display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--studio-border); border-radius: 8px; color: var(--studio-text); background: var(--studio-glass); cursor: pointer; }
+.restore-sidebar:hover { background: var(--studio-hover); }
+@media (max-width: 760px) { .editor-main.with-sidebar { padding-left: 62px; } }
 </style>

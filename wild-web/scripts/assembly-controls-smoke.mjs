@@ -34,7 +34,7 @@ try {
   // 从真实工具栏打开设置，再通过真实鼠标事件操作开关。
   await p.click('[aria-label="渲染面板"]')
   await p.click('[aria-label="渲染信息"]')
-  assert.equal(await p.evaluate(`(()=>{const el=document.querySelector('.render-details');return el.scrollWidth<=el.clientWidth})()`), true, '设置面板没有横向溢出')
+  assert.equal(await p.evaluate(`(()=>{const el=document.querySelector('.tool-panel');return el.scrollWidth<=el.clientWidth})()`), true, '设置面板没有横向溢出')
   const toggle = '.rc-toggle[title^="载入建筑"]'
   await p.click(toggle)
   assert.equal((await state()).enabled, false)

@@ -10,7 +10,7 @@ try {
  const panel=async(label)=>{if(!await p.evaluate(`document.querySelector('button[aria-label="${label}"]')?.getAttribute('aria-pressed')==='true'`))await click(`button[aria-label="${label}"]`)};
  await p.wait('document.querySelector(".enter-button") || document.querySelector(".editor-header")');
  if(await p.evaluate('!!document.querySelector(".enter-button")')) {await input('input[aria-label="访客名称"]','界面回归');await click('.enter-button')}
- await p.wait('!!document.querySelector(".orbit-toolbar")');
+ await p.wait('!!document.querySelector(".viewport-tools")');
  const initial=await storage();console.log('storage baseline',JSON.stringify(initial).slice(0,200));
  const initialCount=Object.keys(initial).length;
  await p.upload('input[type=file]','E:/AgentProject/WildAgent/docs/10月22日/02-欧式别墅/玫庭庄园-欧式别墅.wild');
@@ -31,16 +31,16 @@ try {
  await click('button[aria-label="保存到服务器"]');await p.wait('document.querySelector(".save-state")?.textContent.includes("已保存")');assert.equal(Object.keys(await storage()).length,initialCount+1);
  console.log('PASS material edit undo redo save');
  await click('button[aria-label="收起左侧面板"]');
- await click('button[aria-label="视口"]');await p.wait('!!document.querySelector(".category-tool")');
+ await click('button[aria-label="视口"]');await p.wait('!!document.querySelector(".tool-panel .tool-grid")');
  assert.equal(await p.evaluate('document.querySelectorAll(".viewport-tool-dock select").length'),0);
  await click('button[aria-label="相机机位"]');await click('button[aria-label="相机机位：正立面"]');
  await p.wait(`document.querySelector('button[aria-label="相机机位：正立面"]')?.getAttribute('aria-pressed')==='true'`);
  await click('button[aria-label="渲染质量"]');await click('button[aria-label="渲染质量：精细"]');
- await click('button[aria-label="光照时段"]');await p.wait('document.querySelectorAll(".choice-tool").length===3');
- await new Promise(r=>setTimeout(r,400));await p.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1000,y:920});await p.screenshot(output+'02-透明圆形视口工具.png');
+ await click('button[aria-label="光照时段"]');await p.wait('document.querySelectorAll(".tool-choices .tool-option").length===4');
+ await new Promise(r=>setTimeout(r,400));await p.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1000,y:920});await p.screenshot(output+'02-视口工具.png');
  await click('button[aria-label="渲染面板"]');await p.wait('!!document.querySelector("[aria-label=渲染快捷工具]")');
- await new Promise(r=>setTimeout(r,350));await p.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1000,y:920});await p.screenshot(output+'03a-渲染子圆形按钮.png');await click('button[aria-label="渲染信息"]');await p.wait('!!document.querySelector(".rc-panel")');
- assert.equal(await p.evaluate('document.querySelectorAll(".render-details .rc-title").length'),1);
+ await new Promise(r=>setTimeout(r,350));await p.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1000,y:920});await p.screenshot(output+'03a-渲染工具选项.png');await click('button[aria-label="渲染信息"]');await p.wait('!!document.querySelector(".rc-panel")');
+ assert.equal(await p.evaluate('document.querySelectorAll(".tool-panel .rc-title").length'),1);
  await p.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1000,y:920});await p.screenshot(output+'03-渲染面板.png');await click('button[aria-label="剖切预览"]');
  await click('button[aria-label="切换水平剖切"]');await click('button[aria-label="降低剖切面"]');
  await new Promise(r=>setTimeout(r,700));await p.screenshot(output+'04-剖切预览.png');await click('button[aria-label="切换水平剖切"]');await click('button[aria-label="剖切预览"]');
@@ -77,7 +77,7 @@ try {
  await p.wait(`fetch('/api/editor-smoke-storage').then(r=>r.json()).then(rows=>Object.keys(rows).length===${initialCount+1})`);
  await p.wait('!document.querySelector(".document-title")?.textContent.includes("听澜")');console.log('PASS reload server restore current-session deletion');
  await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
- await p.resize(390,844);await p.evaluate(`document.querySelector('button[aria-label="收起左侧面板"]')?.click()`);await new Promise(r=>setTimeout(r,400));await click('button[aria-label="聚焦选中构件"]');await new Promise(r=>setTimeout(r,400));await p.screenshot(output+'06-移动端.png');await click('button[aria-label="视口"]');await click('button[aria-label="光照时段"]');await p.wait('document.querySelectorAll(".choice-tool").length===3');await p.screenshot(output+'06a-移动端圆形选择器.png');assert.ok(await p.evaluate('Array.from(document.querySelectorAll(".choice-tool")).every(el=>{const r=el.getBoundingClientRect();return r.left>=62&&r.right<=innerWidth&&r.top>=50&&r.bottom<=innerHeight})'));
+ await p.resize(390,844);await p.evaluate(`document.querySelector('button[aria-label="收起左侧面板"]')?.click()`);await new Promise(r=>setTimeout(r,400));await click('button[aria-label="渲染面板"]');await click('button[aria-keyshortcuts="F"]');await click('button[aria-label="渲染面板"]');await new Promise(r=>setTimeout(r,400));await p.screenshot(output+'06-移动端.png');await click('button[aria-label="视口"]');await click('button[aria-label="光照时段"]');await p.wait('document.querySelectorAll(".tool-choices .tool-option").length===4');await p.screenshot(output+'06a-移动端视口设置.png');assert.ok(await p.evaluate('Array.from(document.querySelectorAll(".tool-choices .tool-option")).every(el=>{const r=el.getBoundingClientRect();return r.left>=62&&r.right<=innerWidth&&r.top>=50&&r.bottom<=innerHeight})'));
  assert.ok(await p.evaluate('document.documentElement.scrollWidth<=innerWidth'));
  assert.deepEqual(p.errors,[]);console.log('PASS mobile layout no uncaught errors');
  console.log('EDITOR_SMOKE_PASS');

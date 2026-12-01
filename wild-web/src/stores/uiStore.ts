@@ -11,7 +11,9 @@ function readPreferences() {
 export const useUIStore = defineStore('ui', () => {
   const preferences = readPreferences()
   const activePanel = ref<PanelType>(PANEL_IDS.includes(preferences.panel) ? preferences.panel : 'sceneTree')
-  const panelOpen = ref(preferences.open !== false)
+  const narrowScreen = typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches
+  const panelOpen = ref(typeof preferences.open === 'boolean' ? preferences.open : !narrowScreen)
+  const sidebarHidden = ref(false)
   const panelWidth = ref(Number.isFinite(preferences.width) ? Math.min(760, Math.max(300, preferences.width)) : 360)
   const viewportFocused = ref(false)
   const shortcutsVisible = ref(false)
@@ -21,6 +23,7 @@ export const useUIStore = defineStore('ui', () => {
   function openPanel(panel: PanelType) {
     if (!useAuthStore().canEdit && !['sceneTree', 'validation'].includes(panel)) return
     activePanel.value = panel
+    sidebarHidden.value = false
     panelOpen.value = true
     viewportFocused.value = false
   }
@@ -32,6 +35,6 @@ export const useUIStore = defineStore('ui', () => {
   watch([activePanel, panelOpen, panelWidth], ([panel, open, width]) => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ panel, open, width })) } catch { /* 偏好存储不可用。 */ }
   })
-  return { activePanel, panelOpen, panelWidth, viewportFocused, shortcutsVisible, sessionPickerVisible,
+  return { activePanel, panelOpen, panelWidth, sidebarHidden, viewportFocused, shortcutsVisible, sessionPickerVisible,
     animationsEnabled, soundsEnabled, openPanel, selectPanel, setPanelWidth }
 })

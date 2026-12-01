@@ -3,12 +3,12 @@
     <template #reference>
       <button type="button" class="usage-status" :class="{ 'has-exhausted-quota': hasExhaustedQuota }" :aria-label="usageDescription + '，查看额度与蓝图状态'" :title="usageDescription">
         <ElIcon aria-hidden="true"><Wallet /></ElIcon>
-        <span class="usage-counts" aria-live="polite" aria-atomic="true">
+        <span v-if="!compact" class="usage-counts" aria-live="polite" aria-atomic="true">
           <span v-if="auth.isAdmin" class="usage-admin">管理员 · 无限使用</span>
           <template v-else><span v-for="item in quotas" :key="item.kind" :class="{ exhausted: item.remaining === 0 }">{{ item.shortLabel }} <strong>{{ item.remaining ?? '—' }}</strong></span></template>
         </span>
         <ElIcon v-if="scene.isLocked" class="lock-note" aria-label="蓝图已锁定"><Lock /></ElIcon>
-        <ElIcon class="usage-arrow" aria-hidden="true"><ArrowDown /></ElIcon>
+        <ElIcon v-if="!compact" class="usage-arrow" aria-hidden="true"><ArrowDown /></ElIcon>
       </button>
     </template>
     <div class="usage-panel">
@@ -38,6 +38,7 @@ import { useSceneStore } from '../../stores/sceneStore'
 import { useAgentStore } from '../../stores/agentStore'
 import { useWorkspaceStore } from '../../stores/workspaceStore'
 import { apiRequest } from '../../services/adminApi'
+defineProps<{ compact?: boolean }>()
 const auth = useAuthStore(), scene = useSceneStore(), agent = useAgentStore(), workspace = useWorkspaceStore()
 const locking = ref(false), refreshing = ref(false)
 const current = computed(() => agent.sessions.find(item => item.session_id === agent.currentSessionId))

@@ -7,7 +7,7 @@ const STORAGE_KEY = 'wild_editor_theme'
 export const useThemeStore = defineStore('theme', () => {
   let saved: string | null = null
   try { saved = localStorage.getItem(STORAGE_KEY) } catch { /* 使用默认主题。 */ }
-  const theme = ref<Theme>(saved === 'dark' ? 'dark' : 'light')
+  const theme = ref<Theme>(saved === 'light' ? 'light' : 'dark')
   const isDark = computed(() => theme.value === 'dark')
   watch(theme, value => {
     document.documentElement.dataset.theme = value
