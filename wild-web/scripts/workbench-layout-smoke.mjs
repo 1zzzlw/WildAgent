@@ -10,7 +10,8 @@ const target = { ...sample, meta: { ...sample.meta, name: '切换目标' } }
 const primary = process.env.UI_BLUEPRINT ? JSON.parse(await readFile(process.env.UI_BLUEPRINT, 'utf8')) : sample
 const sessions = [primary, target].map((blueprint, index) => ({
   session_id: `layout-${index}`, filename: `layout-${index}.wild`,
-  name: blueprint.meta.name, updated_at: Date.now() - index,
+  name: blueprint.meta.name, status: 'saved', category_id: index === 0 ? 2 : 1,
+  created_at: Date.now() - index * 3600000, updated_at: Date.now() - index,
 }))
 let allowSave = true
 let writes = 0
@@ -59,7 +60,8 @@ try {
   const glb = '[role="menuitem"][aria-label="导出 GLB"]'
   const wild = '[role="menuitem"][aria-label="导出 WILD"]'
   const account = 'button[aria-label$="账号菜单"]'
-  const theme = '[role="menuitem"][aria-label="切换主题"]'
+  const appearance = 'button[aria-label="外观设置"]'
+  const appearancePanel = '.appearance-panel'
   const sessionPicker = '.editor-dock button[aria-label="会话列表"]'
   const sessionList = '.dock-content .session-list-panel'
   await p.wait('document.querySelector(".save-state")?.textContent.includes("已保存")')
@@ -80,16 +82,45 @@ try {
   await p.wait(`!(${shown(glb)})`)
   console.log('PASS file menu and WILD export')
   await click(account)
-  await p.wait(shown(theme))
+  await p.wait('document.querySelector(\'[role="menuitem"]\') && [...document.querySelectorAll(\'[role="menuitem"]\')].some(el=>el.checkVisibility()&&el.textContent.includes("管理后台"))')
   assert.equal(await p.evaluate('[...document.querySelectorAll("[role=menuitem]")].filter(e=>e.checkVisibility()).some(e=>e.textContent.includes("管理后台"))'), true)
   await screenshot('account')
-  await click(theme)
-  assert.equal(await p.evaluate('document.documentElement.dataset.theme'), 'light')
-  await p.wait(`!(${shown(theme)})`)
   await click(account)
-  await click(theme)
+  await click(sessionPicker)
+  await click(appearance)
+  await p.wait(shown(appearancePanel))
+  await screenshot('appearance-dark')
+  const modeButton = index => '.appearance-panel .modes button:nth-child(' + index + ')'
+  await click(modeButton(1))
+  assert.equal(await p.evaluate('document.documentElement.dataset.theme'), 'light')
+  await screenshot('appearance-light')
+  await click(modeButton(3))
+  const emulate = value => p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] })
+  await emulate('dark')
+  await p.wait('document.documentElement.dataset.theme === "dark"')
+  await emulate('light')
+  await p.wait('document.documentElement.dataset.theme === "light"')
+  await click('button[aria-label="强调色 #91D2B2"]')
+  await p.evaluate(`(() => {
+    for (const [label, value] of [['面板不透明度','97'],['背景模糊','0'],['自选强调色','#224477']]) {
+      const input = document.querySelector('input[aria-label="' + label + '"]')
+      input.value = value; input.dispatchEvent(new Event('input', { bubbles:true }))
+    }
+  })()`)
+  await p.send('Page.reload')
+  await p.wait(shown(appearance))
+  await click(appearance)
+  await p.wait(shown(appearancePanel))
+  assert.deepEqual(await p.evaluate(`[document.documentElement.dataset.theme,document.querySelector('.custom-color code').textContent,
+    ...Array.from(document.querySelectorAll('.adjustment output'), el=>el.textContent),getComputedStyle(document.querySelector('.editor-dock')).backdropFilter]`),
+    ['light', '#224477', '97%', '0 px', 'none'])
+  await click('.appearance-panel .reset')
   assert.equal(await p.evaluate('document.documentElement.dataset.theme'), 'dark')
-  await p.wait(`!(${shown(theme)})`)
+  await click(appearance)
+  await p.wait(`!(${shown(appearancePanel)})`)
+  // 刷新后重新安装下载探针。
+  await p.evaluate(`(()=>{const click=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(/\\.(wild|glb)$/.test(this.download)){window.lastExport=this.download;return}click.call(this)}})()`)
+  await click('button[aria-label="场景树"]')
   await p.wait('!document.querySelector(".el-message")')
   await click('button[aria-label="保存到服务器"]')
   await p.wait('[...document.querySelectorAll(".el-message--success")].some(el=>el.textContent.includes("已保存到服务器"))')
@@ -163,6 +194,11 @@ try {
   await p.wait('!document.querySelector(".viewport-focused")')
 
   await p.resize(375, 812)
+  await click(appearance)
+  await p.wait(shown(appearancePanel))
+  assert.ok(await p.evaluate('document.querySelector(".appearance-panel").getBoundingClientRect().right <= innerWidth'))
+  await screenshot('appearance-mobile')
+  await click(appearance)
   const collapse = 'button[aria-label="收起左侧面板"]'
   if (await p.evaluate(shown(collapse))) await click(collapse)
   await click('button[aria-label="视口"]')

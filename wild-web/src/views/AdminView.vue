@@ -22,10 +22,7 @@
           <button v-if="section === 'overview'" class="admin-button" :disabled="loading" @click="loadStats">
             <el-icon aria-hidden="true"><Refresh /></el-icon>{{ loading ? '刷新中…' : '刷新' }}
           </button>
-          <button class="admin-button admin-theme" type="button" :aria-label="theme.isDark ? '切换为亮色主题' : '切换为暗色主题'"
-            :title="theme.isDark ? '切换为亮色主题' : '切换为暗色主题'" @click="theme.toggle()">
-            <el-icon aria-hidden="true"><Sunny v-if="theme.isDark" /><Moon v-else /></el-icon>
-          </button>
+          <AppearanceControl />
         </div>
       </header>
       <section v-if="section === 'overview'" aria-labelledby="admin-page-title">
@@ -67,9 +64,9 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { Back, DataAnalysis, User, Document, Clock, Cpu, Sunny, Moon, Refresh, UserFilled, Lock } from '@element-plus/icons-vue'
+import { Back, DataAnalysis, User, Document, Clock, Cpu, Refresh, UserFilled, Lock } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/authStore'
-import { useThemeStore } from '../stores/themeStore'
+import AppearanceControl from '../components/layout/AppearanceControl.vue'
 import { apiRequest, type AdminStats } from '../services/adminApi'
 import '../components/admin/admin.css'
 
@@ -78,7 +75,7 @@ const AdminLogs = defineAsyncComponent(() => import('../components/admin/AdminLo
 const AdminBlueprints = defineAsyncComponent(() => import('../components/admin/AdminBlueprints.vue'))
 const AdminBuildingCategories = defineAsyncComponent(() => import('../components/admin/AdminBuildingCategories.vue'))
 const LLMConfigDialog = defineAsyncComponent(() => import('../components/layout/LLMConfigDialog.vue'))
-const auth = useAuthStore(), theme = useThemeStore(), route = useRoute(), router = useRouter()
+const auth = useAuthStore(), route = useRoute(), router = useRouter()
 const navigation = [{ id: 'overview', label: '运行概览', icon: DataAnalysis }, { id: 'users', label: '用户管理', icon: User },
   { id: 'logs', label: '操作记录', icon: Clock }, { id: 'blueprints', label: '蓝图管理', icon: Document }, { id: 'settings', label: 'AI API 设置', icon: Cpu }]
 const section = computed(() => String(route.params.section || 'overview'))

@@ -2,7 +2,7 @@
   <LoginGate v-if="!auth.user || !editorReady" :checking="!auth.initialized" />
   <div v-else :class="['wild-editor', { 'viewport-focused': ui.viewportFocused, 'reduce-motion': !ui.animationsEnabled }]" @click.capture="handleClickSound">
     <EditorTopBar v-show="!ui.viewportFocused" />
-    <div :class="['editor-main', { 'with-sidebar': sidebarVisible }]">
+    <div class="editor-main">
       <LeftPanel v-show="sidebarVisible" />
       <main ref="viewportRef" class="viewport-container" aria-label="建筑渲染视口">
         <CanvasViewport />
@@ -153,12 +153,23 @@ onUnmounted(() => {
 })
 </script>
 <style scoped>
-.wild-editor { width: 100vw; height: 100dvh; display: flex; flex-direction: column; background: var(--studio-bg); color: var(--studio-text); overflow: hidden; }
-.editor-main { flex: 1; display: flex; min-height: 0; min-width: 0; position: relative; overflow: hidden; }
-.viewport-container { flex: 1; min-width: 0; min-height: 0; position: relative; overflow: hidden; background: var(--studio-surface); }
+.wild-editor {
+  --chrome-gap: 12px;
+  --header-height: 54px;
+  --tools-top: calc(var(--header-height) + 2 * var(--chrome-gap));
+  position: relative; isolation: isolate; display: grid; grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--chrome-gap); padding: var(--chrome-gap); width: 100%; height: 100dvh;
+  overflow: hidden; color: var(--studio-text); background: var(--studio-bg);
+}
+.editor-main { grid-row: 2; display: flex; min-height: 0; min-width: 0; pointer-events: none; }
+.viewport-container { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: auto; background: var(--studio-surface); }
+.viewport-focused { --tools-top: var(--chrome-gap); }
 .viewport-container:fullscreen { width: 100vw; height: 100dvh; }
 .restore-sidebar { position: absolute; left: 16px; bottom: 16px; z-index: 45; display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--studio-border); border-radius: 8px; color: var(--studio-text); background: var(--studio-glass); cursor: pointer; }
 .restore-sidebar:hover { background: var(--studio-hover); }
 .camera-controls { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 8px 12px; border-radius: 8px; background: var(--studio-glass); color: var(--studio-text); font-size: 12px; text-align: center; pointer-events: none; }
-@media (max-width: 760px) { .editor-main.with-sidebar { padding-left: 62px; } }
+@media (max-width: 800px) { .wild-editor { --header-height: 94px; --chrome-gap: 6px; } }
+@media (max-width: 600px) {
+  .camera-controls { bottom: 62px; }
+}
 </style>

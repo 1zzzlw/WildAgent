@@ -32,8 +32,8 @@ const roaming = useCharacterRoamingStore()
 </script>
 
 <style scoped>
-.character-roaming { position: absolute; right: 16px; top: 16px; z-index: 44; display: grid; justify-items: end; gap: 8px; pointer-events: none; color: var(--studio-text); font-size: 12px; }
-.viewport-operations, .roaming-panel { pointer-events: auto; border: 1px solid var(--studio-border); background: var(--studio-glass); backdrop-filter: blur(10px); box-shadow: var(--studio-glass-shadow); border-radius: 10px; }
+.character-roaming { position: absolute; right: var(--chrome-gap); bottom: var(--chrome-gap); z-index: 44; display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 8px; pointer-events: none; color: var(--studio-text); font-size: 12px; }
+.viewport-operations, .roaming-panel { pointer-events: auto; border: 1px solid var(--studio-border); background: var(--studio-glass); backdrop-filter: var(--glass-filter); box-shadow: var(--studio-glass-shadow); border-radius: 12px; }
 .viewport-operations { display: flex; align-items: center; gap: 3px; padding: 4px; }
 .roaming-launch, .viewport-operations :slotted(button) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent; color: var(--studio-text); font: inherit; cursor: pointer; white-space: nowrap; }
 .roaming-launch:hover, .viewport-operations :slotted(button:hover) { background: var(--studio-hover); }
@@ -47,7 +47,7 @@ const roaming = useCharacterRoamingStore()
 .roaming-crosshair{position:absolute;left:50%;top:50%;width:5px;height:5px;transform:translate(-50%,-50%);border:1px solid var(--studio-border);border-radius:50%;box-shadow:0 0 3px rgba(41, 76, 61, 0.12);pointer-events:none;z-index:46}
 .roaming-crosshair.interactable{width:11px;height:11px;border-color:var(--studio-accent-border);box-shadow:0 0 8px rgba(41, 76, 61, 0.12)}
 .roaming-target{position:absolute;left:50%;top:calc(50% + 25px);transform:translateX(-50%);padding:7px 12px;border-radius:8px;color:var(--studio-text);background:var(--studio-hover);font-size:12px;pointer-events:none;z-index:46;white-space:nowrap}
-@media(max-width:760px){.character-roaming{right:8px;top:12px}.roaming-panel{max-width:245px;padding:11px}.roaming-actions{gap:5px}.roaming-actions button{padding:7px}}
+@media(max-width:760px){.roaming-panel{max-width:245px;padding:11px}.roaming-actions{gap:5px}.roaming-actions button{padding:7px}}
 @media (max-width: 480px) {
   .roaming-launch, .viewport-operations :slotted(button) { min-width: 34px; padding: 0 6px; }
   .roaming-launch span, .viewport-operations :deep(button > span:not(.el-icon)) { display: none; }

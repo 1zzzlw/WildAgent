@@ -1,5 +1,5 @@
 <template>
-  <aside class="editor-dock" aria-label="编辑器功能">
+  <aside class="editor-dock studio-glass" aria-label="编辑器功能">
     <nav class="icon-rail" aria-label="工作台导航">
       <div class="rail-panels">
         <dl v-if="scene.document" class="rail-stats" aria-label="场景统计">
@@ -123,16 +123,19 @@ function stopResize() {
 onBeforeUnmount(stopResize)
 </script>
 <style scoped>
-.editor-dock { display: flex; flex-shrink: 0; min-height: 0; z-index: 50; }
+.editor-dock {
+  position: relative; z-index: 50; display: flex; align-self: start; height: min(100%, 790px);
+  min-height: 0; max-width: 100%; overflow: hidden; pointer-events: auto; background: var(--studio-glass);
+}
 .icon-rail {
-  width: 72px;
+  width: 66px;
   padding: 8px 6px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   flex-shrink: 0;
   gap: 10px;
-  background: var(--studio-rail);
+  background: transparent;
   border-right: 1px solid var(--studio-border);
 }
 .rail-panels, .rail-footer { display: flex; flex-direction: column; gap: 4px; }
@@ -167,7 +170,8 @@ onBeforeUnmount(stopResize)
 .rail-button > span { font-size: 11px; line-height: 13px; }
 .rail-button:hover { background: var(--studio-hover); color: var(--studio-text); }
 .rail-button:focus-visible { outline-offset: -3px; }
-.rail-button.active { color: var(--studio-accent); background: var(--studio-hover); border-color: var(--studio-accent-border); font-weight: 650; }
+.rail-button.active { color: var(--studio-text); background: var(--studio-hover); border-color: var(--studio-accent-border); font-weight: 650; }
+.rail-button.active::before { content: ''; position: absolute; left: 0; width: 3px; height: 16px; border-radius: 2px; background: var(--studio-accent); }
 .rail-toggle { min-height: 32px; }
 .rail-badge {
   position: absolute;
@@ -187,8 +191,7 @@ onBeforeUnmount(stopResize)
   width: min(var(--dock-width), calc(100vw - 420px));
   min-height: 0;
   overflow: hidden;
-  background: var(--studio-surface);
-  border-right: 1px solid var(--studio-border);
+  background: color-mix(in srgb, var(--studio-surface) 25%, transparent);
   transition: width .2s ease, opacity .16s;
 }
 .dock-panel.closed { width: 0; opacity: 0; border: 0; pointer-events: none; }
@@ -233,9 +236,8 @@ onBeforeUnmount(stopResize)
 .dock-resize { position: absolute; right: 0; top: 0; height: 100%; width: 5px; border: 0; background: transparent; cursor: col-resize; }
 .dock-resize:hover, .dock-resize:focus-visible { background: var(--studio-accent-border); }
 @media (max-width: 760px) {
-  .editor-dock { position: absolute; inset: 0 auto 0 0; }
-  .icon-rail { width: 62px; padding: 8px 5px; }
-  .dock-panel { width: min(var(--dock-width), calc(100vw - 70px)); box-shadow: 12px 0 30px #0000001f; }
+  .icon-rail { width: 58px; padding: 6px 4px; }
+  .dock-panel { width: min(var(--dock-width), calc(100vw - 60px - 2 * var(--chrome-gap))); }
   .dock-close { width: 40px; height: 40px; }
 }
 </style>

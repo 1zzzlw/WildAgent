@@ -118,12 +118,12 @@ onMounted(() => window.addEventListener('pointerdown', closeOutside))
 onUnmounted(() => window.removeEventListener('pointerdown', closeOutside))
 </script>
 <style scoped>
-.viewport-tool-dock { position: absolute; top: 16px; left: 16px; z-index: 45; }
+.viewport-tool-dock { position: absolute; top: var(--tools-top); right: var(--chrome-gap); z-index: 45; }
 .viewport-tools, .tool-panel {
   border: 1px solid var(--studio-border);
-  border-radius: 10px;
-  background: var(--studio-glass);
-  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  background: var(--studio-glass-dense);
+  backdrop-filter: var(--glass-filter);
   box-shadow: var(--studio-glass-shadow);
 }
 .viewport-tools { display: inline-flex; gap: 3px; padding: 4px; }
@@ -157,9 +157,9 @@ onUnmounted(() => window.removeEventListener('pointerdown', closeOutside))
 .tool-panel {
   position: absolute;
   top: calc(100% + 8px);
-  left: 0;
+  right: 0;
   width: 264px;
-  max-height: calc(100dvh - 180px);
+  max-height: calc(100dvh - var(--tools-top) - 118px);
   padding: 8px;
   overflow: auto;
   overscroll-behavior: contain;
@@ -175,12 +175,10 @@ onUnmounted(() => window.removeEventListener('pointerdown', closeOutside))
 .tool-panel :deep(.rc-panel) { background: transparent; border: 0; }
 .tool-panel :deep(.rc-header) { display: none; }
 @media (max-width: 760px) {
-  .viewport-tool-dock { top: 12px; left: 8px; }
+
   .dock-tool { min-height: 38px; }
   .tool-option { min-height: 40px; }
   .tool-panel { width: min(264px, calc(100vw - 83px)); }
 }
-@media (max-height: 440px) {
-  .tool-panel { max-height: calc(100dvh - 150px); }
-}
+
 </style>

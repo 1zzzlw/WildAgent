@@ -33,19 +33,19 @@
           <span class="session-card-body">
             <span class="session-name-row">
               <span class="session-name" :title="session.name">{{ session.name || '新建筑' }}</span>
-              <span v-if="session.session_id === agentStore.currentSessionId" class="current-badge">当前</span>
+              <span class="session-category">{{ categories.find(category => category.id === session.category_id)?.name || '未分类' }}</span>
+              <el-icon v-if="session.session_id === agentStore.currentSessionId" aria-label="当前会话"><Check /></el-icon>
             </span>
             <span class="session-presence" :class="{ occupied: presence.operatorsBySession[session.session_id]?.length }">
               {{ sessionPresenceText(session.session_id) }}
             </span>
             <span class="session-meta">
               <span>{{ statusLabel(session.status) }}</span>
-              <span class="session-category">{{ categories.find(category => category.id === session.category_id)?.name || '未分类' }}</span>
               <span v-if="session.locked">已锁定</span>
               <span v-if="session.elements_count || session.components_count">{{ session.elements_count || 0 }} 个元素</span>
               <span :title="new Date(session.created_at).toLocaleString('zh-CN')">创建于 {{ formatRelativeTime(session.created_at) }}</span>
             </span>
-            <span class="session-id">{{ session.session_id }}</span>
+            <span class="session-id" :title="session.session_id">{{ session.session_id }}</span>
           </span>
         </button>
         <el-dropdown v-if="auth.canEdit" trigger="click" placement="bottom-end" popper-class="session-menu">
@@ -71,7 +71,7 @@
 <script setup lang="ts">
 import { ref, computed, h, onActivated, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Search, WarningFilled } from '@element-plus/icons-vue'
+import { Check, Plus, Search, WarningFilled } from '@element-plus/icons-vue'
 import { useAgentStore, formatRelativeTime } from '../../stores/agentStore'
 import type { SessionInfo } from '../../types/agent'
 import { useWorkspaceStore } from '../../stores/workspaceStore'
@@ -207,33 +207,13 @@ function sessionPresenceText(sessionId: string) {
 </script>
 
 <style scoped>
-.session-list-panel,
-:global(.session-menu),
-:global(.blueprint-import-dialog),
-:global(.blueprint-import-options),
-:global(.session-rename-dialog) {
-  --el-color-primary: var(--studio-accent);
-  --el-color-primary-light-9: var(--studio-muted);
-  --el-bg-color: var(--studio-surface);
-  --el-bg-color-overlay: var(--studio-surface);
-  --el-fill-color-blank: var(--studio-surface);
-  --el-fill-color-light: var(--studio-hover);
-  --el-text-color-primary: var(--studio-text);
-  --el-text-color-regular: var(--studio-muted);
-  --el-text-color-secondary: var(--studio-muted);
-  --el-text-color-placeholder: var(--studio-muted);
-  --el-border-color: var(--studio-border);
-  --el-border-color-light: var(--studio-border);
-  --el-border-color-lighter: var(--studio-border);
-  color-scheme: dark;
-}
-
 .session-list-panel { padding: 12px; }
 .session-select:disabled { cursor: wait; }
 .session-category-filter { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--studio-muted); }
 .session-category-filter select { flex: 1; }
 .session-category-error { margin-top: 8px; color: var(--studio-orange); font-size: 12px; }
-.session-category { color: var(--studio-accent); }
+.session-category { flex: none; padding: 2px 6px; border-radius: 5px; background: var(--studio-hover); color: var(--studio-text); font-size: 11px; }
+.session-name-row .el-icon { color: var(--studio-accent); }
 .session-presence {
   display: block;
   margin-top: 4px;
@@ -270,9 +250,9 @@ function sessionPresenceText(sessionId: string) {
   flex-shrink: 0;
 }
 
-.dot-saved { background: var(--studio-hover); }
-.dot-draft { background: var(--studio-warm); }
-.dot-generating { background: var(--studio-hover); }
+.dot-saved { background: var(--studio-success); }
+.dot-draft { background: var(--studio-muted); }
+.dot-generating { background: var(--studio-orange); }
 
 .session-save-notice {
   display: flex;
@@ -319,15 +299,17 @@ function sessionPresenceText(sessionId: string) {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
-  padding-right: 10px;
-  border: 1px solid var(--el-border-color-lighter);
+  margin-bottom: 4px;
+  padding-right: 4px;
+  border: 1px solid transparent;
+  border-bottom-color: var(--studio-border);
   border-radius: 8px;
   transition: background-color 0.15s, border-color 0.15s;
 }
 
 .session-active {
-  border-color: var(--el-color-primary);
+  border-color: var(--studio-accent-border);
+  box-shadow: inset 3px 0 var(--studio-accent);
   background: var(--studio-hover);
 }
 
@@ -356,12 +338,6 @@ function sessionPresenceText(sessionId: string) {
   font-weight: 500;
 }
 
-.current-badge {
-  flex-shrink: 0;
-  font-size: 11px;
-  color: var(--el-color-primary);
-}
-
 .session-meta {
   flex-wrap: wrap;
   gap: 4px 12px;
@@ -374,7 +350,9 @@ function sessionPresenceText(sessionId: string) {
 .session-id {
   display: block;
   margin-top: 4px;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 11px;
   line-height: 1.5;
   color: var(--el-text-color-placeholder);

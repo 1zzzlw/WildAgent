@@ -1,5 +1,5 @@
 <template>
-  <header class="editor-header">
+  <header class="editor-header studio-glass">
     <div class="workspace-heading">
       <button class="brand" type="button" aria-label="打开场景树" title="打开场景树" @click="ui.openPanel('sceneTree')">
         <span class="brand-mark">W</span><span class="brand-name">WildAgent</span>
@@ -50,6 +50,7 @@
     <input ref="fileInput" class="file-input" type="file" accept=".wild,.json" aria-label="导入 WILD 文件"
       @change="importFile" />
     <div class="header-actions">
+      <AppearanceControl />
       <UsageStatus compact />
       <div class="account-group">
         <OnlinePresence compact />
@@ -62,7 +63,7 @@
             <el-dropdown-menu>
               <el-dropdown-item v-if="auth.isAdmin" command="admin" :icon="Setting">管理后台</el-dropdown-item>
               <el-dropdown-item command="plan" :icon="Tickets">商业计划书</el-dropdown-item>
-              <el-dropdown-item command="theme" aria-label="切换主题" divided :icon="theme.isDark ? Sunny : Moon">{{ theme.isDark ? '切换为亮色主题' : '切换为暗色主题' }}</el-dropdown-item>
+
               <el-dropdown-item command="logout" aria-label="退出登录" :icon="SwitchButton">退出登录</el-dropdown-item>
             </el-dropdown-menu>
           </template>
@@ -75,7 +76,7 @@
 import { computed, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRouter } from 'vue-router'
-import { ArrowDown, Box, Document, DocumentAdd, Download, Files, FolderOpened, Moon, RefreshLeft, RefreshRight, Setting, Sunny, SwitchButton, Tickets, Upload } from '@element-plus/icons-vue'
+import { ArrowDown, Box, Document, DocumentAdd, Download, Files, FolderOpened, RefreshLeft, RefreshRight, Setting, SwitchButton, Tickets, Upload } from '@element-plus/icons-vue'
 import { useHistoryStore } from '../../stores/historyStore'
 import { useSceneStore } from '../../stores/sceneStore'
 import { useUIStore } from '../../stores/uiStore'
@@ -83,12 +84,12 @@ import { useWorkspaceStore } from '../../stores/workspaceStore'
 import { useRenderPanelStore } from '../../stores/renderPanelStore'
 import OnlinePresence from '../../extensions/presence/OnlinePresence.vue'
 import UsageStatus from './UsageStatus.vue'
-import { useThemeStore } from '../../stores/themeStore'
+import AppearanceControl from './AppearanceControl.vue'
 import { useAuthStore } from '../../stores/authStore'
 import { useAgentStore } from '../../stores/agentStore'
 const auth = useAuthStore()
 const router = useRouter()
-const theme = useThemeStore()
+
 const scene = useSceneStore()
 const ui = useUIStore()
 const workspace = useWorkspaceStore()
@@ -111,7 +112,7 @@ function exportFormat(format: string) {
   if (format === 'glb' && canExportGlb.value) render.requestGlbExport()
 }
 function accountAction(action: string) {
-  if (action === 'theme') theme.toggle()
+
   if (action === 'logout') void logout()
   if (action === 'admin' && auth.isAdmin) void router.push({ name: 'admin' })
   if (action === 'plan') void router.push({ name: 'business-plan' })
@@ -154,15 +155,15 @@ async function logout() {
 </script>
 <style scoped>
 .editor-header {
-  flex-shrink: 0;
+  position: relative;
+  z-index: 60;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 16px;
-  min-height: 58px;
+  min-height: var(--header-height);
   padding: 0 16px;
-  border-bottom: 1px solid var(--studio-border);
-  background: var(--studio-surface);
+  background: var(--studio-glass);
 }
 .workspace-heading, .brand, .header-actions {
   display: flex;
@@ -186,10 +187,9 @@ async function logout() {
   place-items: center;
   width: 31px;
   height: 31px;
-  border-radius: 8px;
-  background: var(--studio-accent);
-  color: var(--studio-bg);
-  font: 600 20px Georgia, serif;
+  color: var(--studio-accent);
+  font: 900 28px/1 system-ui, sans-serif;
+  letter-spacing: -3px;
 }
 .document-title {
   display: flex;
@@ -261,11 +261,10 @@ async function logout() {
 .file-toolbar button:focus-visible { outline-offset: -2px; }
 .file-toolbar button:disabled { opacity: .45; cursor: not-allowed; }
 .file-toolbar .save-button {
-  background: var(--studio-accent);
-  color: var(--studio-bg);
+  color: var(--studio-text);
   font-weight: 650;
 }
-.file-toolbar .save-button:hover:not(:disabled) { background: var(--studio-accent); color: var(--studio-bg); filter: brightness(1.12); }
+
 .toolbar-divider { flex: none; width: 1px; height: 16px; margin: 0 2px; background: var(--studio-border); }
 .file-input { display: none; }
 .header-actions { justify-self: end; gap: 9px; }
