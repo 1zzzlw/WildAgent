@@ -67,6 +67,7 @@ if not redis_port:
     cache.create_async_client = lambda **_: fakeredis.aioredis.FakeRedis(server=fake_server, decode_responses=True)
 
 from app.infrastructure.persistence.repositories.accounts import accounts
+from app.infrastructure.persistence.repositories.blueprints import blueprint_repository
 from app.application import accounts as account_service
 
 for username in ("zlw", "lxw", "mf"):
@@ -92,6 +93,11 @@ from main import app
 def storage_snapshot():
     with database.engine.connect() as conn:
         return {row.filename: row.blueprint_json for row in conn.execute(select(blueprints.c.filename,blueprints.c.blueprint_json))}
+
+
+@app.put("/api/editor-smoke-storage/{filename:path}")
+def seed_shared_blueprint(filename: str, blueprint: dict):
+    return {"path": blueprint_repository.save(filename, blueprint)}
 
 
 @app.get("/api/editor-smoke-mail")

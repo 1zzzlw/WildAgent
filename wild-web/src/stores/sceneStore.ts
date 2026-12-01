@@ -248,7 +248,7 @@ export const useSceneStore = defineStore('scene', () => {
   }
 
   function exportWild(): string {
-    if (!useAuthStore().canEdit) return ''
+    if (!useAuthStore().isAdmin) return ''
     if (!document.value) return ''
     return JSON.stringify(document.value.blueprint, null, 2)
   }

@@ -43,7 +43,7 @@
       <template v-if="!registering">
         <div class="divider"><span>或</span></div>
         <button class="guest-button" type="button" :disabled="busy || checking" @click="signIn(true)">游客登录 <span>↗</span></button>
-        <p class="guest-note">游客可浏览建筑、体验交互并导出 GLB；编辑、保存和其他导出需密码登录。</p>
+        <p class="guest-note">游客可浏览建筑、体验交互并导出 GLB。编辑和保存需账号登录，WILD 导出仅限管理员。</p>
       </template>
       <RouterLink class="business-link" to="/business-plan">了解 WILD · 商业介绍 ↗</RouterLink>
       <div class="login-presence"><OnlinePresence /></div>

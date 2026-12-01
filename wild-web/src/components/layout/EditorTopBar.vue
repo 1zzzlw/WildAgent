@@ -34,7 +34,7 @@
         </button>
         <template #dropdown>
           <el-dropdown-menu>
-            <el-dropdown-item v-if="auth.canEdit" command="wild" aria-label="导出 WILD" :icon="Document" :disabled="!scene.document || busy">导出 WILD 蓝图</el-dropdown-item>
+            <el-dropdown-item v-if="auth.isAdmin" command="wild" aria-label="导出 WILD" :icon="Document" :disabled="!scene.document || busy">导出 WILD 蓝图</el-dropdown-item>
             <el-dropdown-item command="glb" aria-label="导出 GLB" :icon="Box" :disabled="!canExportGlb">导出 GLB 模型</el-dropdown-item>
           </el-dropdown-menu>
         </template>
@@ -126,8 +126,9 @@ async function importFile(event: Event) {
   input.value = ''
 }
 function exportFile() {
-  if (!auth.canEdit) return
-  const url = URL.createObjectURL(new Blob([scene.exportWild()], { type: 'application/json' }))
+  const content = scene.exportWild()
+  if (!content) return
+  const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }))
   const link = document.createElement('a')
   link.href = url
   const agent = useAgentStore()

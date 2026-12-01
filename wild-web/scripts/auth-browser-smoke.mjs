@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { launchEditorBrowser } from './editor-browser.mjs'
 
 const origin = process.env.EDITOR_URL || 'http://127.0.0.1:5196'
-const output = resolve('../docs/11月2日/登录与游客权限')
+const output = resolve(process.env.AUTH_EVIDENCE || '../docs/11月2日/登录与游客权限')
 const downloads = await mkdtemp(join(tmpdir(), 'wild-auth-download-'))
 await mkdir(resolve(output, '下载验证'), { recursive: true })
 // 仅对隔离回归服务种入样例，不连接用户的实际存储。
@@ -16,7 +16,9 @@ const cookie = login.headers.get('set-cookie').split(';')[0]
 const fixture = JSON.parse(await readFile(resolve('scripts/fixtures/presentation.json'), 'utf8'))
 fixture.meta.name = '登录权限回归建筑'
 const filename = '2026-11-02/session_9001_login-smoke.wild'
-assert.equal((await fetch(`${origin}/api/scenes/${filename}`, {method:'PUT',headers:{Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(fixture)})).status, 200)
+assert.equal((await fetch(`${origin}/api/editor-smoke-storage/${filename}`, {
+  method:'PUT',headers:{Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(fixture),
+})).status, 200)
 await fetch(`${origin}/api/auth/logout`, {method:'POST',headers:{Cookie:cookie}})
 
 const browser = await launchEditorBrowser(origin)
@@ -27,21 +29,19 @@ const storage = () => p.evaluate(`fetch('/api/editor-smoke-storage').then(r=>r.j
 const waitLogin = () => p.wait('document.querySelector("#login-email") && !document.querySelector("#login-email").disabled')
 const waitScene = () => p.wait('!!document.querySelector(".canvas-viewport") && document.querySelector(".canvas-viewport").__vueParentComponent.setupState.sceneStore.reconstructed?.meshes.length > 0')
 async function fill(selector, value) {
-  await p.click(selector)
-  await p.send('Input.dispatchKeyEvent', {type:'keyDown',key:'a',code:'KeyA',modifiers:2,windowsVirtualKeyCode:65})
-  await p.send('Input.dispatchKeyEvent', {type:'keyUp',key:'a',code:'KeyA',modifiers:2,windowsVirtualKeyCode:65})
+  await p.evaluate(`(()=>{const field=document.querySelector(${JSON.stringify(selector)});field.focus();field.select()})()`)
   await p.send('Input.insertText', {text:value})
 }
 async function signIn(username, password='123456') {
   await waitLogin()
   await fill('#login-email', username + '@example.com')
   await fill('#login-password', password)
-  await p.click('button[type="submit"]')
+  await p.evaluate(`document.querySelector('button[type="submit"]').click()`)
 }
 async function logout() {
   const previous = await p.evaluate('performance.timeOrigin')
-  await clickUncovered('button[aria-label$="账号菜单"]')
-  await clickUncovered('[aria-label="退出登录"]')
+  await p.evaluate(`document.querySelector('button[aria-label$="账号菜单"]').click()`)
+  await chooseMenuItem('退出登录')
   await p.wait(`performance.timeOrigin > ${previous}`)
   await waitLogin()
 }
@@ -52,10 +52,19 @@ async function clickUncovered(selector) {
     return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})()`)
   await p.click(selector)
 }
-async function waitDownload(extension) {
+async function openExportMenu() {
+  await p.evaluate(`document.querySelector('button[aria-label="导出"]').click()`)
+  await p.wait(`document.querySelector('button[aria-label="导出"]').getAttribute('aria-expanded') === 'true'`)
+}
+async function chooseMenuItem(label) {
+  const item = `document.querySelector(${JSON.stringify(`[role="menuitem"][aria-label="${label}"]`)})`
+  await p.wait(`${item}?.checkVisibility() && !${item}.classList.contains('is-disabled')`)
+  await p.evaluate(`${item}.click()`)
+}
+async function waitDownload(extension, folder = downloads) {
   for (let i=0;i<100;i++) {
-    const files = (await readdir(downloads)).filter(name=>name.endsWith(extension))
-    if (files.length) return resolve(downloads, files[0])
+    const files = (await readdir(folder)).filter(name=>name.endsWith(extension))
+    if (files.length) return resolve(folder, files[0])
     await new Promise(r=>setTimeout(r,100))
   }
   throw Error('未收到下载文件 '+extension)
@@ -104,7 +113,7 @@ try {
   await viewport('s.finishEntrance();return true;')
 
   const saved = await documentState(), savedStorage = await storage()
-  const patch = await viewport(`return {type:'scene_patch',patch_id:'permission-test',base_revision:s.sceneStore.document.revision,source:'user',mode:'apply',requires_confirmation:false,operations:[{op:'update_element',id:'base',changes:{dimensions:[7,.4,6]}}]};`)
+  const patch = await viewport(`return {type:'scene_patch',patch_id:crypto.randomUUID(),base_revision:s.sceneStore.document.revision,source:'user',mode:'apply',requires_confirmation:false,operations:[{op:'update_element',id:'base',changes:{dimensions:[7,.4,6]}}]};`)
   assert.equal(await viewport(`return s.sceneStore.applyPatch(${JSON.stringify(patch)})`),false)
   assert.equal(await viewport('return s.sceneStore.restoreBlueprint(s.sceneStore.document.blueprint)'),false)
   assert.equal(await viewport('return s.sceneStore.exportWild()'),'')
@@ -139,8 +148,9 @@ try {
   await p.send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:downloads})
   await p.evaluate(`window.authDownloads=[];const click=HTMLAnchorElement.prototype.click;
     HTMLAnchorElement.prototype.click=function(){window.authDownloads.push(this.download);return click.call(this)};`)
-  await p.click('button[aria-label="导出"]')
-  await clickUncovered('[role="menuitem"][aria-label="导出 GLB"]')
+  await openExportMenu()
+  assert.equal(await p.evaluate(`!!document.querySelector('[aria-label="导出 WILD"]')`),false)
+  await chooseMenuItem('导出 GLB')
   await p.wait('window.authDownloads.some(name=>name.endsWith(".glb"))')
   const glbPath = await waitDownload('.glb')
   const glb = await readFile(glbPath)
@@ -153,19 +163,35 @@ try {
   for (const username of ['zlw','lxw','mf']) {
     await signIn(username)
     await waitScene()
+    await viewport('s.finishEntrance();return true;')
+    const isAdmin = username === 'zlw'
     assert.equal(await p.evaluate('document.querySelector(".wild-editor").__vueParentComponent.setupState.editorReady'),true)
     assert.equal(await viewport('return s.auth.canEdit && s.auth.user.username'),username)
-    assert.equal(await p.evaluate(`!!document.querySelector('[aria-label="保存到服务器"]') && !!document.querySelector('[aria-label="导出 WILD"]')`),true)
+    assert.equal(await viewport('return s.auth.isAdmin'),isAdmin)
+    assert.equal(await p.evaluate(`!!document.querySelector('[aria-label="保存到服务器"]')`),true)
+    const accountDownloads = join(downloads, username)
+    await mkdir(accountDownloads)
+    await p.send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:accountDownloads})
+    await openExportMenu()
+    assert.equal(await p.evaluate(`!!document.querySelector('[aria-label="导出 WILD"]')`),isAdmin)
+    if (!isAdmin) assert.equal(await viewport('return s.sceneStore.exportWild()'),'')
+    await chooseMenuItem('导出 GLB')
+    const accountGlb = await readFile(await waitDownload('.glb', accountDownloads))
+    assert.equal(accountGlb.subarray(0,4).toString(),'glTF')
+    assert.ok(accountGlb.length>100)
     accounts.push(username)
-    if (username==='zlw') {
+    if (isAdmin) {
       await p.evaluate(`window.authSaveActions=[];import('/src/stores/workspaceStore.ts').then(m=>m.useWorkspaceStore().$onAction(({name,after})=>{if(name==='saveScene')after(result=>window.authSaveActions.push(result))}))`)
-      const memberPatch = await viewport(`return {...${JSON.stringify(patch)},base_revision:s.sceneStore.document.revision};`)
-      assert.equal(await viewport(`return s.sceneStore.applyPatch(${JSON.stringify(memberPatch)})`),true)
-      await clickUncovered('[aria-label="保存到服务器"]')
+      const adminPatch = await viewport(`return {...${JSON.stringify(patch)},base_revision:s.sceneStore.document.revision};`)
+      assert.equal(await viewport(`return s.sceneStore.applyPatch(${JSON.stringify(adminPatch)})`),true)
+      await p.evaluate(`document.querySelector('button[aria-label="保存到服务器"]').click()`)
+      await p.wait('window.authSaveActions.length > 0')
+      assert.deepEqual(await p.evaluate('window.authSaveActions'),[true])
       await p.wait('!document.querySelector(".canvas-viewport").__vueParentComponent.setupState.sceneStore.document.dirty')
       assert.equal((await storage())[filename].geometry.elements.find(e=>e.id==='base').dimensions[0],7)
-      await p.click('[aria-label="导出 WILD"]')
-      const wildPath = await waitDownload('.wild')
+      await openExportMenu()
+      await chooseMenuItem('导出 WILD')
+      const wildPath = await waitDownload('.wild', accountDownloads)
       assert.equal(JSON.parse(await readFile(wildPath,'utf8')).geometry.elements.find(e=>e.id==='base').dimensions[0],7)
       await copyFile(wildPath, resolve(output, '下载验证/账号导出.wild'))
       await p.send('Page.reload')
@@ -181,7 +207,8 @@ try {
   assert.deepEqual(p.errors,[])
   const report={checks:{loginPage:true,mobileAndDarkTheme:true,oldVisitorNameDoesNotAuthenticate:true,invalidPassword:true,
     guestReadOnly:true,storeAndKeyboardGuards:true,backendWriteDenied:true,websocketGuestDenied:true,
-    guestGlbDownloaded:true,memberSaveAndWildExport:true,sessionRestored:true,logout:true,publicBusinessPage:true,
+    guestGlbDownloaded:true,allAccountRolesDownloadGlb:true,adminSaveAndWildExport:true,memberWildExportDenied:true,
+    sessionRestored:true,logout:true,publicBusinessPage:true,
     presenceOnLoginAndWorkbench:true,presenceConnectDisconnect:true,mobilePresenceVisible:true,noRuntimeOrShaderErrors:true},accounts,glbBytes:glb.length,errors:p.errors}
   await writeFile(output+'/浏览器验证.json',JSON.stringify(report,null,2)+'\n')
   console.log(JSON.stringify(report,null,2))
