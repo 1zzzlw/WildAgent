@@ -973,7 +973,7 @@ export class AgentBridge {
   /** 同步当前 Blueprint 到后端（PUT 覆盖写入，日期子目录格式） */
   async syncBlueprintToBackend(
     blueprint: Record<string, unknown>,
-    target?: { sessionId: string; revision: number; operationId?: string; label?: string; baseRevision?: number },
+    target?: { sessionId: string; revision: number; operationId?: string; label?: string; baseRevision?: number; categoryId?: number },
   ): Promise<boolean> {
     if (!useAuthStore().canEdit) return false
     const accountId = useAuthStore().user?.id
@@ -1001,6 +1001,7 @@ export class AgentBridge {
           ...(target?.operationId ? { 'X-Operation-Id': target.operationId } : {}),
           ...(target?.label ? { 'X-Operation-Label': encodeURIComponent(target.label.slice(0, 200)) } : {}),
           ...(target?.baseRevision !== undefined ? { 'X-Base-Revision': String(target.baseRevision) } : {}),
+          ...(target?.categoryId !== undefined ? { 'X-Building-Category': String(target.categoryId) } : {}),
         },
         body: JSON.stringify(payload),
       })
@@ -1108,7 +1109,7 @@ export class AgentBridge {
   }
 
   /** 获取当前账号可访问的会话列表。 */
-  async fetchSessionList(): Promise<Array<{ session_id?: string; filename?: string; name: string; elements_count: number; updated_at: number; created_at?: number; components_count?: number; message_count?: number; status?: string; building_type?: string; locked?: boolean }> | null> {
+  async fetchSessionList(): Promise<Array<{ session_id?: string; filename?: string; name: string; elements_count: number; updated_at: number; created_at?: number; components_count?: number; message_count?: number; status?: string; building_type?: string; locked?: boolean; category_id?: number | null }> | null> {
     try {
       const baseUrl = this.httpBaseUrl
 
@@ -1247,7 +1248,7 @@ export class AgentBridge {
   }
 
   /** 更新会话元数据（名称等） */
-  async updateSessionMeta(sessionId: string, updates: { name?: string; building_type?: string }): Promise<boolean> {
+  async updateSessionMeta(sessionId: string, updates: { name?: string; building_type?: string; category_id?: number | null }): Promise<boolean> {
     if (!useAuthStore().canEdit) return false
     try {
       const baseUrl = this.httpBaseUrl
@@ -1256,6 +1257,10 @@ export class AgentBridge {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updates),
       })
+      if (!response.ok && 'category_id' in updates) {
+        const failure = await response.json().catch(() => ({}))
+        ElMessage.error(typeof failure.detail === 'string' ? failure.detail : '分类保存失败，请稍后重试')
+      }
       return response.ok
     } catch (err) {
       console.error('[AgentBridge] 更新会话元数据失败:', err)

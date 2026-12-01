@@ -1,93 +1,82 @@
 <template>
   <div class="session-list-panel">
-    <button type="button" class="session-picker" aria-haspopup="dialog"
-      :aria-label="`切换会话，当前：${currentName}，${sessionPresenceText(agentStore.currentSessionId)}`" @click="openPicker">
-      <span :class="['header-dot', `dot-${currentStatus}`]"></span>
-      <span class="session-picker-summary">
-        <span class="current-session-name" :title="currentName">{{ currentName }}</span>
-        <span class="current-session-presence" :title="sessionPresenceText(agentStore.currentSessionId)">{{ sessionPresenceText(agentStore.currentSessionId) }}</span>
-      </span>
-      <span class="switch-label">切换会话</span>
-      <el-icon><ArrowDown /></el-icon>
-    </button>
-    <el-button v-if="auth.canEdit" class="new-session-btn" size="small" @click="$emit('new')">
-      <el-icon><Plus /></el-icon><span>新建</span>
-    </el-button>
-
-    <el-dialog
-      v-model="pickerVisible"
-      title="切换会话"
-      class="session-dialog"
-      width="min(680px, calc(100vw - 32px))"
-      top="12vh"
-      append-to-body
-      @opened="searchInput?.focus()"
-    >
-      <p v-if="scene.document?.dirty" class="session-save-notice" role="status">
-        <el-icon><WarningFilled /></el-icon>当前场景有未保存的修改。保存成功后才会切换会话。
-      </p>
-      <div class="session-picker-tools">
-        <el-input ref="searchInput" v-model="searchQuery" placeholder="搜索会话名称或 ID"
-          :prefix-icon="Search" clearable aria-label="搜索会话" />
-        <el-button v-if="auth.canEdit" type="primary" @click="createSession">
-          <el-icon><Plus /></el-icon><span>新建会话</span>
-        </el-button>
-      </div>
-      <div class="session-list-hint">
-        <span>{{ filteredSessions.length }} 个会话</span>
-        <span>按创建时间排序</span>
-      </div>
-      <div class="session-cards" aria-label="会话列表">
-        <div v-for="session in filteredSessions" :key="session.session_id"
-          :class="['session-card', { 'session-active': session.session_id === agentStore.currentSessionId }]">
-          <button type="button" class="session-select"
-            :aria-current="session.session_id === agentStore.currentSessionId ? 'true' : undefined"
-            @click="selectSession(session.session_id)">
-            <span :class="['header-dot', `dot-${session.status}`]"></span>
-            <span class="session-card-body">
-              <span class="session-name-row">
-                <span class="session-name" :title="session.name">{{ session.name || '新建筑' }}</span>
-                <span v-if="session.session_id === agentStore.currentSessionId" class="current-badge">当前</span>
-              </span>
-              <span class="session-presence" :class="{ occupied: presence.operatorsBySession[session.session_id]?.length }">
-                {{ sessionPresenceText(session.session_id) }}
-              </span>
-              <span class="session-meta">
-                <span>{{ statusLabel(session.status) }}</span>
-                <span v-if="session.locked">已锁定</span>
-                <span v-if="session.elements_count || session.components_count">{{ session.elements_count || 0 }} 个元素</span>
-                <span :title="new Date(session.created_at).toLocaleString('zh-CN')">创建于 {{ formatRelativeTime(session.created_at) }}</span>
-              </span>
-              <span class="session-id">{{ session.session_id }}</span>
+    <p v-if="scene.document?.dirty" class="session-save-notice" role="status">
+      <el-icon><WarningFilled /></el-icon>当前场景有未保存的修改。保存成功后才会切换会话。
+    </p>
+    <div class="session-picker-tools">
+      <el-input v-model="searchQuery" placeholder="搜索会话名称或 ID"
+        :prefix-icon="Search" clearable aria-label="搜索会话" />
+      <el-button v-if="auth.canEdit" type="primary" :disabled="busy" @click="workspace.newScene()">
+        <el-icon><Plus /></el-icon><span>新建会话</span>
+      </el-button>
+    </div>
+    <label class="session-category-filter">
+      <span>分类</span>
+      <select v-model.number="categoryFilter" class="building-category-select">
+        <option :value="-1">全部</option>
+        <option :value="0">未分类</option>
+        <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
+      </select>
+    </label>
+    <p v-if="categoriesError" class="session-category-error" role="status">{{ categoriesError }}</p>
+    <div class="session-list-hint">
+      <span>{{ filteredSessions.length }} 个会话</span>
+      <span>按创建时间排序</span>
+    </div>
+    <div class="session-cards" aria-label="会话列表">
+      <div v-for="session in filteredSessions" :key="session.session_id"
+        :class="['session-card', { 'session-active': session.session_id === agentStore.currentSessionId }]">
+        <button type="button" class="session-select"
+          :aria-current="session.session_id === agentStore.currentSessionId ? 'true' : undefined"
+          :disabled="busy" @click="selectSession(session.session_id)">
+          <span :class="['header-dot', `dot-${session.status}`]"></span>
+          <span class="session-card-body">
+            <span class="session-name-row">
+              <span class="session-name" :title="session.name">{{ session.name || '新建筑' }}</span>
+              <span v-if="session.session_id === agentStore.currentSessionId" class="current-badge">当前</span>
             </span>
-          </button>
-          <el-dropdown v-if="auth.canEdit" trigger="click" placement="bottom-end" popper-class="session-menu">
-            <button type="button" class="menu-trigger" :aria-label="`管理会话：${session.name || '新建筑'}`">···</button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item :disabled="session.locked" @click="renameSession(session)">重命名</el-dropdown-item>
-                <el-dropdown-item v-if="!session.filename || auth.isAdmin" :disabled="session.locked" @click="$emit('delete', session.session_id)"
-                  class="danger-item">删除</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-        </div>
-        <div v-if="filteredSessions.length === 0" class="session-empty">
-          {{ searchQuery.trim() ? '没有找到匹配的会话，试试其他名称或 ID' : '暂无会话，可以新建一个会话' }}
-        </div>
+            <span class="session-presence" :class="{ occupied: presence.operatorsBySession[session.session_id]?.length }">
+              {{ sessionPresenceText(session.session_id) }}
+            </span>
+            <span class="session-meta">
+              <span>{{ statusLabel(session.status) }}</span>
+              <span class="session-category">{{ categories.find(category => category.id === session.category_id)?.name || '未分类' }}</span>
+              <span v-if="session.locked">已锁定</span>
+              <span v-if="session.elements_count || session.components_count">{{ session.elements_count || 0 }} 个元素</span>
+              <span :title="new Date(session.created_at).toLocaleString('zh-CN')">创建于 {{ formatRelativeTime(session.created_at) }}</span>
+            </span>
+            <span class="session-id">{{ session.session_id }}</span>
+          </span>
+        </button>
+        <el-dropdown v-if="auth.canEdit" trigger="click" placement="bottom-end" popper-class="session-menu">
+          <button type="button" class="menu-trigger" :aria-label="`管理会话：${session.name || '新建筑'}`">···</button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item :disabled="session.locked" @click="renameSession(session)">重命名</el-dropdown-item>
+              <el-dropdown-item v-if="session.filename" :disabled="session.locked || busy || assigning || !!categoriesError"
+                @click="assignCategory(session)">更改分类</el-dropdown-item>
+              <el-dropdown-item v-if="!session.filename || auth.isAdmin" :disabled="session.locked" @click="deleteSession(session.session_id)"
+                class="danger-item">删除</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
-    </el-dialog>
+      <div v-if="filteredSessions.length === 0" class="session-empty">
+        {{ searchQuery.trim() || categoryFilter !== -1 ? '没有符合条件的会话' : '暂无会话' }}
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
-import { ElDialog, ElMessageBox, type InputInstance } from 'element-plus'
-import 'element-plus/es/components/dialog/style/css'
-import { ArrowDown, Plus, Search, WarningFilled } from '@element-plus/icons-vue'
+import { ref, computed, h, onActivated, onMounted } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Plus, Search, WarningFilled } from '@element-plus/icons-vue'
 import { useAgentStore, formatRelativeTime } from '../../stores/agentStore'
 import type { SessionInfo } from '../../types/agent'
-import { useUIStore } from '../../stores/uiStore'
+import { useWorkspaceStore } from '../../stores/workspaceStore'
+import { agentBridge } from '../../agent/agentBridge'
+import { listBuildingCategories, type BuildingCategory } from '../../services/buildingCategories'
 import { useAuthStore } from '../../stores/authStore'
 import { useSceneStore } from '../../stores/sceneStore'
 import { usePresenceStore } from '../../extensions/presence/store'
@@ -96,49 +85,95 @@ const scene = useSceneStore()
 const presence = usePresenceStore()
 
 const agentStore = useAgentStore()
-const emit = defineEmits<{
-  switch: [sessionId: string]
-  new: []
-  delete: [sessionId: string]
-  refresh: []
-}>()
-
-const ui = useUIStore()
-const pickerVisible = computed({ get: () => ui.sessionPickerVisible, set: value => { ui.sessionPickerVisible = value } })
+const workspace = useWorkspaceStore()
+const busy = computed(() => workspace.isSaving || workspace.isImporting || scene.isCommitting || scene.isLoading)
 const searchQuery = ref('')
-const searchInput = ref<InputInstance>()
-watch(pickerVisible, visible => {
-  if (visible) {
-    searchQuery.value = ''
-    emit('refresh')
-  }
-})
-const currentInfo = computed(() =>
-  agentStore.sessions.find(session => session.session_id === agentStore.currentSessionId)
-)
-const currentName = computed(() => currentInfo.value?.name || '新建筑')
-const currentStatus = computed(() => currentInfo.value?.status || 'draft')
+const categoryFilter = ref(-1)
+const categories = ref<BuildingCategory[]>([])
+const categoriesError = ref('')
+const assigning = ref(false)
+let loadingCategories = false
+async function loadCategories() {
+  if (loadingCategories) return
+  loadingCategories = true
+  categoriesError.value = ''
+  try { categories.value = await listBuildingCategories() }
+  catch { categoriesError.value = '建筑分类暂不可用' }
+  finally { loadingCategories = false }
+}
+onMounted(loadCategories)
+onActivated(loadCategories)
 const filteredSessions = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
   return agentStore.sessions
     .filter(session => !query || session.name.toLowerCase().includes(query) || session.session_id.toLowerCase().includes(query))
+    .filter(session => categoryFilter.value === -1 || (session.category_id ?? 0) === categoryFilter.value)
     .slice()
     .sort((a, b) => b.created_at - a.created_at || a.session_id.localeCompare(b.session_id))
 })
 
-function openPicker() {
-  searchQuery.value = ''
-  pickerVisible.value = true
+async function assignCategory(session: SessionInfo) {
+  const categoryId = ref(session.category_id ?? 0)
+  try {
+    await ElMessageBox({
+      title: '更改建筑分类',
+      message: () => h('label', { style: { display: 'grid', gap: '6px' } }, [
+        session.name || '建筑',
+        h('select', {
+          class: 'building-category-select',
+          value: categoryId.value,
+          onChange: (event: Event) => { categoryId.value = Number((event.target as HTMLSelectElement).value) },
+        }, [
+          h('option', { value: 0 }, '未分类'),
+          ...categories.value.map(category => h('option', { value: category.id, key: category.id }, category.name)),
+        ]),
+      ]),
+      showCancelButton: true,
+      confirmButtonText: '保存',
+      cancelButtonText: '取消',
+    })
+  } catch { return }
+  const next = categoryId.value || null
+  if (next === (session.category_id ?? null)) return
+  assigning.value = true
+  try {
+    if (!await agentBridge.updateSessionMeta(session.session_id, { category_id: next })) return
+    const current = agentStore.sessions.find(item => item.session_id === session.session_id)
+    if (current) current.category_id = next
+    ElMessage.success('已更新建筑分类')
+  } finally { assigning.value = false }
 }
 
-function selectSession(sessionId: string) {
-  emit('switch', sessionId)
-  pickerVisible.value = false
+async function selectSession(sessionId: string) {
+  if (busy.value || sessionId === agentStore.currentSessionId) return
+  if (await workspace.openSession(sessionId)) {
+    const name = agentStore.sessions.find(item => item.session_id === sessionId)?.name || '未命名建筑'
+    if (auth.canEdit) agentStore.addSystemMessage(`✅ 已切换到: ${name}`)
+  }
 }
 
-function createSession() {
-  emit('new')
-  pickerVisible.value = false
+async function deleteSession(sessionId: string) {
+  try {
+    await ElMessageBox.confirm(
+      '删除后将永久移除该会话、对话记录及蓝图文件，不可恢复。确定继续？',
+      '确认删除',
+      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  const deleted = await agentBridge.deleteSession(sessionId)
+  if (!deleted.ok) {
+    ElMessage.error(deleted.error || '服务器删除失败，会话仍然保留')
+    return
+  }
+  const wasCurrentSession = sessionId === agentStore.currentSessionId
+  agentStore.removeSession(sessionId)
+  if (wasCurrentSession) {
+    scene.document = null
+    await workspace.openSession(agentStore.currentSessionId)
+  }
+  ElMessage.success('会话已删除')
 }
 
 async function renameSession(session: SessionInfo) {
@@ -173,7 +208,6 @@ function sessionPresenceText(sessionId: string) {
 
 <style scoped>
 .session-list-panel,
-:global(.session-dialog),
 :global(.session-menu),
 :global(.blueprint-import-dialog),
 :global(.blueprint-import-options),
@@ -194,50 +228,12 @@ function sessionPresenceText(sessionId: string) {
   color-scheme: dark;
 }
 
-.session-list-panel {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  flex-shrink: 0;
-  border-bottom: 1px solid var(--studio-border);
-  background: var(--studio-hover);
-}
-
-.session-picker {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  min-width: 0;
-  min-height: 46px;
-  padding: 0 10px;
-  border: 1px solid var(--studio-border);
-  border-radius: 6px;
-  background: var(--studio-hover);
-  color: var(--el-text-color-secondary);
-  cursor: pointer;
-  transition: background-color 0.15s, border-color 0.15s;
-}
-
-.session-picker-summary {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-  gap: 2px;
-  text-align: left;
-}
-
-.current-session-presence {
-  color: var(--studio-muted);
-  font-size: 11px;
-  line-height: 1.4;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+.session-list-panel { padding: 12px; }
+.session-select:disabled { cursor: wait; }
+.session-category-filter { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--studio-muted); }
+.session-category-filter select { flex: 1; }
+.session-category-error { margin-top: 8px; color: var(--studio-orange); font-size: 12px; }
+.session-category { color: var(--studio-accent); }
 .session-presence {
   display: block;
   margin-top: 4px;
@@ -250,13 +246,11 @@ function sessionPresenceText(sessionId: string) {
 
 .session-presence.occupied { color: var(--studio-accent); }
 
-.session-picker:hover,
 .session-card:hover {
   border-color: var(--studio-accent-border);
   background-color: var(--studio-hover);
 }
 
-.current-session-name,
 .session-name {
   min-width: 0;
   overflow: hidden;
@@ -267,20 +261,6 @@ function sessionPresenceText(sessionId: string) {
   font-size: 13px;
   line-height: 1.5;
   color: var(--el-text-color-primary);
-}
-
-.switch-label {
-  flex-shrink: 0;
-  font-size: 12px;
-  color: var(--studio-accent);
-}
-
-.new-session-btn {
-  height: 32px;
-  margin: 0;
-  border-color: var(--el-border-color);
-  background: transparent;
-  color: var(--el-text-color-regular);
 }
 
 .header-dot {
@@ -332,11 +312,7 @@ function sessionPresenceText(sessionId: string) {
 }
 
 .session-cards {
-  max-height: min(460px, calc(76dvh - 170px));
   padding: 2px 4px 2px 2px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
 }
 
 .session-card {
@@ -430,7 +406,6 @@ function sessionPresenceText(sessionId: string) {
   color: var(--el-text-color-secondary);
 }
 
-.session-picker:focus-visible,
 .session-select:focus-visible,
 .menu-trigger:focus-visible {
   outline: 2px solid var(--el-color-primary);
@@ -438,10 +413,6 @@ function sessionPresenceText(sessionId: string) {
 }
 
 @media (max-width: 420px) {
-  .switch-label {
-    display: none;
-  }
-
   .session-picker-tools {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -452,7 +423,6 @@ function sessionPresenceText(sessionId: string) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .session-picker,
   .session-card {
     transition: none;
   }

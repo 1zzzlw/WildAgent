@@ -24,6 +24,7 @@ const server = await createServer({
       let payload = {}
       if (path === '/api/auth/session') payload = { id: 'layout-check', username: guest ? '访客' : 'zlw', role: guest ? 'guest' : 'editor', identity: guest ? 1 : 2 }
       else if (path === '/api/sessions') payload = sessions
+      else if (path === '/api/building-categories') payload = [{ id: 1, name: '公共建筑' }, { id: 2, name: '居住建筑' }]
       else if (path.startsWith('/api/scenes/') && request.method === 'PUT') {
         writes++
         if (!allowSave) { response.statusCode = 503; payload = { detail: '保存失败回归' } }
@@ -59,6 +60,8 @@ try {
   const wild = '[role="menuitem"][aria-label="导出 WILD"]'
   const account = 'button[aria-label$="账号菜单"]'
   const theme = '[role="menuitem"][aria-label="切换主题"]'
+  const sessionPicker = '.editor-dock button[aria-label="会话列表"]'
+  const sessionList = '.dock-content .session-list-panel'
   await p.wait('document.querySelector(".save-state")?.textContent.includes("已保存")')
   await canvas("s.finishEntrance();s.applyTimePreset(true);s.renderPanel.requestPreset({type:'camera',value:'corner'})")
   await canvas("s.renderPanel.requestPreset({type:'environment',value:'desert'})")
@@ -94,9 +97,13 @@ try {
 
   const sessionOption = '.session-select:not([aria-current="true"])'
   await canvas('s.sceneStore.document.dirty=true')
+  await click(sessionPicker)
+  await p.wait(shown(sessionList))
+  assert.equal(await p.evaluate('document.querySelector(".dock-header h1").textContent.trim()'), '会话列表')
+  assert.ok(!await p.evaluate(shown('.scene-tree')))
+  assert.equal(await p.evaluate('document.querySelector(".session-list-panel").closest("[role=dialog]") === null'), true)
   for (const saving of [false, true]) {
     allowSave = saving
-    await click('button.document-title')
     await p.wait(shown('.session-save-notice'))
     if (!saving) await screenshot('session')
     await click(sessionOption)
@@ -105,9 +112,11 @@ try {
       assert.equal(await canvas('return s.sceneStore.document.dirty'), true)
       assert.equal(await p.evaluate('document.querySelector(".document-name").textContent'), sessions[0].name)
     }
-    await p.wait(`!(${shown('.session-dialog')})`)
   }
   await p.wait('document.querySelector(".document-name").textContent==="切换目标"')
+  await p.wait('document.querySelector(".session-active .session-name")?.textContent === "切换目标"')
+  await click('button[aria-label="场景树"]')
+  await p.wait(`!(${shown(sessionList)})`)
   await p.wait('!document.querySelector(".el-message")')
   await click(exportButton)
   await p.wait(shown(glb))
@@ -163,10 +172,19 @@ try {
   assert.ok(await p.evaluate(`[...document.querySelectorAll('.viewport-operations button')].every(el=>{
     const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})`), '窄屏的设置面板不能遮挡漫游与全屏')
   await screenshot('mobile')
+  await click(sessionPicker)
+  await p.wait(shown(sessionList))
+  assert.equal(await p.evaluate(`(() => {
+    const panel = document.querySelector('.dock-panel').getBoundingClientRect()
+    return panel.left >= 0 && panel.right <= innerWidth
+  })()`), true)
+  await click('button[aria-label="收起当前面板"]')
+  await p.wait(`!(${shown(sessionList)})`)
   guest = true
   await p.send('Page.reload')
   await p.wait(shown('.editor-header'))
   assert.ok(!await p.evaluate(shown('button[aria-label="保存到服务器"]')))
+  assert.ok(await p.evaluate(shown(sessionPicker)))
   await click(exportButton)
   await p.wait(shown(glb))
   assert.ok(!await p.evaluate(shown(wild)))

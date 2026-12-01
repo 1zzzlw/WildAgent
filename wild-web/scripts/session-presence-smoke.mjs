@@ -46,12 +46,10 @@ try {
   const usageBefore = await a.evaluate('fetch("/api/auth/session").then(r=>r.json()).then(user=>user.usage)')
   await a.evaluate(`(()=>{const t=window.sessionImportTest;t.presenceOriginalNow=Date.now;return import('/src/extensions/presence/store.ts').then(({usePresenceStore})=>{t.presence=usePresenceStore();t.presence.workspaceActive=true;t.agentBridge.connect();return true})})()`)
   await Promise.all([a.wait('window.sessionImportTest.agent.connectionStatus==="connected"'), b.wait('window.sessionImportTest.agent.connectionStatus==="connected"')])
-  await b.click('.session-picker')
   await b.wait('document.querySelectorAll(".session-card").length===2')
   const rowText = (id, text) => `Array.from(document.querySelectorAll('.session-card')).find(el=>el.querySelector('.session-id')?.textContent===${JSON.stringify(id)})?.querySelector('.session-presence')?.textContent.includes(${JSON.stringify(text)})`
   await b.wait(rowText('session_presencea','lxw · 操作中'))
   await b.wait(rowText('session_presenceb','空闲 · 无人操作'))
-  await b.wait('!document.querySelector(".dialog-fade-enter-active") && !document.querySelector(".el-dialog-fade-enter-active") && document.querySelector(".session-dialog").getAnimations({subtree:true}).every(animation=>animation.playState!=="running")')
   checks.push('真实登录、HTTP 和 WebSocket 同步当前操作用户名与会话')
   await b.screenshot(output + '01-会话操作用户.png')
 
@@ -71,8 +69,8 @@ try {
   assert.equal(await a.evaluate('window.sessionImportTest.workspace.openSession("session_presenceb")'),true)
   await b.wait(rowText('session_presencea','空闲 · 无人操作'))
   await b.wait(rowText('session_presenceb','lxw · 操作中'))
-  await b.wait('document.querySelector(".current-session-presence").textContent.includes("lxw · 操作中")')
-  checks.push('切换会话后旧会话释放，新会话与顶部当前会话同步显示')
+  await b.wait('document.querySelector(".session-active .session-presence")?.textContent.includes("lxw · 操作中")')
+  checks.push('切换会话后旧会话释放，当前会话的操作状态同步显示')
 
   await a.evaluate('window.sessionImportTest.presence.workspaceActive=false;true')
   await b.wait(rowText('session_presenceb','空闲 · 无人操作'))

@@ -4,16 +4,13 @@
       <button class="brand" type="button" aria-label="打开场景树" title="打开场景树" @click="ui.openPanel('sceneTree')">
         <span class="brand-mark">W</span><span class="brand-name">WildAgent</span>
       </button>
-      <button class="document-title" type="button" aria-label="切换会话" aria-haspopup="dialog"
-        :title="(scene.document?.name || '建筑工作台') + ' · 搜索或切换会话'" :disabled="busy"
-        @click="ui.sessionPickerVisible = true">
+      <div class="document-title" :title="scene.document?.name || '建筑工作台'">
         <el-icon class="document-icon" aria-hidden="true"><Files /></el-icon>
         <span class="document-summary">
           <span class="document-name">{{ scene.document?.name || '建筑工作台' }}</span>
           <span :class="['save-state', { dirty: scene.document?.dirty, saved: saveState === '已保存' }]" role="status">{{ saveState }}</span>
         </span>
-        <el-icon class="menu-chevron" aria-hidden="true"><ArrowDown /></el-icon>
-      </button>
+      </div>
     </div>
     <nav class="file-toolbar" aria-label="文件操作">
       <button v-if="auth.canEdit" aria-label="新建场景" title="新建场景" :disabled="busy" @click="workspace.newScene()"><el-icon>
@@ -202,14 +199,8 @@ async function logout() {
   max-width: 280px;
   padding: 5px 8px;
   text-align: left;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
   color: var(--studio-text);
-  cursor: pointer;
 }
-.document-title:hover:not(:disabled) { background: var(--studio-hover); }
-.document-title:disabled { cursor: wait; }
 .document-icon { flex: none; color: var(--studio-muted); font-size: 16px; }
 .document-summary { display: grid; gap: 2px; min-width: 0; }
 .document-name {

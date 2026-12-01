@@ -439,6 +439,7 @@ export interface SessionInfo {
   locked?: boolean
   name: string           // 从 blueprint.meta.name 提取
   building_type?: string // 建筑类型（如 "chinese_courtyard", "modern_house"）
+  category_id?: number | null
   created_at: number
   updated_at: number
   elements_count: number

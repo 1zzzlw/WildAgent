@@ -32,6 +32,7 @@
         <button type="button" class="dock-close" aria-label="收起当前面板" @click="ui.panelOpen = false"><el-icon><Close /></el-icon></button>
       </header>
       <div class="dock-content">
+        <SessionListPanel v-if="ui.panelOpen && ui.activePanel === 'sessions'" />
         <SceneTree v-if="visitedPanels.has('sceneTree')" v-show="ui.activePanel === 'sceneTree'" />
         <LibraryPanel v-if="auth.canEdit && visitedPanels.has('library')" v-show="ui.activePanel === 'library'" :inert="!scene.canModifyManually" />
         <PropertyPanel v-if="auth.canEdit && visitedPanels.has('properties')" v-show="ui.activePanel === 'properties'" :inert="!scene.canModifyManually" />
@@ -40,7 +41,7 @@
         <WorldLookPanel v-if="auth.canEdit && visitedPanels.has('look')" v-show="ui.activePanel === 'look'" :inert="!scene.canModifyManually" />
         <AIChatPanel v-show="auth.canEdit && ui.activePanel === 'aiChat'" />
       </div>
-      <div class="dock-status">{{ selection.selectedIds.length ? '已选择 ' + selection.selectedIds.length + ' 项' : '未选择对象' }}</div>
+      <div v-if="ui.activePanel !== 'sessions'" class="dock-status">{{ selection.selectedIds.length ? '已选择 ' + selection.selectedIds.length + ' 项' : '未选择对象' }}</div>
       <button type="button" class="dock-resize" role="separator" aria-label="调整左侧面板宽度" aria-orientation="vertical"
         :aria-valuenow="ui.panelWidth" :aria-valuemin="300" :aria-valuemax="760" @pointerdown="startResize"
         @keydown.left.prevent="ui.setPanelWidth(ui.panelWidth-20)" @keydown.right.prevent="ui.setPanelWidth(ui.panelWidth+20)"></button>
@@ -50,23 +51,28 @@
 </template>
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
-import { Share, Box, Setting, CircleCheck, Brush, Sunny, ChatDotRound, Fold, Expand, DArrowLeft, QuestionFilled, Close } from '@element-plus/icons-vue'
-import { PANEL_IDS, useUIStore, type PanelType } from '../../stores/uiStore'
+import { Share, Box, Setting, CircleCheck, Brush, Sunny, ChatDotRound, Fold, Expand, DArrowLeft, QuestionFilled, Close, Files } from '@element-plus/icons-vue'
+import { isGuestPanel, PANEL_IDS, useUIStore, type PanelType } from '../../stores/uiStore'
 import { useSceneStore } from '../../stores/sceneStore'
 import { useSelectionStore } from '../../stores/selectionStore'
 import { useAuthStore } from '../../stores/authStore'
+import { useWorkspaceStore } from '../../stores/workspaceStore'
 import EditorTools from './EditorTools.vue'
 import SceneTree from '../panels/SceneTree.vue'
 import ValidationPanel from '../panels/ValidationPanel.vue'
 import AIChatPanel from '../panels/AIChatPanel.vue'
+import SessionListPanel from '../panels/SessionListPanel.vue'
 const LibraryPanel = defineAsyncComponent(() => import('../panels/LibraryPanel.vue'))
 const PropertyPanel = defineAsyncComponent(() => import('../panels/PropertyPanel.vue'))
 const MaterialPanel = defineAsyncComponent(() => import('../panels/MaterialPanel.vue'))
 const WorldLookPanel = defineAsyncComponent(() => import('../panels/WorldLookPanel.vue'))
 const ui = useUIStore()
+const workspace = useWorkspaceStore()
 const visitedPanels = ref(new Set<PanelType>())
 watch([() => ui.activePanel, () => ui.panelOpen], ([panel, open]) => {
-  if (open) visitedPanels.value.add(panel)
+  if (!open) return
+  visitedPanels.value.add(panel)
+  if (panel === 'sessions') void workspace.restoreSessions(true)
 }, { immediate: true })
 const scene = useSceneStore()
 const selection = useSelectionStore()
@@ -79,17 +85,18 @@ const panels = [
   { id: 'assets' as PanelType, label: '材质', short: '材质', icon: Brush },
   { id: 'look' as PanelType, label: '光影', short: '光影', icon: Sunny },
   { id: 'aiChat' as PanelType, label: 'AI 对话', short: 'AI', icon: ChatDotRound },
+  { id: 'sessions' as PanelType, label: '会话列表', short: '会话', icon: Files },
 ]
 const currentPanel = computed(() => panels.find(p => p.id === ui.activePanel) || panels[0]!)
 const groups: { label: string; ids: PanelType[] }[] = [
-  { label: '场景编辑', ids: ['sceneTree', 'properties'] },
+  { label: '场景编辑', ids: ['sessions', 'sceneTree', 'properties'] },
   { label: '资源材质', ids: ['library', 'assets', 'look'] },
   { label: '辅助工具', ids: ['validation', 'aiChat'] },
 ]
 const visibleGroups = computed(() => groups.map(group => ({
   label: group.label,
   panels: group.ids.map(id => panels.find(panel => panel.id === id)!)
-    .filter(panel => auth.canEdit || panel.id === 'sceneTree' || panel.id === 'validation'),
+    .filter(panel => auth.canEdit || isGuestPanel(panel.id)),
 })).filter(group => group.panels.length))
 const errorCount = computed(() => scene.validationIssues.filter(issue => issue.level === 'error').length)
 const diagnosticCount = computed(() => scene.reconstructed?.diagnostics.length ?? 0)

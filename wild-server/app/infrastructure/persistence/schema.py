@@ -23,9 +23,13 @@ users = Table("users", metadata,
     Column("ai_used", Integer, nullable=False, server_default=text("0")),
     Column("usage_reset_at", BigInteger, nullable=False, server_default=text("0")),
     CheckConstraint("identity IN (1, 2)", name="ck_users_identity"), **options)
+building_categories = Table("building_categories", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("name", String(48), nullable=False, unique=True), **options)
 sessions = Table("conversation_sessions", metadata,
     Column("session_id", String(128), primary_key=True),
     Column("owner_id", String(36), ForeignKey("users.id")),
+    Column("category_id", Integer, ForeignKey("building_categories.id", ondelete="RESTRICT")),
     Column("metadata_json", JSON, nullable=False),
     Column("created_at", BigInteger, nullable=False),
     Column("updated_at", BigInteger, nullable=False), **options)

@@ -33,7 +33,7 @@ import { agentBridge } from '../agent/agentBridge'
 import LoginGate from '../components/auth/LoginGate.vue'
 import { useAuthStore } from '../stores/authStore'
 import { usePresenceStore } from '../extensions/presence/store'
-import { useUIStore, PANEL_IDS } from '../stores/uiStore'
+import { isGuestPanel, useUIStore, PANEL_IDS } from '../stores/uiStore'
 import { useSceneStore } from '../stores/sceneStore'
 import { useHistoryStore } from '../stores/historyStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
@@ -64,7 +64,7 @@ function enterEditor() {
   if (editorReady.value || !auth.user) return
   editorReady.value = true
   presence.setVisitorName(auth.user.username)
-  if (!auth.canEdit && ui.activePanel !== 'sceneTree' && ui.activePanel !== 'validation') {
+  if (!auth.canEdit && !isGuestPanel(ui.activePanel)) {
     const wasOpen = ui.panelOpen
     ui.openPanel('sceneTree')
     ui.panelOpen = wasOpen
@@ -72,6 +72,7 @@ function enterEditor() {
   scene.document = scene.createEmptyDocument()
   agentBridge.disconnect()
   agentBridge.connect()
+  void workspace.restoreSessions()
 }
 watch(() => auth.user, user => {
   if (user) {
@@ -119,7 +120,7 @@ async function handleKeydown(event: KeyboardEvent) {
     if (entry && !await scene.restoreBlueprint(redo ? entry.after : entry.before)) history.currentIndex = previousIndex
     return
   }
-  if (event.altKey && /^[1-7]$/.test(event.key)) { event.preventDefault(); ui.openPanel(PANEL_IDS[Number(event.key)-1]!); return }
+  if (event.altKey && /^[1-8]$/.test(event.key)) { event.preventDefault(); ui.openPanel(PANEL_IDS[Number(event.key)-1]!); return }
   if (!modifier && event.key.toLowerCase() === 'f') {
     event.preventDefault()
     if (event.shiftKey) ui.viewportFocused = !ui.viewportFocused

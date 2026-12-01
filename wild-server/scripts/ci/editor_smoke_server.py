@@ -20,7 +20,7 @@ import tempfile
 from uuid import uuid4
 
 import uvicorn
-from sqlalchemy import create_engine, select, text
+from sqlalchemy import create_engine, insert, select, text
 from sqlalchemy.engine import URL
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,7 +37,7 @@ from config import SMTPConfig, RedisConfig, config
 from app.infrastructure.persistence.database import database
 from app.infrastructure.redis.connection import cache
 from app.infrastructure.persistence.schema import metadata
-from app.infrastructure.persistence.schema import blueprints
+from app.infrastructure.persistence.schema import blueprints, building_categories
 
 if mysql_port:
     url = URL.create("mysql+pymysql", host="127.0.0.1", port=int(mysql_port), username="root", password="",
@@ -52,6 +52,8 @@ if mysql_port:
 else:
     database._engine = create_engine(f"sqlite:///{storage/'storage.sqlite3'}", connect_args={"check_same_thread":False})
     metadata.create_all(database.engine)
+    with database.engine.begin() as connection:
+        connection.execute(insert(building_categories), [{"name": "公共建筑"}, {"name": "居住建筑"}])
     jobs = importlib.import_module("integration.generation.jobs")
     jobs.generation_job_service = jobs.GenerationJobService(storage/"jobs.sqlite3")
 

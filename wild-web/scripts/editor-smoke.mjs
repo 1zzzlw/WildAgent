@@ -71,7 +71,7 @@ try {
  await click('.setting-row:nth-of-type(2) input');await click('button[aria-label="保存到服务器"]');await p.wait('document.querySelector(".save-state")?.textContent.includes("已保存")');
  console.log('PASS scene tree component insertion properties validation weather preferences');
  await p.evaluate('window.__smokeBeforeReload=true');await p.send('Page.reload');await p.wait('!window.__smokeBeforeReload && document.querySelector(".document-title")?.textContent.includes("听澜")',60000);
- await panel('AI 对话');await click('.session-picker');await p.wait('!!document.querySelector(".session-active .menu-trigger")');
+ await panel('会话列表');await p.wait('!!document.querySelector(".session-active .menu-trigger")');
  await click('.session-active .menu-trigger');await p.wait('!!document.querySelector(".session-menu .danger-item")');await click('.session-menu .danger-item');
  await p.wait('!!document.querySelector(".el-message-box__btns .el-button--primary")');await click('.el-message-box__btns .el-button--primary');
  await p.wait(`fetch('/api/editor-smoke-storage').then(r=>r.json()).then(rows=>Object.keys(rows).length===${initialCount+1})`);

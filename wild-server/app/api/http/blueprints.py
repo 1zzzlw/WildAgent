@@ -37,11 +37,13 @@ def get_scene(filename: str, request: Request):
 def update_scene(filename: str, request: Request, blueprint: dict=Body(...),
                  x_operation_id: str | None = Header(default=None, max_length=128, pattern=r"^[A-Za-z0-9_-]+$"),
                  x_operation_label: str = Header(default="", max_length=2400),
-                 x_base_revision: int | None = Header(default=None, ge=0)):
+                 x_base_revision: int | None = Header(default=None, ge=0),
+                 x_building_category: int | None = Header(default=None, ge=0, le=2147483647)):
     result = use_cases.update_scene(filename, getattr(request.state, "user", None), blueprint,
                                     operation_id=x_operation_id,
                                     label=unquote(x_operation_label)[:200] or "保存蓝图",
                                     base_revision=x_base_revision,
+                                    category_id=x_building_category,
                                     verify_ai_edit=getattr(request.app.state, "verify_ai_edit", None))
     return result
 

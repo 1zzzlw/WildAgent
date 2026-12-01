@@ -167,3 +167,13 @@ select {
 ::-webkit-scrollbar-thumb:hover {
   background: #9eaf9a;
 }
+.building-category-select {
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid var(--studio-border);
+  border-radius: 6px;
+  background: var(--studio-input);
+  color: var(--studio-text);
+  font: inherit;
+}

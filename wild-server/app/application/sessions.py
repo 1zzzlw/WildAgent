@@ -47,6 +47,7 @@ def _build_session_info(session_id: str, meta: dict, bp: dict | None) -> dict:
         "session_id": session_id, "filename": bp["filename"] if bp else meta.get("filename"),
         "name": custom or compact_blueprint_title(bp["name"] if bp else name),
         "building_type": meta.get("building_type"),
+        "category_id": meta.get("category_id"),
         "created_at": meta.get("created_at", 0), "updated_at": meta.get("updated_at", 0),
         "elements_count": bp["elements_count"] if bp else 0,
         "components_count": bp["components_count"] if bp else 0,
@@ -83,7 +84,11 @@ def update_session(session_id: str, user: dict | None, updates: dict=None):
     if _read_session_meta(session_id) is None:
         raise ApplicationError('not_found', "会话不存在")
     user = user or {}
-    conversations.write(session_id, {key: updates[key] for key in ("name", "building_type") if key in updates}, user.get("id"))
+    category_id = updates.get("category_id")
+    if category_id is not None and (type(category_id) is not int or not 0 < category_id <= 2147483647):
+        raise ApplicationError("invalid_input", "建筑标签无效")
+    fields = {key: updates[key] for key in ("name", "building_type", "category_id") if key in updates}
+    conversations.write(session_id, fields, user.get("id"))
     return {"status": "ok"}
 
 

@@ -7,6 +7,7 @@ import re
 from sqlalchemy import delete, insert, select, update
 
 from app.infrastructure.persistence.database import database
+from app.infrastructure.persistence.repositories.building_categories import set_session_category
 from app.infrastructure.persistence.schema import blueprints
 from app.infrastructure.persistence.repositories.conversations import ensure_session
 from app.infrastructure.persistence.repositories.conversations import now_ms
@@ -80,7 +81,7 @@ class BlueprintRepository:
              owner_id: str | None = None, timestamp: int | None = None,
              actor_id: str | None = None, operation_id: str | None = None,
              label: str = "保存蓝图", base_revision: int | None = None,
-             verify_ai_edit: Callable[..., bool] | None = None) -> str:
+             verify_ai_edit: Callable[..., bool] | None = None, category_id: int | None = None) -> str:
         validate_filename(filename)
         session_id = session_id or session_for_filename(filename)
         now = timestamp if timestamp is not None else now_ms()
@@ -100,8 +101,10 @@ class BlueprintRepository:
             assert_row_unlocked(current)
             if actor:
                 if not self._authorize_save(conn, actor, filename, blueprint, current, session_id,
-                                            operation_id, label, base_revision, verify_ai_edit):
+                                            operation_id, label, base_revision, verify_ai_edit, category_id):
                     return filename
+            if session_id and category_id is not None:
+                set_session_category(conn, session_id, category_id or None)
             if current:
                 conn.execute(update(blueprints).where(blueprints.c.filename == filename).values(**value))
             else:
@@ -111,8 +114,8 @@ class BlueprintRepository:
 
     @staticmethod
     def _authorize_save(conn, actor, filename, blueprint, current, session_id,
-                        operation_id, label, base_revision, verify_ai_edit):
-        payload_hash = fingerprint(blueprint)
+                        operation_id, label, base_revision, verify_ai_edit, category_id):
+        payload_hash = fingerprint(blueprint if category_id is None else {"blueprint": blueprint, "category_id": category_id})
         if operation_id:
             previous = conn.execute(select(audit_logs).where(
                 audit_logs.c.id == event_id(actor["id"], "blueprint.edit:" + operation_id))).mappings().first()

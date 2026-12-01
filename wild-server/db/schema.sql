@@ -5,6 +5,7 @@
 -- 旧版数据库依次执行 migrations/20261116_admin_management.sql、migrations/20261116_daily_usage.sql。
 -- 已有每日额度字段的数据库执行 migrations/20261123_ai_daily_limit.sql 更新 AI 默认额度。
 -- 已有 audit_logs 的数据库可执行 migrations/20261123_admin_audit_index.sql 加入全站日志时间索引。
+-- 已有会话表的数据库执行 migrations/20261201_building_categories.sql 新增建筑分类。
 
 SET NAMES utf8mb4;
 
@@ -42,14 +43,25 @@ CREATE TABLE IF NOT EXISTS users (
 	UNIQUE (email)
 )ENGINE=InnoDB CHARSET=utf8mb4 COLLATE utf8mb4_bin;
 
+CREATE TABLE IF NOT EXISTS building_categories (
+	id INTEGER NOT NULL AUTO_INCREMENT,
+	name VARCHAR(48) NOT NULL,
+	PRIMARY KEY (id),
+	UNIQUE (name)
+)ENGINE=InnoDB CHARSET=utf8mb4 COLLATE utf8mb4_bin;
+
+INSERT IGNORE INTO building_categories (name) VALUES ('公共建筑'), ('居住建筑');
+
 CREATE TABLE IF NOT EXISTS conversation_sessions (
 	session_id VARCHAR(128) NOT NULL, 
 	owner_id VARCHAR(36), 
+	category_id INTEGER,
 	metadata_json JSON NOT NULL, 
 	created_at BIGINT NOT NULL, 
 	updated_at BIGINT NOT NULL, 
 	PRIMARY KEY (session_id), 
-	FOREIGN KEY(owner_id) REFERENCES users (id)
+	FOREIGN KEY(owner_id) REFERENCES users (id),
+	CONSTRAINT fk_sessions_category FOREIGN KEY(category_id) REFERENCES building_categories (id) ON DELETE RESTRICT
 )ENGINE=InnoDB CHARSET=utf8mb4 COLLATE utf8mb4_bin;
 
 CREATE INDEX ix_sessions_owner_updated ON conversation_sessions (owner_id, updated_at);

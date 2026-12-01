@@ -48,7 +48,10 @@
       </section>
       <AdminUsers v-else-if="section === 'users'" />
       <AdminLogs v-else-if="section === 'logs'" />
-      <AdminBlueprints v-else-if="section === 'blueprints'" />
+      <template v-else-if="section === 'blueprints'">
+        <AdminBuildingCategories />
+        <AdminBlueprints />
+      </template>
       <section v-else class="admin-card admin-settings">
         <span class="admin-settings-icon"><el-icon aria-hidden="true"><Cpu /></el-icon></span>
         <div>
@@ -73,6 +76,7 @@ import '../components/admin/admin.css'
 const AdminUsers = defineAsyncComponent(() => import('../components/admin/AdminUsers.vue'))
 const AdminLogs = defineAsyncComponent(() => import('../components/admin/AdminLogs.vue'))
 const AdminBlueprints = defineAsyncComponent(() => import('../components/admin/AdminBlueprints.vue'))
+const AdminBuildingCategories = defineAsyncComponent(() => import('../components/admin/AdminBuildingCategories.vue'))
 const LLMConfigDialog = defineAsyncComponent(() => import('../components/layout/LLMConfigDialog.vue'))
 const auth = useAuthStore(), theme = useThemeStore(), route = useRoute(), router = useRouter()
 const navigation = [{ id: 'overview', label: '运行概览', icon: DataAnalysis }, { id: 'users', label: '用户管理', icon: User },

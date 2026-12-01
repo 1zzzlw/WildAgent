@@ -14,7 +14,7 @@ def create_app(*, lifespan=editor_lifespan) -> FastAPI:
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True,
                        allow_methods=["*"], allow_headers=["*"])
     app.middleware("http")(enforce_write_access)
-    for router in (admin.router, auth.router, blueprints.router, sessions.router,
+    for router in (admin.router, admin.categories_router, auth.router, blueprints.router, sessions.router,
                    assets.router, item_catalog.router):
         app.include_router(router)
     return app

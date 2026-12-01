@@ -1,13 +1,5 @@
 <template>
   <div class="ai-chat-panel">
-    <!-- 会话列表面板 -->
-    <SessionListPanel
-      @switch="handleSessionSwitch"
-      @new="handleNewSession"
-      @delete="handleDeleteSession"
-      @refresh="restoreSessionsFromServer(true)"
-    />
-
     <div class="content-toolbar">
       <div class="content-filters" role="group" aria-label="对话内容筛选">
         <button
@@ -208,7 +200,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
-import { ElNotification, ElMessageBox, ElMessage } from 'element-plus'
+import { ElNotification } from 'element-plus'
 import MarkdownIt from 'markdown-it'
 import hljs from 'highlight.js/lib/core'
 import bash from 'highlight.js/lib/languages/bash'
@@ -226,9 +218,7 @@ import {
 import { useAgentStore } from '../../stores/agentStore'
 import { useAuthStore } from '../../stores/authStore'
 import { useSceneStore } from '../../stores/sceneStore'
-import { useWorkspaceStore } from '../../stores/workspaceStore'
 import { agentBridge } from '../../agent/agentBridge'
-import SessionListPanel from './SessionListPanel.vue'
 import AgentExecutionPanel from './AgentExecutionPanel.vue'
 import type { AgentTurn, BuildingDetailLevel, ChatMessage } from '../../types/agent'
 import { BUILDING_DETAIL_LEVELS } from '../../types/agent'
@@ -277,10 +267,12 @@ function clearMarkdownCache(): void {
 }
 
 const agentStore = useAgentStore()
-watch(() => agentStore.currentSessionId, clearMarkdownCache)
+watch(() => agentStore.currentSessionId, () => {
+  clearMarkdownCache()
+  resumeAutoScroll()
+})
 const auth = useAuthStore()
 const sceneStore = useSceneStore()
-const workspaceStore = useWorkspaceStore()
 const inputText = ref('')
 const messagesRef = ref<HTMLElement | null>(null)
 const timelineRef = ref<HTMLElement | null>(null)
@@ -382,7 +374,6 @@ const canStop = computed(() => Boolean(activeTurn.value && !activeTurn.value.sto
 const inputPlaceholder = computed(() => auth.hasQuota('ai') ? '输入您的建筑需求...' : '今日 AI 次数已用完，明日北京时间零点恢复')
 
 let scrollFrame: number | null = null
-let hasRestoredFromServer = false
 let timelineResizeObserver: ResizeObserver | null = null
 
 // 所有流式内容只使用主消息区这一层滚动。等 DOM 和 Markdown 完成布局后再贴底，
@@ -525,7 +516,7 @@ onMounted(() => {
     timelineResizeObserver = new ResizeObserver(() => scrollToBottom())
     timelineResizeObserver.observe(timelineRef.value)
   }
-  void restoreSessionsFromServer().finally(() => resumeAutoScroll())
+  resumeAutoScroll()
 })
 
 onUnmounted(() => {
@@ -647,131 +638,6 @@ async function handleRagFeedback(message: ChatMessage, rating: 'up' | 'down') {
   }
 }
 
-// ── 会话切换 ──
-async function handleSessionSwitch(sessionId: string) {
-  if (sessionId === agentStore.currentSessionId && !sceneStore.isLoading) return
-  resumeAutoScroll()
-  if (await workspaceStore.openSession(sessionId)) {
-    const name = agentStore.sessions.find(item => item.session_id === sessionId)?.name || '未命名建筑'
-    agentStore.addSystemMessage(`✅ 已切换到: ${name}`)
-  }
-}
-
-async function handleNewSession() {
-  if (workspaceStore.isImporting || workspaceStore.isSaving) return
-  resumeAutoScroll()
-  await workspaceStore.newScene()
-}
-
-async function handleDeleteSession(sessionId: string) {
-  try {
-    await ElMessageBox.confirm(
-      '删除后将永久移除该会话、对话记录及蓝图文件，不可恢复。确定继续？',
-      '确认删除',
-      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' }
-    )
-  } catch {
-    return
-  }
-
-  const deleted = await agentBridge.deleteSession(sessionId)
-  if (!deleted.ok) {
-    ElMessage.error(deleted.error || '服务器删除失败，会话仍然保留')
-    return
-  }
-  const wasCurrentSession = sessionId === agentStore.currentSessionId
-  agentStore.removeSession(sessionId)
-  if (wasCurrentSession) {
-    sceneStore.document = null
-    await workspaceStore.openSession(agentStore.currentSessionId)
-  }
-  ElMessage.success('会话已删除')
-}
-
-// ── 从服务端恢复或刷新共享会话列表 ──
-async function restoreSessionsFromServer(refreshOnly = false) {
-  // 面板通过 v-show 保持挂载，恢复逻辑只应在首次挂载执行一次；
-  // 二次触发（未来若改用 v-if 或热重载）时不再切走会话。
-  if (!refreshOnly) {
-    if (hasRestoredFromServer) return
-    hasRestoredFromServer = true
-  }
-  // 有正在执行/待审核的任务时，保持当前会话，避免被服务器快照切走。
-  const hasActiveTask = agentStore.currentTurns.some(
-    turn => turn.status === 'running' || turn.status === 'waiting_review',
-  )
-  if (hasActiveTask && !refreshOnly) return
-  const restoringSessionId = agentStore.currentSessionId
-  const restoringAccountId = auth.user?.id
-  const serverScenes = await agentBridge.fetchSessionList()
-  if (auth.user?.id !== restoringAccountId) return
-  if (!refreshOnly && agentStore.currentSessionId !== restoringSessionId) return
-  if (serverScenes === null) {
-    // 后端暂不可用时，从 localStorage 恢复草稿会话
-    if (!refreshOnly) restoreFromLocalDrafts()
-    return
-  }
-
-  const serverSessions = serverScenes.map((scene, index) => {
-    const filename = scene.filename || ''
-    const basename = filename.split(/[\\/]/).pop()?.replace(/\.wild$/, '') || ''
-    const match = basename.match(/^(session_\d+)/)
-    const session_id = scene.session_id || (match ? match[1] : basename) || `session_restored_${index}`
-    return {
-      session_id,
-      filename: filename || undefined,
-      locked: Boolean(scene.locked),
-      name: scene.name,
-      created_at: scene.created_at || scene.updated_at,
-      updated_at: scene.updated_at,
-      elements_count: scene.elements_count,
-      components_count: scene.components_count || 0,
-      message_count: scene.message_count || 0,
-      building_type: scene.building_type,
-      status: agentStore.sessions.find(session => session.session_id === session_id)?.status === 'generating'
-        ? 'generating' as const : scene.status === 'draft' ? 'draft' as const : 'saved' as const,
-    }
-  })
-  agentStore.replaceSessions(serverSessions)
-  if (refreshOnly) return
-
-  if (serverSessions.length === 0) {
-    await handleNewSession()
-    return
-  }
-
-  // 优先恢复上次使用的会话（localStorage），否则恢复最近更新的
-  const lastId = loadLastSessionFromLocal()
-  const targetId = lastId && serverSessions.find(s => s.session_id === lastId)
-    ? lastId
-    : serverSessions[0].session_id
-
-  await workspaceStore.openSession(targetId)
-}
-
-function restoreFromLocalDrafts() {
-  const drafts = loadDraftSessionsFromLocal()
-  if (drafts.length > 0) {
-    agentStore.replaceSessions(drafts)
-    agentStore.switchToSession(drafts[0].session_id)
-  } else {
-    const newId = agentStore.createSession()
-    agentStore.switchToSession(newId)
-  }
-  const doc = sceneStore.createEmptyDocument()
-  sceneStore.loadBlueprint(doc.blueprint, doc.name)
-}
-
-function loadLastSessionFromLocal(): string | null {
-  try { return localStorage.getItem('wild_last_session') } catch { return null }
-}
-
-function loadDraftSessionsFromLocal(): any[] {
-  try {
-    const raw = localStorage.getItem('wild_draft_sessions')
-    return raw ? JSON.parse(raw) : []
-  } catch { return [] }
-}
 </script>
 
 <style scoped>
@@ -805,14 +671,6 @@ function loadDraftSessionsFromLocal(): any[] {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
     "Noto Sans", "PingFang SC", "Microsoft YaHei", sans-serif;
   line-height: 1.5;
-}
-
-/* ── Session List Panel（替代旧 session-bar）── */
-/* SessionListPanel 自带 scoped 样式，此处只保留外层布局 */
-.ai-chat-panel :deep(.session-list-panel) {
-  flex-shrink: 0;
-  position: relative;
-  z-index: 10;
 }
 
 /* ── 长内容导航：筛选对话、执行、审核和错误，不复制任何会话状态 ── */

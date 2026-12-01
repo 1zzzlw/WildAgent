@@ -9,8 +9,10 @@ from starlette.concurrency import run_in_threadpool
 from app.application import administration as use_cases
 from app.application.access import require_admin
 from app.infrastructure.persistence.repositories import administration as repository
+from app.infrastructure.persistence.repositories import building_categories
 
 router = APIRouter(prefix="/api/admin", tags=["管理后台"])
+categories_router = APIRouter(prefix="/api/building-categories", tags=["建筑分类"])
 
 
 def administrator(request: Request) -> dict:
@@ -37,6 +39,35 @@ class UserUpdate(BaseModel):
 class BlueprintLock(BaseModel):
     model_config = ConfigDict(extra="forbid")
     locked: bool
+
+
+class BuildingCategoryName(BaseModel):
+    name: str = Field(min_length=1, max_length=48)
+
+
+@categories_router.get("")
+def category_list():
+    return building_categories.list_categories()
+
+
+@router.post("/building-categories")
+def create_category(body: BuildingCategoryName, user: dict = Depends(administrator)):
+    return building_categories.save_category(body.name)
+
+
+@router.patch("/building-categories/{category_id}")
+def rename_category(
+    body: BuildingCategoryName, category_id: int = Path(ge=1, le=2147483647),
+    user: dict = Depends(administrator),
+):
+    return building_categories.save_category(body.name, category_id)
+
+
+@router.delete("/building-categories/{category_id}", status_code=204)
+def delete_category(
+    category_id: int = Path(ge=1, le=2147483647), user: dict = Depends(administrator),
+):
+    building_categories.delete_category(category_id)
 
 
 @router.get("/stats")

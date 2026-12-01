@@ -6,6 +6,8 @@
 
 首次启动前，在远程 MySQL 8.0.19+ 创建并选中数据库（例如 `wild_agent`），手动导入完整建表脚本 [`db/schema.sql`](db/schema.sql)，然后填写 `.env` 的 `MYSQL__*`、`REDIS__*`、`SMTP__*`。启动只检查表和版本，不自动建表或修改结构。
 
+已部署的数据库在升级到建筑分类功能前，选中业务库并执行一次 [建筑分类迁移](db/migrations/20261201_building_categories.sql)。已有会话会显示为「未分类」。
+
 ```powershell
 uv sync
 uv run uvicorn main:app --host 127.0.0.1 --port 8000 --reload

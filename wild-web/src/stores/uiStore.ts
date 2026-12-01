@@ -2,8 +2,11 @@ import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { useAuthStore } from './authStore'
 
-export type PanelType = 'sceneTree' | 'library' | 'properties' | 'validation' | 'assets' | 'look' | 'aiChat'
-export const PANEL_IDS: PanelType[] = ['sceneTree', 'library', 'properties', 'validation', 'assets', 'look', 'aiChat']
+export type PanelType = 'sceneTree' | 'library' | 'properties' | 'validation' | 'assets' | 'look' | 'aiChat' | 'sessions'
+export const PANEL_IDS: PanelType[] = ['sceneTree', 'library', 'properties', 'validation', 'assets', 'look', 'aiChat', 'sessions']
+export function isGuestPanel(panel: PanelType) {
+  return panel === 'sceneTree' || panel === 'validation' || panel === 'sessions'
+}
 const STORAGE_KEY = 'wild_editor_layout_v2'
 function readPreferences() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {} } catch { return {} }
@@ -18,11 +21,10 @@ export const useUIStore = defineStore('ui', () => {
   const viewportFocused = ref(false)
   const flightCameraActive = ref(false)
   const shortcutsVisible = ref(false)
-  const sessionPickerVisible = ref(false)
   const animationsEnabled = true
   const soundsEnabled = true
   function openPanel(panel: PanelType) {
-    if (!useAuthStore().canEdit && !['sceneTree', 'validation'].includes(panel)) return
+    if (!useAuthStore().canEdit && !isGuestPanel(panel)) return
     activePanel.value = panel
     sidebarHidden.value = false
     panelOpen.value = true
@@ -36,6 +38,6 @@ export const useUIStore = defineStore('ui', () => {
   watch([activePanel, panelOpen, panelWidth], ([panel, open, width]) => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ panel, open, width })) } catch { /* 偏好存储不可用。 */ }
   })
-  return { activePanel, panelOpen, panelWidth, sidebarHidden, viewportFocused, flightCameraActive, shortcutsVisible, sessionPickerVisible,
+  return { activePanel, panelOpen, panelWidth, sidebarHidden, viewportFocused, flightCameraActive, shortcutsVisible,
     animationsEnabled, soundsEnabled, openPanel, selectPanel, setPanelWidth }
 })
