@@ -1,12 +1,12 @@
 <template>
-  <el-popover trigger="click" placement="bottom-end" :width="288" :offset="10" :show-arrow="false"
-    popper-class="appearance-popover" :persistent="false" @show="open = true" @hide="open = false">
+  <el-popover ref="popover" role="dialog" trigger="click" placement="bottom-end" :width="288" :offset="10" :show-arrow="false"
+    popper-class="appearance-popover" :persistent="false" @before-enter="open = true" @after-enter="focusMode" @before-leave="open = false">
     <template #reference>
-      <button class="appearance-trigger" type="button" aria-label="外观设置" :aria-expanded="open" title="外观设置">
+      <button ref="trigger" class="appearance-trigger" type="button" aria-label="外观设置" aria-haspopup="dialog" :aria-expanded="open" title="外观设置">
         <el-icon><Brush /></el-icon><span>外观</span>
       </button>
     </template>
-    <section class="appearance-panel" aria-label="界面外观">
+    <section ref="panel" class="appearance-panel" aria-label="界面外观" @keydown.esc.stop.prevent="dismiss">
       <header><h2>外观</h2><button class="reset" type="button" @click="theme.reset()">恢复默认</button></header>
       <div class="modes" role="group" aria-label="亮暗模式">
         <button v-for="choice in modes" :key="choice.id" type="button" :aria-pressed="theme.mode === choice.id"
@@ -19,10 +19,12 @@
             :aria-label="'强调色 ' + color" :title="color" :aria-pressed="theme.selectedAccent === color"
             @click="theme.accent = color"><el-icon v-if="theme.selectedAccent === color"><Check /></el-icon></button>
         </div>
-        <label class="custom-color"><span>自选颜色</span><code>{{ theme.selectedAccent }}</code>
+        <div class="custom-color"><label>自选颜色
           <input type="color" aria-label="自选强调色" :value="theme.selectedAccent"
-            @input="theme.accent = ($event.target as HTMLInputElement).value.toUpperCase()" />
-        </label>
+            @input="theme.accent = ($event.target as HTMLInputElement).value.toUpperCase()" /></label>
+          <input class="hex" aria-label="十六进制颜色" title="输入六位十六进制颜色" maxlength="7" spellcheck="false"
+            :value="theme.selectedAccent" @change="applyHex" @keydown.enter.prevent="applyHex" />
+        </div>
       </fieldset>
       <label class="adjustment"><span>面板不透明度</span><output>{{ theme.opacity }}%</output>
         <input v-model.number="theme.opacity" type="range" aria-label="面板不透明度" :min="opacityRange.min" :max="opacityRange.max" />
@@ -41,6 +43,22 @@ import { accentColors, blurRange, opacityRange, useThemeStore } from '../../stor
 
 const theme = useThemeStore()
 const open = ref(false)
+const popover = ref<{ hide(): void }>()
+const trigger = ref<HTMLButtonElement>()
+const panel = ref<HTMLElement>()
+function focusMode() {
+  if (document.activeElement === trigger.value) panel.value?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus()
+}
+function dismiss() {
+  popover.value?.hide()
+  trigger.value?.focus()
+}
+function applyHex(event: Event) {
+  const field = event.target as HTMLInputElement
+  const hex = field.value.trim().replace(/^#/, '').toUpperCase()
+  if (/^[A-F0-9]{6}$/.test(hex)) theme.accent = '#' + hex
+  field.value = theme.selectedAccent
+}
 const modes = [
   { id: 'light', label: '浅色', icon: Sunny },
   { id: 'dark', label: '深色', icon: Moon },
@@ -72,8 +90,10 @@ legend, .adjustment span { font-weight: 600; }
 .swatches button[aria-pressed="true"] { outline: 2px solid var(--studio-text); outline-offset: 2px; }
 .swatches .el-icon { background: #152232; color: white; border-radius: 50%; padding: 2px; }
 .custom-color { position: relative; padding: 6px 9px; border: 1px solid var(--studio-border); border-radius: 7px; background: var(--studio-input); font-size: 12px; }
-.custom-color code, .adjustment output { color: var(--studio-muted); font-variant-numeric: tabular-nums; }
-.custom-color input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.custom-color .hex, .adjustment output { color: var(--studio-muted); font-variant-numeric: tabular-nums; }
+.custom-color label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.custom-color input[type="color"] { width: 25px; height: 25px; border: 0; background: transparent; cursor: pointer; }
+.custom-color .hex { width: 9ch; padding: 4px 0; border: 0; background: transparent; font: 12px ui-monospace, monospace; text-align: right; }
 .custom-color:focus-within { outline: 2px solid var(--studio-accent); }
 .adjustment { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px; }
 .adjustment input { grid-column: span 2; width: 100%; height: 24px; accent-color: var(--studio-accent); cursor: pointer; }

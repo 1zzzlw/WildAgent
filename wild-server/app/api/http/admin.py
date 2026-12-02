@@ -10,6 +10,7 @@ from app.application import administration as use_cases
 from app.application.access import require_admin
 from app.infrastructure.persistence.repositories import administration as repository
 from app.infrastructure.persistence.repositories import building_categories
+from app.infrastructure.persistence.repositories.blueprints import blueprint_repository
 
 router = APIRouter(prefix="/api/admin", tags=["管理后台"])
 categories_router = APIRouter(prefix="/api/building-categories", tags=["建筑分类"])
@@ -39,6 +40,15 @@ class UserUpdate(BaseModel):
 class BlueprintLock(BaseModel):
     model_config = ConfigDict(extra="forbid")
     locked: bool
+
+
+class BlueprintSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    filenames: list[str] = Field(min_length=1, max_length=100)
+
+
+class BlueprintClassification(BlueprintSelection):
+    category_id: int | None = Field(ge=1, le=2147483647, strict=True)
 
 
 class BuildingCategoryName(BaseModel):
@@ -145,17 +155,39 @@ def log_details(
     return record
 
 
+@router.delete("/logs/{log_id}", status_code=204)
+def remove_log(log_id: str = Path(min_length=1, max_length=64), user: dict = Depends(administrator)):
+    if not repository.delete_activity(log_id):
+        raise HTTPException(status_code=404, detail="找不到对应的操作记录")
+
+
+@router.delete("/logs")
+def clear_logs(user: dict = Depends(administrator)):
+    return {"deleted": repository.delete_activity()}
+
+
 @router.get("/blueprints")
 def blueprints(
     user: dict = Depends(administrator),
     query: str = Query(default="", max_length=128),
     locked: bool | None = None,
+    category_id: int | None = Query(default=None, ge=0, le=2147483647),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ):
     return use_cases.list_blueprints(
-        user, query=query, locked=locked, page=page, page_size=page_size
+        user, query=query, locked=locked, page=page, page_size=page_size, category_id=category_id
     )
+
+
+@router.post("/blueprints/classify")
+def classify_blueprints(body: BlueprintClassification, user: dict = Depends(administrator)):
+    return {"updated": blueprint_repository.manage_batch(user["id"], body.filenames, remove=False, category_id=body.category_id)}
+
+
+@router.post("/blueprints/delete")
+def delete_blueprints(body: BlueprintSelection, user: dict = Depends(administrator)):
+    return {"deleted": blueprint_repository.manage_batch(user["id"], body.filenames, remove=True)}
 
 
 @router.get("/blueprints/{filename:path}/metrics")

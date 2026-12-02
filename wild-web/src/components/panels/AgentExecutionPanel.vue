@@ -510,9 +510,9 @@ onUnmounted(() => {
   color: var(--studio-text);
   border: 1px solid var(--studio-accent-border);
   border-radius: 12px;
-  background: var(--studio-bg);
-  box-shadow: 0 18px 48px rgba(41, 76, 61, 0.12), 0 0 0 1px rgba(41, 76, 61, 0.03) inset;
-  backdrop-filter: blur(14px);
+  background: var(--studio-glass-dense);
+  box-shadow: var(--studio-glass-shadow);
+  backdrop-filter: var(--glass-filter);
 }
 
 .plan-floating-header {

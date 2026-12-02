@@ -170,7 +170,7 @@ function formatCount(value: number): string {
 
 <style scoped>
 .render-control-root.embedded { position: static; width: 100%; margin-top: 16px; align-items: stretch; }
-.embedded .rc-panel { width: 100%; background: var(--studio-hover); box-shadow: none; border-color: var(--studio-border); }
+.embedded .rc-panel { width: 100%; background: var(--studio-hover); box-shadow: none; border-color: var(--studio-border); backdrop-filter: none; }
 .render-control-root {
   position: absolute;
   top: 56px;
@@ -193,8 +193,7 @@ function formatCount(value: number): string {
   border: 1px solid var(--studio-border);
   border-radius: 999px;
   background: var(--studio-bg);
-  backdrop-filter: blur(12px) saturate(1.4);
-  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: var(--glass-filter);
   color: var(--studio-text);
   font-size: 12px;
   font-family: monospace;
@@ -232,9 +231,8 @@ function formatCount(value: number): string {
   border: 1px solid var(--studio-border);
   border-radius: 14px;
   background: var(--studio-bg);
-  backdrop-filter: blur(16px) saturate(1.5);
-  -webkit-backdrop-filter: blur(16px) saturate(1.5);
-  box-shadow: 0 8px 28px rgba(41, 76, 61, 0.12);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--studio-glass-shadow);
   color: var(--studio-text);
   font-size: 12px;
   user-select: none;

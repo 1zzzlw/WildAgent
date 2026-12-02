@@ -62,6 +62,17 @@ try {
   const account = 'button[aria-label$="账号菜单"]'
   const appearance = 'button[aria-label="外观设置"]'
   const appearancePanel = '.appearance-panel'
+  const waitAppearance = () => p.wait(`(() => {
+    const popper = document.querySelector('.appearance-popover')
+    return popper?.checkVisibility() && getComputedStyle(popper).opacity === '1' && !popper.className.includes('enter-')
+  })()`)
+  const downloadProbe = () => p.evaluate(`(() => {
+    const original = HTMLAnchorElement.prototype.click
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.download.endsWith('.wild') || this.download.endsWith('.glb')) window.lastExport = this.download
+      else original.call(this)
+    }
+  })()`)
   const sessionPicker = '.editor-dock button[aria-label="会话列表"]'
   const sessionList = '.dock-content .session-list-panel'
   await p.wait('document.querySelector(".save-state")?.textContent.includes("已保存")')
@@ -74,7 +85,7 @@ try {
   await p.wait('!document.querySelector(".el-notification")')
   await screenshot('desktop')
 
-  await p.evaluate(`(()=>{const click=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(/\.(wild|glb)$/.test(this.download)){window.lastExport=this.download;return}click.call(this)}})()`)
+  await downloadProbe()
   await click(exportButton)
   await p.wait(`${shown(wild)} && document.querySelector(${JSON.stringify(exportButton)}).getAttribute('aria-expanded') === 'true'`)
   await click(wild)
@@ -82,13 +93,13 @@ try {
   await p.wait(`!(${shown(glb)})`)
   console.log('PASS file menu and WILD export')
   await click(account)
-  await p.wait('document.querySelector(\'[role="menuitem"]\') && [...document.querySelectorAll(\'[role="menuitem"]\')].some(el=>el.checkVisibility()&&el.textContent.includes("管理后台"))')
-  assert.equal(await p.evaluate('[...document.querySelectorAll("[role=menuitem]")].filter(e=>e.checkVisibility()).some(e=>e.textContent.includes("管理后台"))'), true)
+  await p.wait('[...document.querySelectorAll("[role=menuitem]")].some(el => el.checkVisibility() && el.textContent.includes("管理后台"))')
   await screenshot('account')
   await click(account)
   await click(sessionPicker)
+  await p.wait('!document.querySelector(".el-message")')
   await click(appearance)
-  await p.wait(shown(appearancePanel))
+  await waitAppearance()
   await screenshot('appearance-dark')
   const modeButton = index => '.appearance-panel .modes button:nth-child(' + index + ')'
   await click(modeButton(1))
@@ -111,15 +122,24 @@ try {
   await p.wait(shown(appearance))
   await click(appearance)
   await p.wait(shown(appearancePanel))
-  assert.deepEqual(await p.evaluate(`[document.documentElement.dataset.theme,document.querySelector('.custom-color code').textContent,
+  assert.deepEqual(await p.evaluate(`[document.documentElement.dataset.theme,document.querySelector('.custom-color .hex').value,
     ...Array.from(document.querySelectorAll('.adjustment output'), el=>el.textContent),getComputedStyle(document.querySelector('.editor-dock')).backdropFilter]`),
     ['light', '#224477', '97%', '0 px', 'none'])
+  await p.evaluate(`(() => {
+    const hex = document.querySelector('.custom-color .hex')
+    hex.value = '8e64bb'
+    hex.dispatchEvent(new Event('change'))
+    if (hex.value !== '#8E64BB') throw Error('有效色值未生效')
+    hex.value = 'zzz'
+    hex.dispatchEvent(new Event('change'))
+    if (hex.value !== '#8E64BB') throw Error('无效色值没有回退')
+  })()`)
   await click('.appearance-panel .reset')
   assert.equal(await p.evaluate('document.documentElement.dataset.theme'), 'dark')
-  await click(appearance)
-  await p.wait(`!(${shown(appearancePanel)})`)
-  // 刷新后重新安装下载探针。
-  await p.evaluate(`(()=>{const click=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(/\\.(wild|glb)$/.test(this.download)){window.lastExport=this.download;return}click.call(this)}})()`)
+  await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' })
+  await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' })
+  await p.wait(`!(${shown(appearancePanel)}) && document.activeElement.matches('${appearance}')`)
+  await downloadProbe()
   await click('button[aria-label="场景树"]')
   await p.wait('!document.querySelector(".el-message")')
   await click('button[aria-label="保存到服务器"]')
@@ -194,9 +214,11 @@ try {
   await p.wait('!document.querySelector(".viewport-focused")')
 
   await p.resize(375, 812)
+  assert.ok(await p.evaluate(`document.querySelector('.viewport-tools').getBoundingClientRect().top >= document.querySelector('.editor-header').getBoundingClientRect().bottom`))
   await click(appearance)
   await p.wait(shown(appearancePanel))
   assert.ok(await p.evaluate('document.querySelector(".appearance-panel").getBoundingClientRect().right <= innerWidth'))
+  await waitAppearance()
   await screenshot('appearance-mobile')
   await click(appearance)
   const collapse = 'button[aria-label="收起左侧面板"]'
@@ -216,16 +238,30 @@ try {
   })()`), true)
   await click('button[aria-label="收起当前面板"]')
   await p.wait(`!(${shown(sessionList)})`)
+  await p.send('Page.navigate', { url: 'http://127.0.0.1:5192/admin/settings' })
+  await p.wait(shown('.admin-layout .appearance-trigger'))
+  await p.evaluate('document.querySelector(".appearance-trigger").focus()')
+  const pressKey = async key => {
+    await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key })
+    await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key })
+  }
+  await pressKey('Enter')
+  await waitAppearance()
+  await p.wait('document.activeElement.closest(".appearance-panel") !== null')
+  await click(modeButton(1))
+  await pressKey('Escape')
+  await p.wait(`!(${shown(appearancePanel)}) && document.activeElement.matches('${appearance}')`)
   guest = true
-  await p.send('Page.reload')
+  await p.send('Page.navigate', { url: 'http://127.0.0.1:5192/' })
   await p.wait(shown('.editor-header'))
+  assert.equal(await p.evaluate('document.documentElement.dataset.theme'), 'light')
   assert.ok(!await p.evaluate(shown('button[aria-label="保存到服务器"]')))
   assert.ok(await p.evaluate(shown(sessionPicker)))
   await click(exportButton)
   await p.wait(shown(glb))
   assert.ok(!await p.evaluate(shown(wild)))
   assert.deepEqual(p.errors, [])
-  const report = { status: 'PASS', writes, desktop: true, mobileWidth: 375, guest: true, errors: p.errors }
+  const report = { status: 'PASS', writes, desktop: true, mobileWidth: 375, guest: true, appearance: true, adminKeyboard: true, errors: p.errors }
   await writeFile(`${output}/report.json`, JSON.stringify(report, null, 2))
   console.log(JSON.stringify(report))
 } catch (error) {

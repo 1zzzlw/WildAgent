@@ -167,7 +167,7 @@ onBeforeUnmount(stopResize)
   transition: color .16s, background .16s;
 }
 .rail-button .el-icon { font-size: 19px; }
-.rail-button > span { font-size: 11px; line-height: 13px; }
+.rail-button > span { font-size: 12px; line-height: 15px; }
 .rail-button:hover { background: var(--studio-hover); color: var(--studio-text); }
 .rail-button:focus-visible { outline-offset: -3px; }
 .rail-button.active { color: var(--studio-text); background: var(--studio-hover); border-color: var(--studio-accent-border); font-weight: 650; }
@@ -204,7 +204,7 @@ onBeforeUnmount(stopResize)
   border-bottom: 1px solid var(--studio-border);
   white-space: nowrap;
 }
-.dock-header h1 { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 650; color: var(--studio-text); }
+.dock-header h1 { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 650; color: var(--studio-text); }
 .dock-header h1 .el-icon { color: var(--studio-accent); }
 .dock-close {
   display: grid;

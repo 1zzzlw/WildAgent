@@ -1,30 +1,31 @@
 <template>
   <section class="admin-card building-categories" aria-label="建筑分类标签">
-    <h2>建筑分类标签</h2>
-    <form class="admin-filters" @submit.prevent="addCategory">
-      <label>标签名称<input v-model.trim="name" maxlength="48" required /></label>
-      <button type="submit" class="admin-button primary" :disabled="busy || !name">添加标签</button>
-    </form>
+    <header class="admin-card-heading"><h2>分类列表</h2><button class="admin-button primary" :disabled="busy" @click="addCategory">新建分类</button></header>
+    <div class="admin-filters"><label>搜索分类<input v-model.trim="query" type="search" placeholder="输入分类名称" /></label></div>
     <p v-if="error" class="admin-error" role="alert">{{ error }}</p>
-    <ul v-if="categories.length" class="category-rows">
-      <li v-for="category in categories" :key="category.id">
-        <span>{{ category.name }}</span>
-        <button type="button" class="admin-link" :disabled="busy" @click="rename(category)">重命名</button>
-        <button type="button" class="admin-link danger" :disabled="busy" @click="remove(category)">删除</button>
+    <ul v-if="filtered.length" class="category-rows">
+      <li v-for="category in filtered" :key="category.id">
+        <strong>{{ category.name }}</strong>
+        <div class="admin-actions">
+          <RouterLink class="admin-link" :to="{ path: '/admin/blueprints', query: { category_id: category.id } }">查看蓝图</RouterLink>
+          <button type="button" class="admin-link" :disabled="busy" @click="rename(category)">重命名</button>
+          <button type="button" class="admin-link danger" :disabled="busy" @click="remove(category)">删除</button>
+        </div>
       </li>
     </ul>
-    <p v-else-if="!busy && !error" class="admin-hint">暂无标签</p>
+    <p v-else-if="!busy && !error" class="admin-empty-note">{{ query ? '没有匹配的分类' : '暂无分类' }}</p>
   </section>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { apiRequest } from '../../services/adminApi'
 import { listBuildingCategories, type BuildingCategory } from '../../services/buildingCategories'
 
-const name = ref('')
+const query = ref('')
 const categories = ref<BuildingCategory[]>([])
+const filtered = computed(() => categories.value.filter(category => category.name.toLowerCase().includes(query.value.toLowerCase())))
 const busy = ref(false)
 const error = ref('')
 const endpoint = '/api/admin/building-categories'
@@ -38,10 +39,18 @@ async function run(action: () => Promise<void>) {
 }
 
 async function addCategory() {
+  let name: string
+  try {
+    const result = await ElMessageBox.prompt('请输入分类名称', '新建分类', {
+      inputValidator: value => Boolean(value?.trim()) && value.trim().length <= 48 || '请输入 1–48 个字符',
+      confirmButtonText: '创建', cancelButtonText: '取消',
+    })
+    name = result.value.trim()
+  } catch { return }
   await run(async () => {
-    const category = await apiRequest<BuildingCategory>(endpoint, 'POST', { name: name.value })
+    const category = await apiRequest<BuildingCategory>(endpoint, 'POST', { name })
     categories.value.push(category)
-    name.value = ''
+    query.value = ''
   })
 }
 
@@ -77,9 +86,7 @@ onMounted(() => run(async () => { categories.value = await listBuildingCategorie
 </script>
 
 <style scoped>
-.building-categories { margin-bottom: 16px; }
-.building-categories h2 { font-size: 16px; margin-bottom: 12px; }
-.category-rows { margin: 12px 0 0; padding: 0; list-style: none; }
-.category-rows li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--studio-border); }
-.category-rows span { flex: 1; overflow-wrap: anywhere; }
+.category-rows { list-style: none; }
+.category-rows li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 18px; border-top: 1px solid var(--studio-border); }
+.category-rows strong { overflow-wrap: anywhere; }
 </style>

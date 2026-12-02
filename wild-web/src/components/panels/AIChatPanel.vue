@@ -643,7 +643,7 @@ async function handleRagFeedback(message: ChatMessage, rating: 'up' | 'down') {
 <style scoped>
 /* ── 基础变量 ── */
 .ai-chat-panel {
-  --bg-primary: var(--studio-surface);
+  --bg-primary: color-mix(in srgb, var(--studio-surface) 50%, transparent);
   --bg-secondary: var(--studio-surface);
   --bg-tertiary: var(--studio-surface);
   --bg-hover: var(--studio-hover);
@@ -653,12 +653,12 @@ async function handleRagFeedback(message: ChatMessage, rating: 'up' | 'down') {
   --text-secondary: var(--studio-muted);
   --text-muted: var(--studio-muted);
   --accent: var(--studio-accent);
-  --accent-soft: var(--studio-accent);
+  --accent-soft: var(--studio-hover);
   --accent-border: var(--studio-accent-border);
-  --success: #6bbf9b;
-  --warn: #d4b871;
-  --error: #e07060;
-  --user-bubble: rgba(104, 153, 212, 0.12);
+  --success: var(--studio-success);
+  --warn: var(--studio-orange);
+  --error: var(--studio-danger);
+  --user-bubble: var(--studio-hover);
 
   flex: 1;
   min-height: 0;
@@ -1458,7 +1458,7 @@ async function handleRagFeedback(message: ChatMessage, rating: 'up' | 'down') {
   padding: 0 22px;
   background: var(--accent);
   border: none;
-  color: var(--studio-text);
+  color: var(--studio-bg);
   cursor: pointer;
   font-size: 13px;
   font-weight: 500;

@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 from app.application.errors import ApplicationError
 from app.application.access import require_admin
-from app.infrastructure.persistence.repositories.activity import public_usage, record_activity
+from app.infrastructure.persistence.repositories.activity import public_usage
 from app.infrastructure.persistence.repositories.accounts import accounts
 from app.infrastructure.persistence.repositories.errors import OperationConflict
 
@@ -40,8 +40,6 @@ def update_scene(filename: str, user: dict | None, blueprint: dict=None, *,
         user = user or {}
         current = blueprint_repository.get(filename)
         session_id = current["session_id"] if current else session_for_filename(filename)
-        if category_id is not None and not session_id:
-            raise ApplicationError("invalid_input", "请选择关联会话后再设置建筑分类")
         owner_id = current["owner_id"] if current else user.get("id")
         if not current and session_id and user.get("identity") == 2:
             exists, session_owner = conversations.owner(session_id)
@@ -61,11 +59,5 @@ def update_scene(filename: str, user: dict | None, blueprint: dict=None, *,
 
 def delete_scene(filename: str, user: dict | None = None):
     actor = require_admin(user)
-    try:
-        deleted = blueprint_repository.delete(filename)
-    except ValueError as exc:
-        raise ApplicationError('invalid_input', str(exc)) from exc
-    if not deleted:
-        raise ApplicationError('not_found', "蓝图不存在")
-    record_activity(actor["id"], "blueprint.delete", resource=filename)
+    blueprint_repository.manage_batch(actor["id"], [filename], remove=True)
     return {"status": "deleted", "filename": filename}

@@ -85,6 +85,8 @@ CREATE TABLE IF NOT EXISTS agent_turns (
 )ENGINE=InnoDB CHARSET=utf8mb4 COLLATE utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS blueprints (
+    category_id INTEGER NULL,
+    CONSTRAINT fk_blueprints_category FOREIGN KEY (category_id) REFERENCES building_categories (id) ON DELETE RESTRICT,
 	filename VARCHAR(255) NOT NULL, 
 	session_id VARCHAR(128), 
 	owner_id VARCHAR(36), 
@@ -179,6 +181,13 @@ CREATE TABLE IF NOT EXISTS checkpoint_writes (
 INSERT IGNORE INTO checkpoint_migrations (v) VALUES
     (0),(1),(2),(3),(4),(5),(6),(7),(8),(9),(10),
     (11),(12),(13),(14),(15),(16),(17),(18),(19),(20),(21);
+
+CREATE TABLE IF NOT EXISTS operation_receipts (
+    id VARCHAR(64) NOT NULL PRIMARY KEY,
+    resource VARCHAR(255) NOT NULL DEFAULT '',
+    session_id VARCHAR(128) NULL,
+    fingerprint VARCHAR(64) NULL
+) ENGINE=InnoDB CHARSET=utf8mb4 COLLATE utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS audit_logs (
     id VARCHAR(64) NOT NULL PRIMARY KEY,

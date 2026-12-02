@@ -47,7 +47,7 @@ def _build_session_info(session_id: str, meta: dict, bp: dict | None) -> dict:
         "session_id": session_id, "filename": bp["filename"] if bp else meta.get("filename"),
         "name": custom or compact_blueprint_title(bp["name"] if bp else name),
         "building_type": meta.get("building_type"),
-        "category_id": meta.get("category_id"),
+        "category_id": bp["category_id"] if bp else meta.get("category_id"),
         "created_at": meta.get("created_at", 0), "updated_at": meta.get("updated_at", 0),
         "elements_count": bp["elements_count"] if bp else 0,
         "components_count": bp["components_count"] if bp else 0,

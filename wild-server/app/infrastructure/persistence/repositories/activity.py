@@ -15,7 +15,7 @@ from app.infrastructure.persistence.repositories.conversations import now_ms
 from app.infrastructure.persistence.repositories.errors import AccountUnavailable
 from app.infrastructure.persistence.repositories.errors import OperationConflict
 from app.infrastructure.persistence.repositories.errors import QuotaExceeded
-from app.infrastructure.persistence.schema import audit_logs, users
+from app.infrastructure.persistence.schema import audit_logs, operation_receipts, users
 
 
 def public_usage(account: dict) -> dict:
@@ -94,10 +94,13 @@ def append_audit(
     key: str | None = None,
 ) -> bool:
     identity = event_id(actor["id"], key or uuid4().hex)
-    if connection.execute(
-        select(audit_logs.c.id).where(audit_logs.c.id == identity)
-    ).first():
-        return False
+    if key:
+        if connection.scalar(select(operation_receipts.c.id).where(operation_receipts.c.id == identity)):
+            return False
+        connection.execute(insert(operation_receipts).values(
+            id=identity, resource=resource[:255], session_id=session_id,
+            fingerprint=(details or {}).get("fingerprint"),
+        ))
     connection.execute(
         insert(audit_logs).values(
             id=identity,
@@ -164,7 +167,7 @@ def charge_ai_request(user_id: str, request_id: str, session_id: str) -> dict:
         actor = lock_account(connection, user_id)
         key = event_id(user_id, "ai.usage:" + request_id)
         previous = (
-            connection.execute(select(audit_logs).where(audit_logs.c.id == key))
+            connection.execute(select(operation_receipts).where(operation_receipts.c.id == key))
             .mappings()
             .first()
         )

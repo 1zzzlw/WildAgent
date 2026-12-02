@@ -33,8 +33,10 @@ class Database:
         missing = set(metadata.tables) - set(inspector.get_table_names())
         if missing == {"audit_logs"}:
             raise RuntimeError("请先在现有数据库执行 db/migrations/20261116_admin_management.sql，再启动服务")
-        if missing == {"building_categories"}:
+        if "building_categories" in missing:
             raise RuntimeError("请先在现有数据库执行 db/migrations/20261201_building_categories.sql，再启动服务")
+        if missing == {"operation_receipts"}:
+            raise RuntimeError("请先执行 db/migrations/20261202_admin_library.sql，再启动服务")
         if missing:
             raise RuntimeError("业务数据表未初始化，请先在目标 MySQL 手动导入 db/schema.sql")
         for name, table in metadata.tables.items():
@@ -42,6 +44,8 @@ class Database:
             missing_columns = set(table.c.keys()) - actual
             if name == "conversation_sessions" and "category_id" in missing_columns:
                 raise RuntimeError("会话分类字段缺失，请先执行 db/migrations/20261201_building_categories.sql，再启动服务")
+            if name == "blueprints" and "category_id" in missing_columns:
+                raise RuntimeError("请先执行 db/migrations/20261202_admin_library.sql，再启动服务")
             if name == "users" and missing_columns & {
                 "operations_daily_limit", "ai_daily_limit", "ai_remaining", "ai_used", "usage_reset_at"
             }:

@@ -45,10 +45,8 @@
       </section>
       <AdminUsers v-else-if="section === 'users'" />
       <AdminLogs v-else-if="section === 'logs'" />
-      <template v-else-if="section === 'blueprints'">
-        <AdminBuildingCategories />
-        <AdminBlueprints />
-      </template>
+      <AdminBlueprints v-else-if="section === 'blueprints'" />
+      <AdminBuildingCategories v-else-if="section === 'categories'" />
       <section v-else class="admin-card admin-settings">
         <span class="admin-settings-icon"><el-icon aria-hidden="true"><Cpu /></el-icon></span>
         <div>
@@ -64,7 +62,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { Back, DataAnalysis, User, Document, Clock, Cpu, Refresh, UserFilled, Lock } from '@element-plus/icons-vue'
+import { Back, DataAnalysis, User, Document, Clock, CollectionTag, Cpu, Refresh, UserFilled, Lock } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/authStore'
 import AppearanceControl from '../components/layout/AppearanceControl.vue'
 import { apiRequest, type AdminStats } from '../services/adminApi'
@@ -77,7 +75,8 @@ const AdminBuildingCategories = defineAsyncComponent(() => import('../components
 const LLMConfigDialog = defineAsyncComponent(() => import('../components/layout/LLMConfigDialog.vue'))
 const auth = useAuthStore(), route = useRoute(), router = useRouter()
 const navigation = [{ id: 'overview', label: '运行概览', icon: DataAnalysis }, { id: 'users', label: '用户管理', icon: User },
-  { id: 'logs', label: '操作记录', icon: Clock }, { id: 'blueprints', label: '蓝图管理', icon: Document }, { id: 'settings', label: 'AI API 设置', icon: Cpu }]
+  { id: 'logs', label: '操作记录', icon: Clock }, { id: 'blueprints', label: '蓝图管理', icon: Document },
+  { id: 'categories', label: '建筑分类', icon: CollectionTag }, { id: 'settings', label: 'AI API 设置', icon: Cpu }]
 const section = computed(() => String(route.params.section || 'overview'))
 const currentTitle = computed(() => navigation.find(item => item.id === section.value)?.label || '运行概览')
 const stats = ref<AdminStats>(), error = ref(''), loading = ref(false), updatedAt = ref(''), modelVisible = ref(false)

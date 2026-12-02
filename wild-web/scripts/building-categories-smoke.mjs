@@ -68,11 +68,12 @@ async function fill(selector, value) {
 try {
   const [name, value] = admin.split('=')
   await page.send('Network.setCookie', { name, value, url: origin })
-  await page.send('Page.navigate', { url: origin + '/admin/blueprints' })
+  await page.send('Page.navigate', { url: origin + '/admin/categories' })
   const createdName = '文化场馆-' + suffix
   await page.wait('document.querySelector(".category-rows")?.textContent.includes("公共建筑")')
-  await fill('.building-categories input', createdName)
-  await click('.building-categories button[type=submit]')
+  await click('.building-categories .admin-card-heading button')
+  await fill('.el-message-box input', createdName)
+  await click('.el-message-box .el-button--primary')
   await page.wait('document.querySelector(".category-rows")?.textContent.includes(' + JSON.stringify(createdName) + ')')
   const currentCategories = await request(listUrl, 'GET', undefined, admin).then(response => response.json())
   const category = currentCategories.find(item => item.name === createdName)

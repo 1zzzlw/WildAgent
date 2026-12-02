@@ -1,6 +1,6 @@
 """管理查询与账号变更；结果不包含密码散列。"""
 
-from sqlalchemy import case, func, or_, select, update
+from sqlalchemy import case, delete, func, or_, select, update
 
 from app.infrastructure.persistence.database import database
 from app.infrastructure.persistence.repositories.activity import (
@@ -13,7 +13,7 @@ from app.infrastructure.persistence.repositories.errors import (
     AccessDenied,
     OperationConflict,
 )
-from app.infrastructure.persistence.schema import audit_logs, blueprints, users
+from app.infrastructure.persistence.schema import audit_logs, blueprints, building_categories, users
 
 ACCOUNT_COLUMNS = [column for column in users.c if column.name != "password_hash"]
 BLUEPRINT_COLUMNS = [
@@ -123,7 +123,16 @@ def get_activity(log_id: str) -> dict | None:
         return dict(row) if row is not None else None
 
 
-def list_blueprints(query: str, locked: bool | None, page: int, page_size: int) -> dict:
+def delete_activity(log_id: str | None = None) -> int:
+    statement = delete(audit_logs)
+    if log_id is not None:
+        statement = statement.where(audit_logs.c.id == log_id)
+    with database.engine.begin() as connection:
+        return connection.execute(statement).rowcount
+
+
+def list_blueprints(query: str, locked: bool | None, page: int, page_size: int,
+                    category_id: int | None = None) -> dict:
     filters = []
     if query:
         filters.append(
@@ -135,12 +144,18 @@ def list_blueprints(query: str, locked: bool | None, page: int, page_size: int) 
         )
     if locked is not None:
         filters.append(blueprints.c.locked == locked)
-    source = blueprints.outerjoin(users, blueprints.c.owner_id == users.c.id)
+    if category_id == 0:
+        filters.append(blueprints.c.category_id.is_(None))
+    elif category_id is not None:
+        filters.append(blueprints.c.category_id == category_id)
+    source = blueprints.outerjoin(users, blueprints.c.owner_id == users.c.id).outerjoin(
+        building_categories, blueprints.c.category_id == building_categories.c.id
+    )
     with database.engine.connect() as connection:
         # 列表只读取摘要，避免完整蓝图 JSON 占满 MySQL 排序缓冲区。
         return _page(
             connection,
-            select(*BLUEPRINT_COLUMNS, users.c.username.label("owner_name"))
+            select(*BLUEPRINT_COLUMNS, users.c.username.label("owner_name"), building_categories.c.name.label("category_name"))
             .select_from(source)
             .where(*filters)
             .order_by(blueprints.c.updated_at.desc(), blueprints.c.filename),

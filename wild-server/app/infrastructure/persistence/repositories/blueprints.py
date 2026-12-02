@@ -7,19 +7,20 @@ import re
 from sqlalchemy import delete, insert, select, update
 
 from app.infrastructure.persistence.database import database
-from app.infrastructure.persistence.repositories.building_categories import set_session_category
+from app.infrastructure.persistence.repositories.building_categories import latest_blueprint, validate_category
 from app.infrastructure.persistence.schema import blueprints
 from app.infrastructure.persistence.repositories.conversations import ensure_session
 from app.infrastructure.persistence.repositories.conversations import now_ms
 from app.infrastructure.persistence.repositories.conversations import visible_to
-from app.infrastructure.persistence.repositories.errors import OperationConflict
+from app.application.errors import ApplicationError
+from app.infrastructure.persistence.repositories.errors import BlueprintLocked, OperationConflict
 from app.infrastructure.persistence.repositories.activity import append_audit, charge_usage, event_id, fingerprint, lock_account
 from app.infrastructure.persistence.repositories.blueprint_changes import content_fingerprint, describe_changes
 from app.infrastructure.persistence.repositories.locks import assert_row_unlocked, assert_session_unlocked
-from app.infrastructure.persistence.schema import audit_logs
+from app.infrastructure.persistence.schema import operation_receipts, sessions
 
 SUMMARY_COLUMNS = [blueprints.c[key] for key in (
-    "filename", "session_id", "name", "elements_count", "components_count", "locked", "locked_at", "created_at", "updated_at")]
+    "filename", "session_id", "category_id", "name", "elements_count", "components_count", "locked", "locked_at", "created_at", "updated_at")]
 
 
 def validate_filename(filename: str) -> str:
@@ -63,7 +64,7 @@ class BlueprintRepository:
     def for_session(self, session_id: str) -> dict | None:
         with database.engine.connect() as conn:
             row = conn.execute(select(*SUMMARY_COLUMNS).where(blueprints.c.session_id == session_id)
-                               .order_by(blueprints.c.updated_at.desc()).limit(1)).mappings().first()
+                               .order_by(blueprints.c.updated_at.desc(), blueprints.c.filename).limit(1)).mappings().first()
             return self.summary(dict(row)) if row else None
 
     def for_sessions(self, session_ids: list[str]) -> dict[str, dict]:
@@ -71,7 +72,7 @@ class BlueprintRepository:
             return {}
         with database.engine.connect() as conn:
             rows = conn.execute(select(*SUMMARY_COLUMNS)
-                .where(blueprints.c.session_id.in_(session_ids)).order_by(blueprints.c.updated_at.desc())).mappings()
+                .where(blueprints.c.session_id.in_(session_ids)).order_by(blueprints.c.updated_at.desc(), blueprints.c.filename)).mappings()
             result = {}
             for row in rows:
                 result.setdefault(row["session_id"], self.summary(dict(row)))
@@ -92,8 +93,11 @@ class BlueprintRepository:
                      blueprint_json=blueprint, updated_at=now)
         with database.engine.begin() as conn:
             actor = lock_account(conn, actor_id) if actor_id else None
+            draft_category = None
             if session_id:
-                owner_id = ensure_session(conn, session_id, owner_id)["owner_id"]
+                session = ensure_session(conn, session_id, owner_id)
+                owner_id = session["owner_id"]
+                draft_category = session["category_id"]
                 assert_session_unlocked(conn, session_id)
             current = conn.execute(select(blueprints).where(
                 blueprints.c.filename == filename).with_for_update()).mappings().first()
@@ -103,8 +107,14 @@ class BlueprintRepository:
                 if not self._authorize_save(conn, actor, filename, blueprint, current, session_id,
                                             operation_id, label, base_revision, verify_ai_edit, category_id):
                     return filename
-            if session_id and category_id is not None:
-                set_session_category(conn, session_id, category_id or None)
+            if category_id is not None:
+                validate_category(conn, category_id or None)
+                value["category_id"] = category_id or None
+            elif not current and session_id:
+                previous = latest_blueprint(conn, session_id)
+                value["category_id"] = previous.category_id if previous else draft_category
+            if draft_category is not None:
+                conn.execute(update(sessions).where(sessions.c.session_id == session_id).values(category_id=None))
             if current:
                 conn.execute(update(blueprints).where(blueprints.c.filename == filename).values(**value))
             else:
@@ -117,10 +127,10 @@ class BlueprintRepository:
                         operation_id, label, base_revision, verify_ai_edit, category_id):
         payload_hash = fingerprint(blueprint if category_id is None else {"blueprint": blueprint, "category_id": category_id})
         if operation_id:
-            previous = conn.execute(select(audit_logs).where(
-                audit_logs.c.id == event_id(actor["id"], "blueprint.edit:" + operation_id))).mappings().first()
+            previous = conn.execute(select(operation_receipts).where(
+                operation_receipts.c.id == event_id(actor["id"], "blueprint.edit:" + operation_id))).mappings().first()
             if previous:
-                if previous["resource"] != filename or previous["details"].get("fingerprint") != payload_hash:
+                if previous["resource"] != filename or previous["fingerprint"] != payload_hash:
                     raise OperationConflict("操作标识已用于其他内容，请刷新蓝图后重试")
                 return False
         before = current["blueprint_json"] if current else {}
@@ -145,13 +155,50 @@ class BlueprintRepository:
                      key="blueprint.edit:" + operation_id if operation_id else None)
         return True
 
-    def delete(self, filename: str) -> bool:
-        validate_filename(filename)
+    def manage_batch(self, actor_id: str, filenames: list[str], *, remove: bool,
+                     category_id: int | None = None) -> int:
+        names = sorted(set(filenames))
+        try:
+            for name in names:
+                validate_filename(name)
+        except ValueError as exc:
+            raise ApplicationError("invalid_input", str(exc)) from exc
+        target = blueprints.c.filename.in_(names)
         with database.engine.begin() as conn:
-            row = conn.execute(select(blueprints).where(blueprints.c.filename == filename)
-                               .with_for_update()).mappings().first()
-            assert_row_unlocked(dict(row) if row else None)
-            return bool(conn.execute(delete(blueprints).where(blueprints.c.filename == filename)).rowcount)
+            actor = lock_account(conn, actor_id)
+            if actor["identity"] != 2:
+                raise ApplicationError("forbidden", "此操作需要管理员权限")
+            if not remove:
+                # 与保存、工作台改类使用相同的会话锁顺序。
+                session_ids = conn.scalars(select(blueprints.c.session_id)
+                    .where(target, blueprints.c.session_id.is_not(None)).distinct()
+                    .order_by(blueprints.c.session_id)).all()
+                if session_ids:
+                    conn.execute(
+                        select(sessions.c.session_id)
+                        .where(sessions.c.session_id.in_(session_ids))
+                        .order_by(sessions.c.session_id)
+                        .with_for_update()
+                    ).all()
+                validate_category(conn, category_id)
+            rows = conn.execute(select(blueprints.c.filename, blueprints.c.locked, blueprints.c.session_id)
+                .where(target).order_by(blueprints.c.filename).with_for_update()).mappings().all()
+            found = {row["filename"] for row in rows}
+            for name in names:
+                if name not in found:
+                    raise ApplicationError("not_found", f"蓝图不存在：{name}")
+            for row in rows:
+                if row["locked"]:
+                    raise BlueprintLocked(f"蓝图已锁定：{row['filename']}")
+            if remove:
+                conn.execute(delete(blueprints).where(target))
+            else:
+                conn.execute(update(blueprints).where(target).values(category_id=category_id))
+            for row in rows:
+                append_audit(conn, actor, "blueprint.delete" if remove else "blueprint.category",
+                             resource=row["filename"], session_id=row["session_id"],
+                             details={} if remove else {"category_id": category_id})
+            return len(rows)
 
 
 blueprint_repository = BlueprintRepository()

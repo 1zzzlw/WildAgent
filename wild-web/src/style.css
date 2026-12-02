@@ -45,7 +45,6 @@
   --studio-border: color-mix(in srgb, var(--studio-text) 16%, transparent);
   --studio-accent-border: color-mix(in srgb, var(--studio-accent) 47%, transparent);
   --studio-hover: color-mix(in srgb, var(--studio-accent) 14%, var(--studio-surface));
-  --studio-rail: var(--studio-glass-base);
   --el-color-primary: var(--studio-accent);
   --el-color-primary-light-3: color-mix(in srgb, var(--studio-accent) 84%, var(--studio-surface));
   --el-color-primary-light-5: color-mix(in srgb, var(--studio-accent) 60%, var(--studio-surface));
@@ -113,8 +112,6 @@ button:focus-visible, select:focus-visible, input:focus-visible, [role="separato
   outline: 2px solid var(--studio-accent);
   outline-offset: 2px;
 }
-
-
 
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after {
   animation-delay: 0ms !important;

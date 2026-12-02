@@ -45,6 +45,7 @@ turns = Table("agent_turns", metadata,
     Column("position", Integer, nullable=False),
     Column("payload_json", JSON, nullable=False), **options)
 blueprints = Table("blueprints", metadata,
+    Column("category_id", Integer, ForeignKey("building_categories.id", ondelete="RESTRICT")),
     Column("filename", String(255), primary_key=True),
     Column("session_id", String(128), ForeignKey("conversation_sessions.session_id", ondelete="CASCADE")),
     Column("owner_id", String(36), ForeignKey("users.id")),
@@ -59,6 +60,13 @@ blueprints = Table("blueprints", metadata,
     Column("updated_at", BigInteger, nullable=False), **options)
 Index("ix_blueprints_session_updated", blueprints.c.session_id, blueprints.c.updated_at)
 Index("ix_blueprints_owner_updated", blueprints.c.owner_id, blueprints.c.updated_at)
+
+# 独立于可删除的操作历史，仅保存重试校验需要的数据。
+operation_receipts = Table("operation_receipts", metadata,
+    Column("id", String(64), primary_key=True),
+    Column("resource", String(255), nullable=False, server_default=""),
+    Column("session_id", String(128)),
+    Column("fingerprint", String(64)), **options)
 
 audit_logs = Table("audit_logs", metadata,
     Column("id", String(64), primary_key=True),

@@ -63,8 +63,7 @@
             <el-dropdown-menu>
               <el-dropdown-item v-if="auth.isAdmin" command="admin" :icon="Setting">管理后台</el-dropdown-item>
               <el-dropdown-item command="plan" :icon="Tickets">商业计划书</el-dropdown-item>
-
-              <el-dropdown-item command="logout" aria-label="退出登录" :icon="SwitchButton">退出登录</el-dropdown-item>
+              <el-dropdown-item divided command="logout" aria-label="退出登录" :icon="SwitchButton">退出登录</el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
@@ -158,7 +157,7 @@ async function logout() {
   position: relative;
   z-index: 60;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
   gap: 16px;
   min-height: var(--header-height);
@@ -178,7 +177,7 @@ async function logout() {
   border-radius: 8px;
   background: transparent;
   color: var(--studio-text);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -247,7 +246,7 @@ async function logout() {
   border-radius: 6px;
   background: transparent;
   color: var(--studio-muted);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
@@ -281,7 +280,8 @@ async function logout() {
 @media (max-width: 800px) {
   .editor-header {
     grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: 6px;
+    grid-template-rows: 34px 40px;
+    row-gap: 4px;
     padding: 7px 10px;
   }
   .file-toolbar { grid-row: 2; grid-column: 1 / -1; }

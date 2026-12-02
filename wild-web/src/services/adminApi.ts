@@ -14,6 +14,7 @@ export interface AuditLogSummary {
 }
 export type AuditLog = Omit<AuditLogSummary, 'preview'> & { details: Record<string, unknown> }
 export interface AdminBlueprint {
+  category_id: number | null; category_name: string | null
   filename: string; name: string; owner_id?: string; owner_name?: string; session_id?: string
   elements_count: number; components_count: number; locked: boolean; updated_at: number; created_at: number
 }
@@ -56,7 +57,7 @@ export function sceneUrl(filename: string) {
 export function displayTime(value: number) { return new Date(value).toLocaleString('zh-CN', { hour12: false }) }
 export const actionLabels: Record<string, string> = {
   'blueprint.edit': '编辑蓝图', 'blueprint.save': '保存蓝图', 'blueprint.view': '查看蓝图',
-  'blueprint.delete': '删除蓝图', 'blueprint.lock': '锁定蓝图', 'blueprint.unlock': '解锁蓝图',
+  'blueprint.category': '调整蓝图分类', 'blueprint.delete': '删除蓝图', 'blueprint.lock': '锁定蓝图', 'blueprint.unlock': '解锁蓝图',
   'user.update': '调整账号或额度', 'user.delete': '删除账号', 'config.update': '修改 AI API 配置',
   'ai.request': 'AI 对话请求', 'ai.generate': 'AI 生成', 'ai.edit': 'AI 修改', 'ai.chat': 'AI 问答',
   'ai.agent_reply': 'AI 回复', 'ai.error': 'AI 执行失败', 'ai.blueprint_generated': 'AI 蓝图交付',
