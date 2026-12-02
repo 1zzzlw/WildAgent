@@ -1,0 +1,319 @@
+import { createWallCoordinateFrame, exteriorSurfaceOffset, type ComponentCompileContext } from 'wild-core/compiler'
+import type { GeometryElement as CoreElement, WallParams } from 'wild-core/types'
+import type { Blueprint, GeometryElement } from '../types/blueprint'
+import type { AddComponentOperation } from '../types/scenePatch'
+import { createBlockPlacement } from './blockPlacement'
+
+export type PlanPoint = [number, number]
+
+export interface PlanWall {
+  id: string
+  start: PlanPoint
+  end: PlanPoint
+  path: PlanPoint[]
+  thickness: number
+}
+
+export interface PlanOpening {
+  id: string
+  hostId: string
+  kind: 'door' | 'window' | 'bay_window' | 'opening'
+  start: PlanPoint
+  end: PlanPoint
+  hingeSide?: 'left' | 'right'
+}
+
+export interface PlanLevel {
+  elevation: number
+  label: string
+  storey: boolean
+}
+
+export interface FloorPlan {
+  walls: PlanWall[]
+  openings: PlanOpening[]
+  floors: { id: string; points: PlanPoint[]; holes: PlanPoint[][] }[]
+  items: { id: string; selectionIds: string[]; points: PlanPoint[]; structure?: boolean }[]
+}
+
+const ELEVATION_TOLERANCE = 0.05
+const LEVEL_TOLERANCE = 0.3
+const STOREY_WALL_HEIGHT = 1.8
+
+export function isPlanPoint(value: unknown): value is PlanPoint {
+  return Array.isArray(value) && value.length === 2 && value.every(Number.isFinite)
+}
+
+function isVec3(value: unknown): value is [number, number, number] {
+  return Array.isArray(value) && value.length === 3 && value.every(Number.isFinite)
+}
+
+function xz(point: readonly number[]): PlanPoint { return [point[0]!, point[2]!] }
+
+export function planDistance(a: PlanPoint, b: PlanPoint): number {
+  return Math.hypot(a[0] - b[0], a[1] - b[1])
+}
+
+export function projectToPlanSegment(point: PlanPoint, a: PlanPoint, b: PlanPoint): PlanPoint {
+  const dx = b[0] - a[0], dz = b[1] - a[1]
+  const squared = dx * dx + dz * dz
+  if (!squared) return a
+  const t = Math.max(0, Math.min(1, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dz) / squared))
+  return [a[0] + dx * t, a[1] + dz * t]
+}
+
+export function planRectangle(a: PlanPoint, b: PlanPoint): PlanPoint[] {
+  return [a, [b[0], a[1]], b, [a[0], b[1]]]
+}
+
+function segmentFootprint(start: PlanPoint, end: PlanPoint, width: number): PlanPoint[] {
+  const length = planDistance(start, end)
+  if (!length) return []
+  const x = -(end[1] - start[1]) * width / (2 * length)
+  const z = (end[0] - start[0]) * width / (2 * length)
+  return [[start[0] + x, start[1] + z], [end[0] + x, end[1] + z],
+    [end[0] - x, end[1] - z], [start[0] - x, start[1] - z]]
+}
+
+/** Prefer structural wall bases and keep standalone slab/split elevations available. */
+export function getFloorPlanLevels(blueprint: Blueprint): PlanLevel[] {
+  const structuralBases: number[] = []
+  const otherBases: number[] = []
+  const slabTops: number[] = []
+  for (const element of blueprint.geometry.elements || []) {
+    if (element.type === 'wall' && isVec3(element.from) && isVec3(element.to)) {
+      const base = Math.min(element.from[1], element.to[1])
+      const height = Math.abs(element.to[1] - element.from[1])
+      if (height >= STOREY_WALL_HEIGHT) structuralBases.push(base)
+      else otherBases.push(base)
+    } else if (element.type === 'floor' && isVec3(element.from)) {
+      slabTops.push(floorTop(element, element.from[1]))
+    } else if (element.type === 'roof' && isVec3(element.position)) {
+      otherBases.push(element.position[1])
+    }
+  }
+
+  const storeys: number[] = []
+  addDistinctElevations(storeys, structuralBases.length ? structuralBases : [...otherBases, ...slabTops])
+  if (!storeys.length) storeys.push(0)
+  const allLevels = [...storeys]
+  addDistinctElevations(allLevels, slabTops)
+  addDistinctElevations(allLevels, otherBases)
+  const groundIndex = storeys.findIndex(elevation => elevation >= -LEVEL_TOLERANCE)
+  const firstAboveGround = groundIndex === -1 ? storeys.length : groundIndex
+  return allLevels.sort((a, b) => a - b).map(elevation => {
+    const index = storeys.indexOf(elevation)
+    const storeyName = index < firstAboveGround ? `地下 ${firstAboveGround - index} 层` : `${index - firstAboveGround + 1} 层`
+    const label = index === -1 ? `${elevation.toFixed(2)} m` : `${storeyName} · ${elevation.toFixed(2)} m`
+    return { elevation, label, storey: index !== -1 }
+  })
+}
+
+function floorTop(element: GeometryElement, bottom: number): number {
+  const thickness = typeof element.thickness === 'number' && Number.isFinite(element.thickness) ? element.thickness : 0
+  return bottom + Math.max(0, thickness)
+}
+
+function addDistinctElevations(target: number[], candidates: number[]) {
+  for (const y of candidates.sort((a, b) => a - b)) {
+    if (!target.some(value => Math.abs(y - value) <= LEVEL_TOLERANCE + 1e-8)) target.push(Number(y.toFixed(4)))
+  }
+}
+
+function closestLevel(levels: readonly PlanLevel[], y: number, tolerance = LEVEL_TOLERANCE): PlanLevel | undefined {
+  let nearest: PlanLevel | undefined
+  for (const level of levels) {
+    const distance = Math.abs(level.elevation - y)
+    if (distance <= tolerance + 1e-8 && (!nearest || distance < Math.abs(nearest.elevation - y))) nearest = level
+  }
+  return nearest
+}
+
+export function getFloorPlan(blueprint: Blueprint, baseY: number, levels = getFloorPlanLevels(blueprint)): FloorPlan {
+  const { elements, components } = blueprint.geometry
+  const activeLevel = closestLevel(levels, baseY)
+  const elevation = activeLevel?.elevation ?? baseY
+  const storeys = levels.filter(level => level.storey)
+  const plan: FloorPlan = { walls: [], openings: [], floors: [], items: [] }
+  const wallFrames = new Map<string, { frame: ReturnType<typeof createWallCoordinateFrame>; firstLevel: number }>()
+  const footprints = new Map<string, PlanPoint[]>()
+  const includesHeight = (y: number) => {
+    const level = closestLevel(levels, y) ?? storeys.filter(candidate => candidate.elevation < y).at(-1)
+    return level?.elevation === elevation
+  }
+
+  for (const element of elements || []) {
+    if (element.type === 'wall' && isVec3(element.from) && isVec3(element.to)) {
+      const bottom = Math.min(element.from[1], element.to[1])
+      const top = Math.max(element.from[1], element.to[1])
+      const firstLevel = closestLevel(levels, bottom)?.elevation ?? bottom
+      const spansActiveStorey = activeLevel?.storey && elevation > firstLevel && top > elevation + ELEVATION_TOLERANCE
+      if (firstLevel !== elevation && !spansActiveStorey) continue
+      const wall = element as unknown as WallParams
+      try {
+        const frame = createWallCoordinateFrame(wall)
+        if (!(frame.length > 0) || !(wall.thickness > 0)) continue
+        const segments = wall.curve ? Math.max(12, Math.min(96, Math.ceil(frame.length / 0.2))) : 1
+        const path = Array.from({ length: segments + 1 }, (_, index) => xz(frame.pointAt(frame.length * index / segments, elevation, 0)))
+        if (!path.every(isPlanPoint)) continue
+        wallFrames.set(wall.id, { frame, firstLevel })
+        plan.walls.push({ id: wall.id, start: path[0]!, end: path[path.length - 1]!, path, thickness: wall.thickness })
+      } catch { /* 不完整的旧构件继续由场景诊断显示。 */ }
+      continue
+    }
+    if (element.type === 'floor' && isVec3(element.from)) {
+      const top = floorTop(element, element.from[1])
+      if ((closestLevel(levels, top)?.elevation ?? top) === elevation) {
+        const outline = getFloorOutline(element, xz(element.from))
+        if (outline) plan.floors.push(outline)
+      }
+      continue
+    }
+    if (element.type === 'furniture' || element.type === 'primitive' || element.type === 'solid') {
+      const itemLevel = isVec3(element.position) ? closestLevel(levels, element.position[1]) : undefined
+      const footprint = getItemFootprint(element, elevation, itemLevel)
+      if (footprint) footprints.set(element.id, footprint)
+    }
+    const structure = structureFootprint(element, elevation, includesHeight)
+    if (structure.length) plan.items.push({ id: element.id, selectionIds: [element.id], points: structure, structure: true })
+  }
+
+  for (const opening of [...(components || []), ...(elements || [])]) {
+    if (opening.type !== 'door' && opening.type !== 'window' && opening.type !== 'bay_window' && opening.type !== 'opening') continue
+    if (typeof opening.parentWall !== 'string' || !isVec3(opening.from) || typeof opening.width !== 'number' || !(opening.width > 0)) continue
+    const host = wallFrames.get(opening.parentWall)
+    if (!host) continue
+    const [along, bottom] = opening.from
+    let openingElevation = host.firstLevel
+    for (const level of storeys) {
+      if (level.elevation > bottom + ELEVATION_TOLERANCE) break
+      if (level.elevation > openingElevation) openingElevation = level.elevation
+    }
+    if (openingElevation !== elevation) continue
+    const { frame } = host
+    const start = xz(frame.pointAt(along, bottom, 0))
+    const end = xz(frame.pointAt(along + opening.width, bottom, 0))
+    const interaction = opening.interaction as { hingeSide?: 'left' | 'right' } | undefined
+    plan.openings.push({ id: opening.id, hostId: opening.parentWall, kind: opening.type, start, end, hingeSide: interaction?.hingeSide })
+  }
+
+  const grouped = new Set<string>()
+  for (const [id, group] of Object.entries(blueprint.editor?.groups || {})) {
+    if (group.kind !== 'item') continue
+    const points = group.elements.flatMap(elementId => footprints.get(elementId) || [])
+    if (!points.length) continue
+    const xs = points.map(point => point[0]), zs = points.map(point => point[1])
+    plan.items.push({ id, selectionIds: group.elements, points: planRectangle([Math.min(...xs), Math.min(...zs)], [Math.max(...xs), Math.max(...zs)]) })
+    for (const elementId of group.elements) grouped.add(elementId)
+  }
+  for (const element of elements || []) {
+    const points = footprints.get(element.id)
+    if (element.type === 'furniture' && points && !grouped.has(element.id)) {
+      plan.items.push({ id: element.id, selectionIds: [element.id], points })
+    } else if (element.type === 'primitive' && points && !grouped.has(element.id)) {
+      plan.items.push({ id: element.id, selectionIds: [element.id], points, structure: true })
+    }
+  }
+  const context: ComponentCompileContext = { elements: (elements || []) as unknown as CoreElement[], components: components || [] }
+  for (const component of components || []) {
+    let points: PlanPoint[] = []
+    if (component.type === 'chimney' && !component.parentRoof && includesHeight(component.position[1])) {
+      points = boxOutline(xz(component.position), component.width, component.depth)
+    } else if (component.type === 'elevator' && includesHeight(component.position[1])) {
+      points = boxOutline(xz(component.position), component.dimensions.width, component.dimensions.depth)
+    } else if (component.type === 'railing' && !component.parentFloor && component.path?.length >= 2 && includesHeight(component.path[0]![1])) {
+      points = segmentFootprint(xz(component.path[0]!), xz(component.path.at(-1)!), .12)
+    } else if (component.type === 'ramp' && !component.parentFloor && includesHeight(component.from[1])) {
+      points = segmentFootprint(xz(component.from), xz(component.to), component.width)
+    } else if ((component.type === 'canopy' || component.type === 'balcony') && includesHeight(component.from[1])) {
+      const host = wallFrames.get(component.parentWall)?.frame
+      if (host) {
+        const [left, y, normal] = component.from
+        const right = left + component.width
+        const { exteriorSign, surfaceOffset } = exteriorSurfaceOffset(host, context, (left + right) / 2, normal)
+        const outside = surfaceOffset + exteriorSign * component.depth
+        points = [host.pointAt(left, y, surfaceOffset), host.pointAt(right, y, surfaceOffset), host.pointAt(right, y, outside), host.pointAt(left, y, outside)].map(xz)
+      }
+    }
+    if (points.length) plan.items.push({ id: component.id, selectionIds: [component.id], points, structure: true })
+  }
+  return plan
+}
+
+function boxOutline([x, z]: PlanPoint, width: number, depth: number) {
+  return planRectangle([x - width / 2, z - depth / 2], [x + width / 2, z + depth / 2])
+}
+
+function structureFootprint(element: GeometryElement, elevation: number, includesHeight: (y: number) => boolean): PlanPoint[] {
+  if (element.type === 'column' && isVec3(element.base) && typeof element.bottomRadius === 'number' && includesHeight(element.base[1])) {
+    const radius = element.bottomRadius
+    const [x, , z] = element.base
+    return Array.from({ length: 16 }, (_, index) => {
+      const angle = index * Math.PI / 8
+      return [x + radius * Math.cos(angle), z + radius * Math.sin(angle)]
+    })
+  }
+  if ((element.type === 'beam' || element.type === 'stair') && isVec3(element.from) && isVec3(element.to) && typeof element.width === 'number') {
+    const atLanding = element.type === 'stair' && Math.abs(element.to[1] - elevation) <= LEVEL_TOLERANCE
+    if (includesHeight(element.from[1]) || atLanding) return segmentFootprint(xz(element.from), xz(element.to), element.width)
+  }
+  if (element.type === 'roof' && isVec3(element.position) && Math.abs(element.position[1] - elevation) < ELEVATION_TOLERANCE
+    && typeof element.span === 'number' && typeof element.depth === 'number') {
+    return boxOutline(xz(element.position), element.span, element.depth)
+  }
+  return []
+}
+
+function getFloorOutline(element: GeometryElement, origin: PlanPoint): FloorPlan['floors'][number] | undefined {
+  const shift = (point: PlanPoint): PlanPoint => [origin[0] + point[0], origin[1] + point[1]]
+  if (element.shape === 'polygon' && Array.isArray(element.polygon)) {
+    const points = element.polygon.filter(isPlanPoint).map(shift)
+    const holes = Array.isArray(element.holes) ? element.holes.filter(Array.isArray).map(hole => hole.filter(isPlanPoint).map(shift)) : []
+    if (points.length >= 3) return { id: element.id, points, holes }
+  }
+  if (element.shape === 'circle' && typeof element.radius === 'number' && element.radius > 0) {
+    const radius = element.radius
+    const points = Array.from({ length: 48 }, (_, index) => {
+      const angle = index * Math.PI / 24
+      return shift([Math.cos(angle) * radius, Math.sin(angle) * radius])
+    })
+    return { id: element.id, points, holes: [] }
+  }
+  if (isVec3(element.to)) return { id: element.id, points: planRectangle(origin, xz(element.to)), holes: [] }
+}
+
+function getItemFootprint(element: GeometryElement, baseY: number, level?: PlanLevel): PlanPoint[] | undefined {
+  if (!isVec3(element.position)) return
+  const [x, y, z] = element.position
+  const sizes = element.dimensions as { width?: number; depth?: number; height?: number } | undefined
+  const size = isVec3(element.dimensions) ? element.dimensions : isVec3(element.size) ? element.size : undefined
+  const radius = typeof element.radius === 'number' ? element.radius : 0
+  const width = sizes?.width ?? size?.[0] ?? radius * 2
+  const depth = sizes?.depth ?? size?.[2] ?? radius * 2
+  const height = sizes?.height ?? size?.[1] ?? (typeof element.height === 'number' ? element.height : radius * 2)
+  const groupedPart = element.type !== 'furniture'
+  const tolerance = groupedPart ? Math.max(height / 2, 0.6) : ELEVATION_TOLERANCE
+  if (!(width > 0 && depth > 0) || (level ? level.elevation !== baseY : Math.abs(y - baseY) > tolerance)) return
+  const angle = isVec3(element.rotation) ? element.rotation[1] : 0
+  const sin = Math.sin(angle), cos = Math.cos(angle)
+  return planRectangle([-width / 2, -depth / 2], [width / 2, depth / 2]).map(([px, pz]) => [x + px * cos + pz * sin, z - px * sin + pz * cos])
+}
+
+export function createPlanWall(id: string, start: PlanPoint, end: PlanPoint, baseY: number, height: number, thickness: number): GeometryElement {
+  return { id, type: 'wall', from: [start[0], baseY, start[1]], to: [end[0], baseY + height, end[1]], thickness }
+}
+
+export function createPlanOpening(
+  blueprint: Blueprint,
+  kind: 'door' | 'window',
+  wallId: string,
+  point: PlanPoint,
+  options: { id?: string; height?: number; width?: number; openingHeight?: number; baseY?: number } = {},
+): AddComponentOperation {
+  const draft = createBlockPlacement(
+    { kind: 'component', label: kind === 'door' ? '门' : '窗', type: kind, id: options.id || 'plan_opening_preview' },
+    blueprint, [point[0], options.height ?? 0, point[1]], wallId,
+    { useDefaultHeight: options.height === undefined, width: options.width, height: options.openingHeight, levelBase: options.baseY },
+  )
+  return draft.operations[0] as AddComponentOperation
+}

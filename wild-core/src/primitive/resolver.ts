@@ -13,7 +13,6 @@ export function resolveSpatialRelations(elements: GeometryElement[]): GeometryEl
   resolveWallJoints(elements, index);
   resolveBeamSupports(elements, index);
   resolveRoofBoundary(elements, index);
-  resolveFloorRegions(elements, index);
   resolveStairSteps(elements);
   resolveColumnOffsets(elements, index);
   resolveOpenings(elements, index);
@@ -299,35 +298,6 @@ function resolveRoofBoundary(elements: GeometryElement[], index: SpatialIndex): 
       (roof as any).position = [(minX + maxX) / 2, baseY, (minZ + maxZ) / 2];
     }
   }
-}
-
-// ─── 地板填充 ────────────────────────────────
-function resolveFloorRegions(elements: GeometryElement[], index: SpatialIndex): void {
-  const existingFloors = elements.filter(e => e.type === 'floor') as any[];
-  if (existingFloors.length > 0) return;
-
-  const walls = elements.filter(e => e.type === 'wall') as any[];
-  if (walls.length < 3) return;
-
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  let baseY = Infinity;
-  for (const wall of walls) {
-    minX = Math.min(minX, wall.from[0], wall.to[0]);
-    maxX = Math.max(maxX, wall.from[0], wall.to[0]);
-    minZ = Math.min(minZ, wall.from[2], wall.to[2]);
-    maxZ = Math.max(maxZ, wall.from[2], wall.to[2]);
-    baseY = Math.min(baseY, wall.from[1], wall.to[1]);
-  }
-
-  const newFloor: any = {
-    type: 'floor',
-    id: `auto_floor_${elements.length}`,
-    from: [minX, baseY, minZ],
-    to: [maxX, baseY, maxZ],
-    thickness: 0.2,
-    material: 'default'
-  };
-  elements.push(newFloor);
 }
 
 // ─── 楼梯步数计算 ─────────────────────────────

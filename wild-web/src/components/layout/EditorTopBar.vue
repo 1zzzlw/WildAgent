@@ -13,26 +13,35 @@
       </div>
     </div>
     <nav class="file-toolbar" aria-label="文件操作">
-      <button v-if="auth.canEdit" aria-label="新建场景" title="新建场景" :disabled="busy" @click="workspace.newScene()"><el-icon>
+      <div class="view-switch" role="group" aria-label="编辑视图">
+        <button type="button" aria-label="2D 平面图" :aria-pressed="editor.view === '2d'" @click="showView('2d')">2D</button>
+        <button type="button" aria-label="3D 模型" :aria-pressed="editor.view === '3d'" @click="showView('3d')">3D</button>
+      </div>
+      <button v-if="auth.canEdit" aria-label="新建场景" title="新建场景" :disabled="busy" @click="newScene"><el-icon>
           <DocumentAdd />
         </el-icon><span>新建</span></button>
       <button v-if="auth.canEdit" aria-label="打开 WILD" title="打开 WILD，导入后自动保存到服务器" :disabled="busy" @click="fileInput?.click()"><el-icon>
           <FolderOpened />
         </el-icon><span>打开</span></button>
+      <button v-if="editor.view === '2d' && auth.canEdit" type="button" aria-label="导入平面图" title="导入 DXF 平面图" :disabled="busy || !scene.canModifyManually" @click="showPlanImport = true">
+        <el-icon><Upload /></el-icon><span>导入平面图</span>
+      </button>
       <button v-if="auth.canEdit" class="save-button" aria-label="保存到服务器" title="保存到服务器 · Ctrl+S" :disabled="!scene.document || busy || scene.isLocked"
         aria-keyshortcuts="Control+s Meta+s" :aria-busy="workspace.isSaving"
         @click="workspace.saveScene()"><el-icon>
           <Upload />
         </el-icon><span>{{ workspace.isSaving ? '保存中' : '保存' }}</span></button>
       <el-dropdown trigger="click" placement="bottom-start" @command="exportFormat">
-        <button type="button" aria-label="导出" aria-haspopup="menu" :aria-busy="render.exportingGlb" title="导出蓝图或模型">
+        <button type="button" aria-label="导出" aria-haspopup="menu" :aria-busy="render.exportingGlb" :title="editor.view === '2d' ? '导出平面图' : '导出蓝图或模型'">
           <el-icon><Download /></el-icon><span aria-live="polite">{{ render.exportingGlb ? '导出中…' : '导出' }}</span>
           <el-icon class="menu-chevron"><ArrowDown /></el-icon>
         </button>
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item v-if="auth.isAdmin" command="wild" aria-label="导出 WILD" :icon="Document" :disabled="!scene.document || busy">导出 WILD 蓝图</el-dropdown-item>
-            <el-dropdown-item command="glb" aria-label="导出 GLB" :icon="Box" :disabled="!canExportGlb">导出 GLB 模型</el-dropdown-item>
+            <el-dropdown-item v-if="editor.view === '3d'" command="glb" aria-label="导出 GLB" :icon="Box" :disabled="!canExportGlb">导出 GLB 模型</el-dropdown-item>
+            <el-dropdown-item v-if="editor.view === '2d'" command="pdf" :icon="Document" :disabled="!canExportPlan">导出矢量 PDF 平面图</el-dropdown-item>
+            <el-dropdown-item v-if="editor.view === '2d'" command="dxf" :icon="Document" :disabled="!canExportPlan">导出 DXF 平面图</el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
@@ -49,6 +58,7 @@
     </nav>
     <input ref="fileInput" class="file-input" type="file" accept=".wild,.json" aria-label="导入 WILD 文件"
       @change="importFile" />
+    <FloorPlanImportDialog v-if="showPlanImport" @close="showPlanImport = false" />
     <div class="header-actions">
       <AppearanceControl />
       <UsageStatus compact />
@@ -72,7 +82,7 @@
   </header>
 </template>
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRouter } from 'vue-router'
 import { ArrowDown, Box, Document, DocumentAdd, Download, Files, FolderOpened, RefreshLeft, RefreshRight, Setting, SwitchButton, Tickets, Upload } from '@element-plus/icons-vue'
@@ -86,6 +96,8 @@ import UsageStatus from './UsageStatus.vue'
 import AppearanceControl from './AppearanceControl.vue'
 import { useAuthStore } from '../../stores/authStore'
 import { useAgentStore } from '../../stores/agentStore'
+import { usePlanEditorStore, type PlanView } from '../../stores/planEditorStore'
+const FloorPlanImportDialog = defineAsyncComponent(() => import('../panels/FloorPlanImportDialog.vue'))
 const auth = useAuthStore()
 const router = useRouter()
 
@@ -94,10 +106,14 @@ const ui = useUIStore()
 const workspace = useWorkspaceStore()
 const history = useHistoryStore()
 const render = useRenderPanelStore()
+const editor = usePlanEditorStore()
 const fileInput = ref<HTMLInputElement>()
+const showPlanImport = ref(false)
 const busy = computed(() => workspace.isSaving || workspace.isImporting || scene.isCommitting)
 const accountName = computed(() => auth.isGuest ? '游客 · 只读' : auth.user?.username || '账号')
-const canExportGlb = computed(() => !!scene.reconstructed?.meshes.length && !scene.isReconstructing && !busy.value && !render.exportingGlb)
+const canExportGlb = computed(() => editor.view === '3d' && !!scene.reconstructed?.meshes.length && !scene.isReconstructing && !busy.value && !render.exportingGlb)
+const canExportPlan = computed(() => editor.view === '2d' && !!scene.document && !busy.value
+  && !!(editor.plan.walls.length || editor.plan.floors.length || editor.plan.items.length))
 const saveState = computed(() => {
   if (workspace.isImporting) return '导入中…'
   if (scene.isLoading) return '读取会话中…'
@@ -106,9 +122,33 @@ const saveState = computed(() => {
   if (scene.document?.dirty) return '未保存'
   return scene.document?.savedAt ? '已保存' : '本地预览'
 })
-function exportFormat(format: string) {
+function showView(view: PlanView) {
+  if (editor.view === view) return
+  editor.setView(view)
+  if (view === '2d' && auth.canEdit) ui.openPanel('building')
+}
+async function newScene() {
+  if (await workspace.newScene()) {
+    editor.setView('2d')
+    ui.openPanel('building')
+  }
+}
+async function exportFormat(format: string) {
   if (format === 'wild' && scene.document && !busy.value) exportFile()
   if (format === 'glb' && canExportGlb.value) render.requestGlbExport()
+  if ((format === 'pdf' || format === 'dxf') && canExportPlan.value && scene.document) {
+    const { blueprint, name, id } = scene.document
+    const elevation = editor.baseY
+    const levelName = editor.levels.length > 1 ? `-${editor.activeLevel.label}` : ''
+    try {
+      const { exportFloorPlanPdf, exportFloorPlanDxf } = await import('../../wild/floorPlanExchange')
+      if (scene.document?.id !== id) return
+      const blob = format === 'pdf' ? exportFloorPlanPdf(blueprint, elevation) : exportFloorPlanDxf(blueprint, elevation)
+      downloadFile(blob, `${name}${levelName}-平面图.${format}`)
+    } catch (error) {
+      ElMessage.error(error instanceof Error ? error.message : '导出平面图失败')
+    }
+  }
 }
 function accountAction(action: string) {
 
@@ -125,18 +165,22 @@ async function importFile(event: Event) {
 function exportFile() {
   const content = scene.exportWild()
   if (!content) return
-  const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }))
-  const link = document.createElement('a')
-  link.href = url
   const agent = useAgentStore()
   const savedFilename = agent.sessions.find(item => item.session_id === agent.currentSessionId)?.filename
-  link.download = savedFilename?.split('/').pop() || (scene.document?.name || 'scene') + '.wild'
-  link.click()
+  downloadFile(new Blob([content], { type: 'application/json' }), savedFilename?.split('/').pop() || (scene.document?.name || 'scene') + '.wild')
   ElMessage.success('已开始下载 WILD 蓝图')
+}
+function downloadFile(file: Blob, filename: string) {
+  const url = URL.createObjectURL(file)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 async function restore(redo: boolean) {
   if (!scene.canModifyManually) return
+  editor.cancelDraft()
   const previousIndex = history.currentIndex
   const entry = redo ? history.redo() : history.undo()
   if (entry && !await scene.restoreBlueprint(redo ? entry.after : entry.before)) history.currentIndex = previousIndex
@@ -259,6 +303,9 @@ async function logout() {
 }
 .file-toolbar button:focus-visible { outline-offset: -2px; }
 .file-toolbar button:disabled { opacity: .45; cursor: not-allowed; }
+.view-switch { display: flex; align-items: center; padding: 2px; border: 1px solid var(--studio-border); border-radius: 8px; }
+.view-switch button { min-width: 38px; min-height: 30px; font-weight: 650; }
+.view-switch button[aria-pressed='true'] { background: var(--studio-hover); color: var(--studio-accent); }
 .file-toolbar .save-button {
   color: var(--studio-text);
   font-weight: 650;
@@ -300,6 +347,8 @@ async function logout() {
   .file-toolbar { gap: 2px; padding: 2px; }
   .toolbar-divider { margin-inline: 1px; }
   .file-toolbar button { min-width: 34px; min-height: 40px; padding-inline: 7px; }
+  .file-toolbar > button > span, .file-toolbar .el-dropdown button > span { display: none; }
+  .view-switch button { min-width: 32px; min-height: 32px; padding-inline: 5px; }
   .file-toolbar button .menu-chevron { display: none; }
   .brand-name, .account-name { display: none; }
   .account-group { padding-left: 4px; }

@@ -1667,6 +1667,9 @@
           "type": "number",
           "exclusiveMinimum": 0
         },
+        "cutoutOnly": {
+          "type": "boolean"
+        },
         "style": {
           "enum": [
             "rectangular",

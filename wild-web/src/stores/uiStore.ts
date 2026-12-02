@@ -2,8 +2,8 @@ import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { useAuthStore } from './authStore'
 
-export type PanelType = 'sceneTree' | 'library' | 'properties' | 'validation' | 'assets' | 'look' | 'aiChat' | 'sessions'
-export const PANEL_IDS: PanelType[] = ['sceneTree', 'library', 'properties', 'validation', 'assets', 'look', 'aiChat', 'sessions']
+export type PanelType = 'sceneTree' | 'library' | 'properties' | 'validation' | 'assets' | 'look' | 'aiChat' | 'sessions' | 'building'
+export const PANEL_IDS: PanelType[] = ['sceneTree', 'library', 'properties', 'validation', 'assets', 'look', 'aiChat', 'sessions', 'building']
 export function isGuestPanel(panel: PanelType) {
   return panel === 'sceneTree' || panel === 'validation' || panel === 'sessions'
 }

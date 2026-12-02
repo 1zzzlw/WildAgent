@@ -6,7 +6,7 @@ import type {
   CurveSegment,
 } from 'wild-core/types'
 import { resolveSpatialRelations } from 'wild-core/primitive'
-import { getComponentCompiler, translateWallCoordinates, translateRoofAttachmentPoints } from 'wild-core/compiler'
+import { createWallCoordinateFrame, getComponentCompiler, translateWallCoordinates, translateRoofAttachmentPoints } from 'wild-core/compiler'
 import { buildGeometryRelationIndex, collectGeometryDependents, getGeometryReferences } from 'wild-core/relationships'
 import type { Blueprint } from '../types/blueprint'
 import type { SceneOperation } from '../types/scenePatch'
@@ -78,7 +78,7 @@ export function createGeometryTranslationOperations(
   const items = new Map<string, ComponentSpec | GeometryElement>([...elements, ...components].map(item => [item.id, item]))
   const affected = getGeometryTranslationIds(blueprint, selectedIds)
   const itemPartIds = new Set(selectedItemGroup(blueprint, expandItemSelection(blueprint, selectedIds))?.[1].elements || [])
-  return [...affected].filter(id => items.has(id)).flatMap(id => {
+  const operations = [...affected].filter(id => items.has(id)).flatMap(id => {
     const item = items.get(id)!
     if (item.type === 'solid' && item.kind === 'boolean') return []
     const inherited = getGeometryReferences(item).find(ref => affected.has(ref.targetId))
@@ -88,8 +88,54 @@ export function createGeometryTranslationOperations(
       : inherited?.coordinates === 'wall' && 'from' in item
       ? { from: [item.from[0], item.from[1] + delta[1], item.from[2]] }
       : createComponentTranslationChanges(item, inherited?.field === 'parentRoof' ? [0, 0, 0] : delta, elements)
+    if (!inherited && isWallOpening(item) && isVec3(changes.from)) {
+      const wall = items.get(item.parentWall)
+      if (wall?.type === 'wall') {
+        const { length } = createWallCoordinateFrame(wall)
+        const bottom = Math.min(wall.from[1], wall.to[1]), top = Math.max(wall.from[1], wall.to[1])
+        const from: Vec3 = [Math.max(0, Math.min(length - item.width, changes.from[0])),
+          Math.max(bottom, Math.min(top - item.height, changes.from[1])), item.from[2]]
+        if (from.every((value, index) => Math.abs(value - item.from[index]!) < 1e-7)) return []
+        changes.from = from
+      }
+    }
     return [{ op: componentIds.has(id) ? 'update_component' as const : 'update_element' as const, id, changes }]
   })
+  const nextItems = new Map(items)
+  for (const { id, changes } of operations) nextItems.set(id, { ...items.get(id)!, ...changes })
+  for (const { id } of operations) {
+    const item = nextItems.get(id)
+    if (isWallOpening(item) && !affected.has(item.parentWall)) assertUnoccupiedWallOpening(item, nextItems.values())
+  }
+  return operations
+}
+
+interface WallOpening {
+  id: string
+  type: 'door' | 'window' | 'bay_window' | 'opening'
+  parentWall: string
+  from: Vec3
+  width: number
+  height: number
+}
+
+function isWallOpening(item: unknown): item is WallOpening {
+  if (!isRecord(item)) return false
+  const { type, id, parentWall, from, width, height } = item
+  return (type === 'door' || type === 'window' || type === 'bay_window' || type === 'opening')
+    && typeof id === 'string' && typeof parentWall === 'string' && isVec3(from)
+    && typeof width === 'number' && typeof height === 'number'
+}
+
+export function assertUnoccupiedWallOpening(opening: WallOpening, items: Iterable<unknown>) {
+  const [left, sill] = opening.from
+  for (const item of items) {
+    if (!isWallOpening(item) || item.id === opening.id || item.parentWall !== opening.parentWall) continue
+    if (left < item.from[0] + item.width - 1e-6 && left + opening.width > item.from[0] + 1e-6
+      && sill < item.from[1] + item.height - 1e-6 && sill + opening.height > item.from[1] + 1e-6) {
+      throw new Error('门窗与墙上已有开口重叠')
+    }
+  }
 }
 
 /** Preview and commit share the same transitive affected set, even for unchanged local fields. */

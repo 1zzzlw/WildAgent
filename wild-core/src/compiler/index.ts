@@ -122,7 +122,7 @@ export type {
   ComponentCompilationMapping,
   ComponentCompiler,
 } from './types'
-export { createWallCoordinateFrame, translateWallCoordinates, resolveOpeningInteractionSpec } from './components/attachedToWall'
+export { createWallCoordinateFrame, exteriorSurfaceOffset, translateWallCoordinates, resolveOpeningInteractionSpec } from './components/attachedToWall'
 export { translateRoofAttachmentPoints } from './components/attachedToSurface'
 // 数据化构件的读取面：面板要列出「哪些构件是配方定义的 + 各自参数」时用这两个，
 // 不要在前端再抄一份参数表。

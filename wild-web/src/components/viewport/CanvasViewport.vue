@@ -2,23 +2,25 @@
   <div class="canvas-viewport" ref="containerRef">
     <!-- 展示3D视图的区域 -->
     <canvas ref="canvasRef"></canvas>
-    <div class="viewport-overlay">
+    <div v-if="!inputLocked" class="viewport-overlay">
       <div v-if="sceneStore.isLoading || sceneStore.isReconstructing" class="placement-hint" role="status" aria-live="polite">
         {{ sceneStore.isReconstructing ? '正在准备场景…' : '正在读取会话蓝图…' }}
       </div>
       <div v-if="placement.request" class="placement-hint" role="status">
         正在放置：{{ placement.request.label }} · {{ placementMessage }}
       </div>
+      <div v-else-if="planDrawing" class="placement-hint" role="status">{{ planMessage }}</div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onActivated, onDeactivated, onMounted, onUnmounted, watch } from 'vue'
+import { computed, ref, onActivated, onDeactivated, onMounted, onUnmounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useSceneStore } from '../../stores/sceneStore'
 import { useSelectionStore } from '../../stores/selectionStore'
 import { useBlockPlacementStore } from '../../stores/blockPlacementStore'
+import { usePlanEditorStore } from '../../stores/planEditorStore'
 import { useUIStore } from '../../stores/uiStore'
 import { FlightCamera } from '../../renderer/flightCamera'
 import { useWorldPackageStore } from '../../stores/worldPackageStore'
@@ -109,12 +111,24 @@ import { createBlockPlacement, type BlockPlacementDraft } from '../../wild/block
 import { BlockPlacementPreview } from '../../renderer/blockPlacementPreview'
 import { CharacterRoamingRuntime } from '../../extensions/characterRoaming/CharacterRoamingRuntime'
 import { useCharacterRoamingStore } from '../../extensions/characterRoaming/store'
+import type { PlanPoint } from '../../wild/floorPlan'
 
+const props = withDefaults(defineProps<{ active?: boolean; inputLocked?: boolean }>(), { active: true })
+const emit = defineEmits<{ exit: [] }>()
 const containerRef = ref<HTMLDivElement>()
 const canvasRef = ref<HTMLCanvasElement>()
 const sceneStore = useSceneStore()
 const selectionStore = useSelectionStore()
 const placement = useBlockPlacementStore()
+const planEditor = usePlanEditorStore()
+type PlanPointerInput = Parameters<typeof planEditor.preview>[0]
+const planMessage = ref('在工作平面单击起点')
+let planPreview: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial> | null = null
+const planPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0))
+let workbenchActive = true
+let sceneNeedsUpdate = true
+let preserveCameraOnRefresh = false
+let activePointerId: number | null = null
 const placementMessage = ref('移动鼠标预览，单击放置；Esc 或右键取消')
 let placementPreview: BlockPlacementPreview | null = null
 let placementDraft: BlockPlacementDraft | null = null
@@ -133,6 +147,8 @@ let roamingControlState: { orbitEnabled: boolean; transformEnabled: boolean } | 
 
 const timeOfDay = ref<TimeOfDay>('day')
 const viewMode = ref<ViewMode>('editor')
+const planDrawing = computed(() => props.active && planEditor.tool !== 'select' && !placement.request
+  && viewMode.value === 'editor' && !renderPanel.showEdges && !roaming.active && !uiStore.flightCameraActive)
 const qualityLevel = ref<QualityLevel>('medium')
 const cameraPresetId = ref<CameraPresetId>('front')
 const environmentPresetId = ref<EnvironmentPresetId>('minimal')
@@ -263,25 +279,20 @@ onMounted(() => {
     markNeedsRender()
   })
   syncTimePresetFromWorldEnvironment()
-  initThreeJS()
-  applyTimePreset(true)
-  // 热更新重新挂载时 Store 可能已有重建结果，不会再次触发 reconstructed 的 watch。
-  updateScene()
+  resumeViewport()
   void worldPackageStore.initialize().then(() => worldPackageStore.restorePreferredLook())
-  startRenderLoop()
 })
 
 onActivated(() => {
-  handleResize()
-  if (!renderLoopActive) startRenderLoop()
+  workbenchActive = true
+  resumeViewport()
 })
 onDeactivated(() => {
-  renderLoopActive = false
-  uiStore.flightCameraActive = false
-  if (animationFrameId !== null) cancelAnimationFrame(animationFrameId)
-  animationFrameId = null
-  weatherClock.stop()
+  workbenchActive = false
+  planEditor.cancelDraft()
+  suspendViewport()
 })
+watch(() => props.active, active => active ? resumeViewport() : suspendViewport(), { flush: 'post' })
 onUnmounted(() => {
   document.removeEventListener('visibilitychange', markNeedsRender)
   unsubscribeWorldLook?.()
@@ -300,10 +311,13 @@ watch([
   () => sceneStore.document?.id,
   () => sceneStore.isReconstructing,
 ], () => {
-  if (!sceneStore.isReconstructing) updateScene()
+  sceneNeedsUpdate = true
+  if (props.active && workbenchActive && !sceneStore.isReconstructing) updateScene()
 })
 watch(() => sceneStore.document?.id, () => {
   placement.cancel()
+  preserveCameraOnRefresh = false
+  handlePointerCancel()
   uiStore.flightCameraActive = false
   roaming.stop()
   hasFramedScene = false
@@ -323,12 +337,19 @@ watch(() => [...selectionStore.selectedIds], () => {
   syncComponentTransformControl()
 }, { flush: 'sync' })
 watch(() => sceneStore.canModifyManually, () => syncComponentTransformControl())
+watch(() => props.inputLocked, locked => {
+  if (locked) {
+    handlePointerCancel()
+    handlePlacementPointerLeave()
+  }
+  syncAutoRotate()
+})
 watch(() => placement.request, request => {
   placementUpdate++
   placementDraft = null
   placementPreview?.clear()
   pointerDownPosition = null
-  if (request) {
+  if (request && props.active && workbenchActive) {
     uiStore.flightCameraActive = false
     roaming.stop()
     viewMode.value = 'editor'
@@ -340,10 +361,32 @@ watch(() => placement.request, request => {
     placementMessage.value = '移动鼠标预览，单击放置；Esc 或右键取消'
     refreshPlacement()
   } else if (controls) {
-    controls.autoRotate = renderPanel.autoRotate
+    syncAutoRotate()
   }
   markNeedsRender()
 }, { flush: 'sync' })
+watch(() => planEditor.tool, tool => {
+  if (!props.active || !workbenchActive) return
+  handlePointerCancel()
+  if (tool !== 'select' && (viewMode.value !== 'editor' || renderPanel.showEdges)) {
+    viewMode.value = 'editor'
+    renderPanel.showEdges = false
+    applyViewMode()
+  }
+  refreshPlacement()
+})
+watch(planDrawing, drawing => {
+  pointerDownPosition = null
+  clearPlanPreview()
+  syncAutoRotate()
+  if (drawing) {
+    finishEntrance()
+    cancelComponentTransform()
+    componentTransformEnabled = false
+    clearComponentTransformControl()
+  }
+}, { flush: 'sync' })
+watch([() => planEditor.baseY, () => planEditor.wallHeight, () => planEditor.wallThickness, () => planEditor.points.length], refreshPlacement)
 watch(() => sceneStore.document?.revision, () => {
   if (placementCommitting) return
   placementPreview?.clear()
@@ -369,12 +412,13 @@ watch(() => roaming.captureNonce, () => characterRoaming?.capturePointer(), { fl
 
 watch(() => uiStore.flightCameraActive, active => {
   if (active) {
-    if (!camera || !renderer || !controls || transformControls?.dragging) {
+    if (!props.active || !workbenchActive || !camera || !renderer || !controls || transformControls?.dragging) {
       uiStore.flightCameraActive = false
       return
     }
     roaming.stop()
     placement.cancel()
+    planEditor.activate('select')
     finishEntrance()
     pointerDownPosition = null
     componentTransformEnabled = false
@@ -392,7 +436,8 @@ watch(() => uiStore.flightCameraActive, active => {
 
 function startCharacterRoaming() {
   placement.cancel()
-  if (!renderer || !camera || !controls || !sceneGroup || transformControls?.dragging) {
+  planEditor.activate('select')
+  if (!props.active || !workbenchActive || !renderer || !camera || !controls || !sceneGroup || transformControls?.dragging) {
     roaming.stop()
     return
   }
@@ -448,13 +493,15 @@ function stopCharacterRoaming() {
 // ── 渲染控制面板：状态 → 视口动作的唯一接线处 ──
 watch(() => renderPanel.showEdges, () => {
   finishEntrance()
-  if (renderPanel.showEdges) placement.cancel()
+  if (renderPanel.showEdges) {
+    placement.cancel()
+    if (props.active) planEditor.activate('select')
+  }
   applyEdgeMode()
   markNeedsRender()
 })
-watch(() => renderPanel.autoRotate, enabled => {
-  if (!controls) return
-  controls.autoRotate = enabled && !placement.request
+watch(() => renderPanel.autoRotate, () => {
+  syncAutoRotate()
   markNeedsRender()
 })
 watch(() => renderPanel.autoRotateSpeed, speed => {
@@ -506,7 +553,10 @@ watch(() => renderPanel.presetRequest, request => {
       break
     }
     case 'view':
-      if (request.value === 'presentation') placement.cancel()
+      if (request.value === 'presentation') {
+        placement.cancel()
+        if (props.active) planEditor.activate('select')
+      }
       viewMode.value = request.value
       applyViewMode()
       break
@@ -514,6 +564,7 @@ watch(() => renderPanel.presetRequest, request => {
 })
 
 function frameSelection() {
+  if (!props.active || !workbenchActive) return
   finishEntrance()
   if (roaming.active || flightCamera) return
   if (!selectionStore.hasSelection || !sceneGroup) { resetViewToPreset(); return }
@@ -582,7 +633,7 @@ function initThreeJS() {
   controls.enableDamping = true
   controls.dampingFactor = 0.08
   // 渲染面板的旋转开关（store 在组件挂载前可能已被用户改过，恢复一次）。
-  controls.autoRotate = renderPanel.autoRotate
+  syncAutoRotate()
   controls.autoRotateSpeed = renderPanel.autoRotateSpeed
   controls.addEventListener('change', markNeedsRender)
   controls.addEventListener('start', () => { hasNavigatedScene = true })
@@ -687,10 +738,18 @@ function initThreeJS() {
   materialCache = activeInstance.materialScope
   scene.add(worldRuntime.root)
   placementPreview = new BlockPlacementPreview(scene, markNeedsRender)
+  planPreview = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({
+    color: 0x35d7ff, depthTest: false, depthWrite: false, transparent: true, opacity: .85,
+  }))
+  planPreview.name = 'PlanConstructionPreview'
+  planPreview.visible = false
+  planPreview.frustumCulled = false
+  planPreview.renderOrder = 1000
+  scene.add(planPreview)
   renderer.domElement.addEventListener('pointermove', handlePlacementPointerMove)
   renderer.domElement.addEventListener('pointerleave', handlePlacementPointerLeave)
   renderer.domElement.addEventListener('pointerdown', handlePlacementPointerDown, true)
-  window.addEventListener('keydown', handlePlacementKeydown, true)
+  renderer.domElement.addEventListener('pointerup', handlePlacementPointerUp, true)
   controls.addEventListener('change', refreshPlacement)
   
   if (typeof ResizeObserver !== 'undefined' && containerRef.value) {
@@ -726,6 +785,40 @@ function handleResize() {
   renderer.setSize(width, height)
   postProcessing?.setSize(width, height)
   markNeedsRender()
+}
+
+function syncAutoRotate() {
+  if (controls) controls.autoRotate = renderPanel.autoRotate && !props.inputLocked && !placement.request && !planDrawing.value
+}
+
+function resumeViewport() {
+  if (!props.active || !workbenchActive || renderLoopActive) return
+  if (!renderer) initThreeJS()
+  handleResize()
+  if (sceneNeedsUpdate && !sceneStore.isReconstructing) updateScene()
+  else {
+    if (!sceneNeedsUpdate) preserveCameraOnRefresh = false
+    syncSelectionHighlights()
+    syncComponentTransformControl()
+  }
+  syncAutoRotate()
+  startRenderLoop()
+}
+
+function suspendViewport() {
+  if (!renderLoopActive) return
+  renderLoopActive = false
+  preserveCameraOnRefresh = hasFramedScene
+  uiStore.flightCameraActive = false
+  roaming.stop()
+  placement.cancel()
+  handlePointerCancel()
+  handlePlacementPointerLeave()
+  clearComponentTransformControl()
+  if (animationFrameId !== null) cancelAnimationFrame(animationFrameId)
+  animationFrameId = null
+  continuousFrame = false
+  weatherClock.stop()
 }
 
 function startRenderLoop() {
@@ -783,7 +876,7 @@ function renderFrame() {
   const weatherAnimating = weatherVisuals?.tick(delta) ?? false
   if (weatherAnimating || controlsAnimating || behaviorAnimating) needsRender = true
   // 自动旋转：相机每帧都在动，保持渲染循环不进入休眠。
-  if (renderPanel.autoRotate && !roaming.active && !flightCamera) needsRender = true
+  if (controls?.autoRotate && !roaming.active && !flightCamera) needsRender = true
   // 按需渲染休眠后的第一帧包含较长空闲时间，不能拿它计算实时 FPS。
   if (continuousFrame && delta > 0.0005) {
     fpsSmoothed = fpsSmoothed * 0.9 + (1 / delta) * 0.1
@@ -836,7 +929,13 @@ function resetSceneBounds() {
 }
 
 function updateScene() {
-  if (!scene || !sceneGroup || !materialCache) return
+  if (!props.active || !workbenchActive || !scene || !sceneGroup || !materialCache) {
+    sceneNeedsUpdate = true
+    return
+  }
+  sceneNeedsUpdate = false
+  const keepCamera = hasFramedScene && (keepPlacementView || preserveCameraOnRefresh || planDrawing.value)
+  preserveCameraOnRefresh = false
   // 几何重建/切换会话后不能保留借用旧网格的碰撞索引。
   roaming.stop()
   const previousApproach = buildingApproach
@@ -851,12 +950,12 @@ function updateScene() {
     clearSceneObjectResources(sceneGroup)
     materialCache.clear()
     // 重置相机到初始位置，确保GridHelper可见
-    if (controls && camera) {
+    if (!keepCamera && controls && camera) {
       controls.target.set(0, 0, 0)
       camera.position.set(12, 10, 12)
       controls.update()
     }
-    hasFramedScene = false
+    hasFramedScene = keepCamera
     resetSceneBounds()
     ensureGridVisible()
     applyEdgeMode()
@@ -873,7 +972,7 @@ function updateScene() {
 
   // 空场景（0 个构件）：重置相机到初始位置，防止上次的 camera 位置导致 grid 不可见
   if (!entity.meshes || entity.meshes.length === 0) {
-    if (controls && camera) {
+    if (!keepCamera && controls && camera) {
       controls.target.set(0, 0, 0)
       camera.position.set(12, 10, 12)
       controls.update()
@@ -911,7 +1010,7 @@ function updateScene() {
     if (sceneGroup) {
       const previousPosition = sceneGroup.position.clone()
       sceneGroup.position.set(-center.x, 0, -center.z)
-      if (keepPlacementView && hasFramedScene && camera && controls) {
+      if (keepCamera && camera && controls) {
         const shift = sceneGroup.position.clone().sub(previousPosition)
         camera.position.add(shift)
         controls.target.add(shift)
@@ -925,7 +1024,7 @@ function updateScene() {
     if (sceneStore.document) {
       buildingApproach = resolveBuildingApproach(sceneStore.document.blueprint, sceneGroup, entity.componentMapping)
       // 流式生成可能先显示底座、后出现入口；用户还未调整镜头时补一次正面取景。
-      if (!previousApproach && buildingApproach && !hasNavigatedScene && !keepPlacementView) hasFramedScene = false
+      if (!previousApproach && buildingApproach && !hasNavigatedScene && !keepCamera) hasFramedScene = false
     }
 
     sceneBoundsCenter.copy(center)
@@ -966,7 +1065,8 @@ function updateScene() {
 
 function playEntrance() {
   if (!renderPanel.entranceEnabled || !sceneStore.reconstructed?.meshes.length
-    || sceneStore.isReconstructing || roaming.active || flightCamera || placement.request || transformControls?.dragging) return
+    || !props.active || !workbenchActive || sceneStore.isReconstructing || roaming.active || flightCamera
+    || placement.request || planDrawing.value || transformControls?.dragging) return
   const entrance = worldRuntime?.getInstance('editor:active-blueprint')?.assembly
   if (!entrance) return
   entrance.start()
@@ -986,7 +1086,117 @@ function finishEntrance() {
   markNeedsRender()
 }
 
+function planInputAt(position: { clientX: number; clientY: number }): PlanPointerInput | null {
+  if (!renderer || !camera || !sceneGroup) return null
+  const rect = renderer.domElement.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return null
+  pointer.set((position.clientX - rect.left) / rect.width * 2 - 1, 1 - (position.clientY - rect.top) / rect.height * 2)
+  raycaster.setFromCamera(pointer, camera)
+  const placingOpening = planEditor.activeTool.mode === 'wall'
+  let hostId: string | null = null
+  let surface: THREE.Vector3 | undefined
+  if (placingOpening) {
+    sceneGroup.updateMatrixWorld(true)
+    const hit = raycaster.intersectObjects(sceneGroup.children, true).find(intersection => (
+      getIntersectionElementId(intersection) && (!renderPanel.sectionEnabled || intersection.point.y <= sectionPlane.constant)
+    ))
+    const renderedId = hit && getIntersectionElementId(hit)
+    const mapping = sceneStore.reconstructed?.componentMapping
+    const sourceId = renderedId && (mapping ? resolveSelectableId(renderedId, mapping) : renderedId)
+    if (hit && sourceId && sceneStore.relationIndex.items.get(sourceId)?.type === 'wall') {
+      hostId = sourceId
+      surface = hit.point.clone()
+    }
+  }
+  const workY = sceneGroup.localToWorld(new THREE.Vector3(0, planEditor.baseY, 0)).y
+  planPlane.constant = -workY
+  const point = surface ?? raycaster.ray.intersectPlane(planPlane, new THREE.Vector3())
+  if (!point) return null
+  const scale = 2 * Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV() / 2)) / rect.height
+  const tolerance = THREE.MathUtils.clamp(camera.position.distanceTo(point) * scale * 8, .03, .4)
+  sceneGroup.worldToLocal(point)
+  return { point: [point.x, point.z], tolerance, ...(placingOpening ? { hostId, height: point.y } : {}) }
+}
+
+function clearPlanPreview() {
+  if (!planPreview?.visible) return
+  planPreview.visible = false
+  markNeedsRender()
+}
+
+function refreshPlanPreview() {
+  if (!planDrawing.value || !placementPointer || !planPreview || !sceneGroup) return
+  const input = planInputAt(placementPointer)
+  if (!input) {
+    clearPlanPreview()
+    planMessage.value = '请将鼠标移到活动标高的工作平面'
+    return
+  }
+  const preview = planEditor.preview(input)
+  const bottom = preview.bottom ?? planEditor.baseY
+  const height = preview.height ?? 0
+  const points = preview.points
+  const base: PlanPoint = preview.point
+  const vertices: number[] = []
+  const line = (start: PlanPoint, end: PlanPoint, startY: number, endY = startY) => {
+    vertices.push(start[0], startY, start[1], end[0], endY, end[1])
+  }
+  const edgeCount = preview.closed ? points.length : points.length - 1
+  for (let index = 0; index < edgeCount; index++) {
+    const from = points[index]!
+    const to = points[(index + 1) % points.length]!
+    line(from, to, bottom)
+    if (height > 0) {
+      line(from, to, bottom + height)
+      line(from, from, bottom, bottom + height)
+      line(to, to, bottom, bottom + height)
+    }
+  }
+  const marker = input.tolerance ?? .1
+  const markerY = input.hostId ? input.height ?? bottom : bottom + .01
+  line([base[0] - marker, base[1]], [base[0] + marker, base[1]], markerY)
+  line([base[0], base[1] - marker], [base[0], base[1] + marker], markerY)
+
+  let position = planPreview.geometry.getAttribute('position') as THREE.BufferAttribute | undefined
+  if (!position || position.array.length < vertices.length) {
+    planPreview.geometry.dispose()
+    planPreview.geometry = new THREE.BufferGeometry()
+    position = new THREE.BufferAttribute(new Float32Array(Math.max(192, vertices.length * 2)), 3)
+    position.setUsage(THREE.DynamicDrawUsage)
+    planPreview.geometry.setAttribute('position', position)
+  }
+  position.array.set(vertices)
+  position.needsUpdate = true
+  planPreview.geometry.setDrawRange(0, vertices.length / 3)
+  planPreview.material.color.setHex(preview.valid ? 0x35d7ff : 0xff8171)
+  planPreview.position.copy(sceneGroup.position)
+  planPreview.visible = true
+  const start = points[0]
+  const end = points[1]
+  const length = start && end && planEditor.tool === 'wall' ? `${Math.hypot(end[0] - start[0], end[1] - start[1]).toFixed(2)} m · ` : ''
+  planMessage.value = preview.reason || `${length}${planEditor.canFinish ? '点起点闭合，或按 Enter 完成' : planEditor.activeTool.instruction} · Esc 或右键取消`
+  markNeedsRender()
+}
+
+async function commitPlanPointer(event: PointerEvent) {
+  if (!sceneStore.canModifyManually) return
+  const input = planInputAt(event)
+  if (!input) return
+  const preview = planEditor.preview(input)
+  if (preview.valid && (preview.ready || preview.closed)) {
+    keepPlacementView = true
+    hasFramedScene = true
+  }
+  try {
+    await planEditor.click(input)
+  } finally {
+    keepPlacementView = false
+    refreshPlacement()
+  }
+}
+
 function handlePlacementPointerMove(event: PointerEvent) {
+  if (!props.active || props.inputLocked || !workbenchActive) return
   placementPointer = { clientX: event.clientX, clientY: event.clientY }
   refreshPlacement()
 }
@@ -996,24 +1206,43 @@ function handlePlacementPointerLeave() {
   placementDraft = null
   placementUpdate++
   placementPreview?.hide()
+  clearPlanPreview()
 }
 
 function handlePlacementPointerDown(event: PointerEvent) {
-  if (!placement.request) return
+  if (!props.active || !workbenchActive) return
+  if (props.inputLocked) { event.preventDefault(); event.stopImmediatePropagation(); return }
+  activePointerId = event.pointerId
+  if (!placement.request && (!planDrawing.value || event.button !== 0)) return
   // 在OrbitControls收到事件前接管放置点击，避免点击预览时相机同时拖动。
   event.preventDefault()
   event.stopImmediatePropagation()
   pointerDownPosition = event.button === 0 ? { x: event.clientX, y: event.clientY } : null
 }
 
-function handlePlacementKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || !placement.request) return
-  event.preventDefault()
+function handlePlacementPointerUp(event: PointerEvent) {
+  if (!props.active || !workbenchActive) return
+  if (props.inputLocked) { event.stopImmediatePropagation(); return }
+  if (!placement.request && (!planDrawing.value || event.button !== 0)) return
   event.stopImmediatePropagation()
-  placement.cancel()
+  if (event.pointerId === activePointerId) activePointerId = null
+  const start = pointerDownPosition
+  pointerDownPosition = null
+  if (event.button !== 0 || !start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return
+  if (planDrawing.value) {
+    placementPointer = { clientX: event.clientX, clientY: event.clientY }
+    void commitPlanPointer(event)
+  } else {
+    void commitPlacement()
+  }
 }
 
 function refreshPlacement() {
+  if (!props.active || props.inputLocked || !workbenchActive) return
+  if (planDrawing.value) {
+    refreshPlanPreview()
+    return
+  }
   if (!placement.request || !placementPointer || !sceneStore.document || !camera || !renderer || !sceneGroup || !placementPreview || placementCommitting) return
   const update = ++placementUpdate
   placementDraft = null
@@ -1083,6 +1312,7 @@ async function commitPlacement() {
 }
 
 function handlePointerDown(event: PointerEvent) {
+  if (!props.active || !workbenchActive) return
   finishEntrance()
   if (roaming.active || flightCamera) return
   lastPointerSelectionId = null
@@ -1097,12 +1327,9 @@ function handlePointerDown(event: PointerEvent) {
 }
 
 function handlePointerUp(event: PointerEvent) {
-  if (placement.request) {
-    const start = pointerDownPosition
-    pointerDownPosition = null
-    if (event.button === 0 && start && Math.hypot(event.clientX - start.x, event.clientY - start.y) <= 5) void commitPlacement()
-    return
-  }
+  if (!props.active || !workbenchActive) return
+  if (event.pointerId === activePointerId) activePointerId = null
+  if (planDrawing.value || placement.request) return
   if (roaming.active || flightCamera) return
   if (renderPanel.showEdges) return
   if (suppressSelectionClick) {
@@ -1155,13 +1382,22 @@ function handlePointerUp(event: PointerEvent) {
   if (uiStore.panelOpen && !uiStore.sidebarHidden && !uiStore.viewportFocused) uiStore.openPanel('properties')
 }
 
-function handlePointerCancel() {
+function handlePointerCancel(event?: PointerEvent) {
+  if (event && planDrawing.value) planEditor.cancelDraft()
+  cancelComponentTransform()
+  const canvas = renderer?.domElement
+  if (activePointerId !== null && canvas?.hasPointerCapture(activePointerId)) {
+    canvas.releasePointerCapture(activePointerId)
+  }
+  activePointerId = null
   pointerDownPosition = null
   lastPointerSelectionId = null
+  clearPlanPreview()
 }
 
 /** 双击命中的构件启用移动轴；Shift 双击保留多选，Ctrl/Meta 切换选择不启用。 */
 function handleDoubleClick(event: MouseEvent) {
+  if (!props.active || props.inputLocked || !workbenchActive || planDrawing.value) return
   if (placement.request) return
   if (roaming.active || flightCamera) return
   if (viewMode.value === 'presentation' || renderPanel.showEdges
@@ -1172,15 +1408,17 @@ function handleDoubleClick(event: MouseEvent) {
   syncComponentTransformControl()
 }
 
-/** 左键保留给选中高亮；右键命中窗扇、门扇或灯泡时执行对应交互。 */
+/** 编辑模式下右键退出工具，展示模式下通过右键操作构件。 */
 function handleContextMenu(event: MouseEvent) {
+  if (!props.active || !workbenchActive) return
+  event.preventDefault()
+  if (props.inputLocked) return
   finishEntrance()
-  if (placement.request) {
-    event.preventDefault()
-    placement.cancel()
+  if (roaming.active || flightCamera) return
+  if (viewMode.value === 'editor' || placement.request) {
+    emit('exit')
     return
   }
-  if (roaming.active || flightCamera) return
   if (renderPanel.showEdges) return
   if (!renderer || !camera || !sceneGroup) return
   const rect = renderer.domElement.getBoundingClientRect()
@@ -1216,9 +1454,7 @@ function handleContextMenu(event: MouseEvent) {
     }
   }
 
-  if (interactionObject && toggleRuntimeInteraction(interactionObject, markShadowsDirty)) {
-    event.preventDefault()
-  }
+  if (interactionObject) toggleRuntimeInteraction(interactionObject, markShadowsDirty)
 }
 
 function getIntersectionElementId(intersection: THREE.Intersection): string | null {
@@ -1307,7 +1543,7 @@ function syncComponentTransformControl() {
   clearComponentTransformControl()
   if (!sceneStore.canModifyManually) return
   if (
-    roaming.active || flightCamera
+    !props.active || !workbenchActive || planDrawing.value || roaming.active || flightCamera
     || viewMode.value === 'presentation'
     || renderPanel.showEdges
     || !componentTransformEnabled
@@ -1326,6 +1562,14 @@ function syncComponentTransformControl() {
   scene.add(dragAnchor)
   transformControls.attach(dragAnchor)
   markNeedsRender()
+}
+
+function cancelComponentTransform() {
+  if (!transformControls?.dragging) return
+  if (dragAnchor) transformControls.reset()
+  transformControls.dragging = false
+  transformControls.axis = null
+  suppressSelectionClick = false
 }
 
 function clearComponentTransformControl() {
@@ -1430,11 +1674,16 @@ function handleTransformMouseUp() {
   try {
     operations = createGeometryTranslationOperations(sceneStore.document.blueprint, dragSelectedIds, [delta.x, delta.y, delta.z])
   } catch (error) {
+    transformControls?.reset()
     updateScene()
     ElMessage.warning(error instanceof Error ? error.message : '该构件的依附坐标暂不支持移动')
     return
   }
-  if (!operations.length) return
+  if (!operations.length) {
+    transformControls?.reset()
+    markShadowsDirty()
+    return
+  }
   const patch = createPatch(
     sceneStore.document.revision,
     operations,
@@ -1961,7 +2210,7 @@ function resetViewToPreset() {
 }
 
 async function exportGlb() {
-  if (renderPanel.exportingGlb || !sceneGroup || sceneStore.isReconstructing) return
+  if (!props.active || !workbenchActive || renderPanel.exportingGlb || !sceneGroup || sceneStore.isReconstructing) return
   finishEntrance()
   renderPanel.exportingGlb = true
   const name = sceneStore.document?.name || 'scene'
@@ -1985,11 +2234,11 @@ async function exportGlb() {
 }
 
 async function takeScreenshot() {
-  if (!auth.canEdit) return
+  if (!props.active || !workbenchActive || !auth.canEdit) return
   if (!renderer || !scene || !camera) return
   const activeEnvironment = environmentRuntime
   await activeEnvironment?.waitForPhotographicSky()
-  if (!auth.canEdit || !renderer || !scene || !camera || activeEnvironment !== environmentRuntime) return
+  if (!props.active || !workbenchActive || !auth.canEdit || !renderer || !scene || !camera || activeEnvironment !== environmentRuntime) return
   // preserveDrawingBuffer=false：合成器当场再渲一帧，否则 toDataURL 读到空缓冲。
   renderer.info.reset()
   if (fixtureLighting.update(camera, qualityLevel.value)) renderer.shadowMap.needsUpdate = true
@@ -2026,15 +2275,22 @@ function markShadowsDirty() {
 }
 
 function cleanup() {
+  suspendViewport()
   uiStore.flightCameraActive = false
   placement.cancel()
   placementUpdate++
   placementPreview?.dispose()
   placementPreview = null
-  window.removeEventListener('keydown', handlePlacementKeydown, true)
+  if (planPreview) {
+    planPreview.removeFromParent()
+    planPreview.geometry.dispose()
+    planPreview.material.dispose()
+    planPreview = null
+  }
   renderer?.domElement.removeEventListener('pointermove', handlePlacementPointerMove)
   renderer?.domElement.removeEventListener('pointerleave', handlePlacementPointerLeave)
   renderer?.domElement.removeEventListener('pointerdown', handlePlacementPointerDown, true)
+  renderer?.domElement.removeEventListener('pointerup', handlePlacementPointerUp, true)
   controls?.removeEventListener('change', refreshPlacement)
   roaming.stop()
   stopCharacterRoaming()

@@ -15,6 +15,7 @@ import { ElementGeometryCache } from './geometryCache';
 export { ElementGeometryCache } from './geometryCache';
 export { parseBlueprint, normalizeBlueprintInput } from './parser';
 export { resolveSpatialRelations } from './resolver';
+export { triangulatePolygon } from './geometry/polygon';
 export { getEngineCapabilities, registerElementBuilder } from './registry';
 export type { Blueprint, ReconstructedEntity, MeshData, EngineDiagnostic, EngineCapability } from './types';
 
@@ -247,6 +248,7 @@ export async function reconstructEntity(bp: Blueprint, geometryCache?: ElementGe
     ? (await import('./solidEvaluator')).createSolidEvaluator(elements)
     : undefined;
   if (solidEvaluator) diagnostics.push(...solidEvaluator.notices);
+  const hiddenElementIds = new Set(solidEvaluator?.hidden);
 
   // 收集 physics constraints 的目标构件 ID（用于标记交互）
   const constrainedTargets = new Set<string>();
@@ -263,7 +265,10 @@ export async function reconstructEntity(bp: Blueprint, geometryCache?: ElementGe
 
   for (const el of elements) {
     if (solidEvaluator?.hidden.has(el.id)) continue;
-    if (el.type === 'opening' && el._cutoutOnly) continue;
+    if (el.type === 'opening' && (el.cutoutOnly || el._cutoutOnly)) {
+      if (el.cutoutOnly) hiddenElementIds.add(el.id);
+      continue;
+    }
     let meshes: MeshData[];
     const registration = getElementBuilder((el as any).type);
     if (!registration) {
@@ -369,7 +374,7 @@ export async function reconstructEntity(bp: Blueprint, geometryCache?: ElementGe
   bakeProceduralColors(meshes, materialParams);
   return {
     meshes,
-    hiddenElementIds: solidEvaluator ? [...solidEvaluator.hidden] : [],
+    hiddenElementIds: [...hiddenElementIds],
     materialParams,
     boundingBox,
     physics: bp.behaviors?.physics,

@@ -1,7 +1,7 @@
 import type { ComponentSpec, GeometryElement as CoreElement, RoofParams, WallParams, Vec3 } from 'wild-core/types'
 import type { Blueprint, GeometryElement, MaterialDef, PBRTextureSetAsset } from '../types/blueprint'
 import type { AddElementOperation, AddComponentOperation, SceneOperation } from '../types/scenePatch'
-import { createComponentTranslationChanges } from './componentDrag'
+import { assertUnoccupiedWallOpening, createComponentTranslationChanges } from './componentDrag'
 import { getRecipeDefaults } from 'wild-core/compiler'
 
 export type BlockPlacementChoice =
@@ -33,6 +33,7 @@ export function createBlockPlacement(
   blueprint: Blueprint,
   point: Vec3,
   hostId?: string,
+  openingOptions?: { useDefaultHeight?: boolean; width?: number; height?: number; levelBase?: number },
 ): BlockPlacementDraft {
   const host = blueprint.geometry.elements.find(item => item.id === hostId)
   if (request.kind === 'item') {
@@ -61,15 +62,28 @@ export function createBlockPlacement(
     const wall = host as unknown as WallParams
     const dx = wall.to[0] - wall.from[0], dz = wall.to[2] - wall.from[2]
     const length = Math.hypot(dx, dz)
+    const isOpening = component.type === 'door' || component.type === 'window' || component.type === 'bay_window'
+    const wallBottom = Math.min(wall.from[1], wall.to[1]), top = Math.max(wall.from[1], wall.to[1])
+    const bottom = isOpening ? Math.max(wallBottom, openingOptions?.levelBase ?? wallBottom) : wallBottom
+    if (isOpening) {
+      component.width = openingOptions?.width ?? component.width
+      component.height = openingOptions?.height ?? (bottom > wallBottom ? Math.min(component.height, top - bottom - 0.05) : component.height)
+    }
     const width = component.width
     const along = ((point[0] - wall.from[0]) * dx + (point[2] - wall.from[2]) * dz) / length
-    const bottom = Math.min(wall.from[1], wall.to[1]), top = Math.max(wall.from[1], wall.to[1])
     const height = 'height' in component ? component.height : 0.15
+    if (isOpening && (!(width > 0 && width <= length - 0.1 + 1e-9) || !(height > 0 && height <= top - bottom + 1e-9))) {
+      throw new Error('门窗尺寸超出墙体范围')
+    }
+    const requestedBottom = openingOptions?.useDefaultHeight ? component.from[1] + bottom - wallBottom : point[1] - height / 2
     component.from = [
       Math.max(0.05, Math.min(length - width - 0.05, along - width / 2)),
-      component.type === 'door' ? bottom : Math.max(bottom, Math.min(top - height - 0.05, point[1] - height / 2)),
+      component.type === 'door' ? bottom : Math.max(bottom, Math.min(top - height - 0.05, requestedBottom)),
       0,
     ]
+    if (isOpening) {
+      assertUnoccupiedWallOpening(component, [...blueprint.geometry.elements, ...(blueprint.geometry.components || [])])
+    }
     const anchor: Vec3 = [wall.from[0] + component.from[0] * dx / length, component.from[1], wall.from[2] + component.from[0] * dz / length]
     const operation: AddComponentOperation = { op: 'add_component', component }
     return { operations: [operation], selectionIds: [component.id], anchor, hostId: wall.id }

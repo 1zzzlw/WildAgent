@@ -563,6 +563,8 @@ export interface OpeningParams {
   height: number;
   /** 覆盖面实体厚度；组合门窗会分别传入门扇或玻璃厚度。 */
   depth?: number;
+  /** 只切开宿主墙，保留空洞。省略时仍生成覆盖面。 */
+  cutoutOnly?: boolean;
   style: 'rectangular' | 'arched' | 'gothic' | 'circular';
   material?: string;
   /** 仅供组合编译器和 renderer 使用，不属于可手写的 WILD opening 字段。 */

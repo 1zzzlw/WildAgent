@@ -33,6 +33,27 @@ try {
     assert.deepEqual(entity.diagnostics.filter(d => d.level === 'error'), [])
     return { entity, mapping: compiled.mapping }
   }
+  const outlineWalls = [
+    { type: 'wall', id: 'north', from: [0, 0, 0], to: [6, 3, 0], thickness: .2 },
+    { type: 'wall', id: 'east', from: [6, 0, 0], to: [6, 3, 4], thickness: .2 },
+    { type: 'wall', id: 'south', from: [6, 0, 4], to: [0, 3, 4], thickness: .2 },
+    { type: 'wall', id: 'west', from: [0, 0, 4], to: [0, 3, 0], thickness: .2 },
+  ]
+  for (const walls of [outlineWalls.slice(0, 3), outlineWalls]) {
+    const wallOnly = { ...source, geometry: { elements: walls } }
+    const meshIds = async bp => new Set((await compile(bp)).entity.meshes.map(mesh => mesh.elementId))
+    const expected = new Set(walls.map(wall => wall.id))
+    assert.deepEqual(await meshIds(wallOnly), expected, '画墙只重建蓝图中的墙')
+
+    const floor = { type: 'floor', id: 'authored-floor', shape: 'polygon', from: [0, -.15, 0], thickness: .15,
+      polygon: [[0, 0], [6, 0], [6, 4], [0, 4]],
+    }
+    const withFloor = apply(wallOnly, [{ op: 'add_element', element: floor }])
+    assert.deepEqual(await meshIds(withFloor), new Set([...expected, floor.id]))
+    const removal = createGeometryRemovalOperations(withFloor, [floor.id])
+    assert.deepEqual(removal, [{ op: 'remove_element', id: floor.id }])
+    assert.deepEqual(await meshIds(apply(withFloor, removal)), expected, '手删地板后重建不会补回地板')
+  }
   const bounds = (result, id) => {
     const ids = result.mapping.generatedElementIdsByComponentId[id] || [id]
     const box = new THREE.Box3()
@@ -118,5 +139,5 @@ try {
   const second=core.compileBlueprintComponents(envelope)
   assert.notDeepEqual(first.blueprint.geometry.elements.filter(e=>e.id.startsWith('shade__')),second.blueprint.geometry.elements.filter(e=>e.id.startsWith('shade__')), '外围墙改变必须重算雨棚外侧方向')
   assert.ok(core.getComponentCapabilities().every(cap=>cap.editing?.translation&&Array.isArray(cap.editing.parameters)))
-  console.log(JSON.stringify({status:'PASS',tested:[...tested,'sloped roof world motion','legacy roof coordinates','straight and signed arc projections','attachment/placement closure','missing/wrong/cyclic hosts','cache invalidation and wall envelope','capability descriptors']},null,2))
+  console.log(JSON.stringify({status:'PASS',tested:[...tested,'wall-only reconstruction and authored floor removal','sloped roof world motion','legacy roof coordinates','straight and signed arc projections','attachment/placement closure','missing/wrong/cyclic hosts','cache invalidation and wall envelope','capability descriptors']},null,2))
 } finally { await server.close() }
