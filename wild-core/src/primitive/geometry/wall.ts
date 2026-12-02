@@ -121,36 +121,61 @@ function buildCurvedWall(from: Vec3, to: Vec3, thickness: number, material: stri
     y1: c.localY, y2: c.localY + c.localH,
   }));
 
-  // 顶点 + 法线（每角度 4 个：内下/内上/外下/外上）
+  // 侧面与上下表面使用各自的法线，保留墙顶的硬边。
   const verts: number[] = [], normals: number[] = [], uvs: number[] = [];
+  const vertex = (x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number) => {
+    verts.push(x, y, z); normals.push(nx, ny, nz); uvs.push(u, v);
+  };
   for (let i = 0; i <= arcSegCount; i++) {
     const t = i / arcSegCount, a = startRad + t * sweepRad;
     const ca = Math.cos(a), sa = Math.sin(a);
     const xi = center[0] + innerR * ca, zi = center[2] + innerR * sa;
     const xo = center[0] + outerR * ca, zo = center[2] + outerR * sa;
-    verts.push(xi, baseY, zi, xi, baseY + height, zi, xo, baseY, zo, xo, baseY + height, zo);
-    normals.push(-ca, 0, -sa, -ca, 0, -sa, ca, 0, sa, ca, 0, sa);
     const arcDistance = Math.abs(t * sweepRad * radius);
-    uvs.push(arcDistance, 0, arcDistance, height, arcDistance, 0, arcDistance, height);
+    vertex(xi, baseY, zi, -ca, 0, -sa, arcDistance, 0);
+    vertex(xi, baseY + height, zi, -ca, 0, -sa, arcDistance, height);
+    vertex(xo, baseY, zo, ca, 0, sa, arcDistance, 0);
+    vertex(xo, baseY + height, zo, ca, 0, sa, arcDistance, height);
+    vertex(xi, baseY + height, zi, 0, 1, 0, arcDistance, 0);
+    vertex(xo, baseY + height, zo, 0, 1, 0, arcDistance, thickness);
+    vertex(xi, baseY, zi, 0, -1, 0, arcDistance, 0);
+    vertex(xo, baseY, zo, 0, -1, 0, arcDistance, thickness);
   }
 
-  // 纯索引三角形
   const idx: number[] = [];
-  function addTri(i0: number, i1: number, i2: number) { idx.push(i0, i1, i2); }
-  function addQuad(i0: number, i1: number, i2: number, i3: number) { addTri(i0, i1, i2); addTri(i0, i2, i3); }
+  const direction = sweepRad < 0 ? -1 : 1;
+  function addQuad(i0: number, i1: number, i2: number, i3: number) {
+    if (direction > 0) idx.push(i0, i1, i2, i0, i2, i3);
+    else idx.push(i0, i2, i1, i0, i3, i2);
+  }
 
   for (let i = 0; i < arcSegCount; i++) {
     const a1 = startRad + (i / arcSegCount) * sweepRad;
     const a2 = startRad + ((i + 1) / arcSegCount) * sweepRad;
     if (cutoutAngles.some(co => a2 > co.a1 && a1 < co.a2 && baseY + height > co.y1 + baseY && baseY < co.y2 + baseY)) continue;
-    const b0 = i * 4, b1 = (i + 1) * 4;
+    const b0 = i * 8, b1 = (i + 1) * 8;
     addQuad(b0+2, b0+3, b1+3, b1+2); // 外面
     addQuad(b0+1, b0+0, b1+0, b1+1); // 内面
-    addQuad(b0+1, b0+3, b1+3, b1+1); // 顶面
-    addQuad(b0+2, b0+0, b1+0, b1+2); // 底面
+    addQuad(b0+5, b0+4, b1+4, b1+5); // 顶面
+    addQuad(b0+6, b0+7, b1+7, b1+6); // 底面
   }
 
   if (idx.length === 0) return [];
+  if (Math.abs(sweepRad) < 2 * Math.PI - 1e-6) {
+    for (const end of [false, true]) {
+      const a = startRad + (end ? sweepRad : 0);
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const sign = end ? direction : -direction;
+      const cap = verts.length / 3;
+      for (const r of [innerR, outerR]) {
+        const x = center[0] + r * ca, z = center[2] + r * sa;
+        vertex(x, baseY, z, -sa * sign, 0, ca * sign, r - innerR, 0);
+        vertex(x, baseY + height, z, -sa * sign, 0, ca * sign, r - innerR, height);
+      }
+      if (end) addQuad(cap + 2, cap + 3, cap + 1, cap);
+      else addQuad(cap, cap + 1, cap + 3, cap + 2);
+    }
+  }
   return [{
     geometry: new Float32Array(verts), normals: new Float32Array(normals),
     uvs: new Float32Array(uvs),

@@ -11,7 +11,7 @@
     "id": "neck",
     "shape": "cylinder",
     "height": 0.05,
-    "segments": 8,
+    "segments": 28,
     "position": [
      0.0,
      0.052,
@@ -25,7 +25,7 @@
     "id": "head",
     "shape": "cylinder",
     "height": 0.015,
-    "segments": 14,
+    "segments": 28,
     "position": [
      0.0,
      0.017,
@@ -39,7 +39,7 @@
     "id": "deflector",
     "shape": "cylinder",
     "height": 0.004,
-    "segments": 14,
+    "segments": 28,
     "position": [
      0.0,
      0.002,
@@ -71,7 +71,10 @@
    "roughness": 0.32,
    "metallic": 0.8,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "metal",
+   "surfacePattern": "brushed",
+   "anisotropy": 0.38
   },
   "glass": {
    "baseColor": [

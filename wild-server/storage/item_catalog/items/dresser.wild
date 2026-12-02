@@ -20,7 +20,8 @@
      0.06,
      -0.018
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0085
    },
    {
     "type": "primitive",
@@ -36,7 +37,8 @@
      0.06,
      -0.018
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0085
    },
    {
     "type": "primitive",
@@ -52,7 +54,8 @@
      0.425,
      -0.018
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.085
    },
    {
     "type": "primitive",
@@ -68,7 +71,8 @@
      0.235,
      0.297
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0034
    },
    {
     "type": "primitive",
@@ -84,7 +88,8 @@
      0.235,
      0.313
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.0054
    },
    {
     "type": "primitive",
@@ -100,7 +105,8 @@
      0.425,
      0.297
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0034
    },
    {
     "type": "primitive",
@@ -116,7 +122,8 @@
      0.425,
      0.313
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.0054
    },
    {
     "type": "primitive",
@@ -132,7 +139,8 @@
      0.615,
      0.297
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0034
    },
    {
     "type": "primitive",
@@ -148,7 +156,59 @@
      0.615,
      0.313
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.0054
+   },
+   {
+    "type": "primitive",
+    "shape": "box",
+    "id": "drawer_0_inset",
+    "dimensions": [
+     1.1385,
+     0.1435,
+     0.00394
+    ],
+    "position": [
+     0,
+     0.235,
+     0.30842
+    ],
+    "material": "wood_inset",
+    "bevel": 0.00173
+   },
+   {
+    "type": "primitive",
+    "shape": "box",
+    "id": "drawer_1_inset",
+    "dimensions": [
+     1.1385,
+     0.1435,
+     0.00394
+    ],
+    "position": [
+     0,
+     0.425,
+     0.30842
+    ],
+    "material": "wood_inset",
+    "bevel": 0.00173
+   },
+   {
+    "type": "primitive",
+    "shape": "box",
+    "id": "drawer_2_inset",
+    "dimensions": [
+     1.1385,
+     0.1435,
+     0.00394
+    ],
+    "position": [
+     0,
+     0.615,
+     0.30842
+    ],
+    "material": "wood_inset",
+    "bevel": 0.00173
    }
   ]
  },
@@ -162,7 +222,8 @@
    "roughness": 0.62,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   },
   "metal": {
    "baseColor": [
@@ -173,7 +234,10 @@
    "roughness": 0.32,
    "metallic": 0.8,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "metal",
+   "surfacePattern": "brushed",
+   "anisotropy": 0.38
   },
   "glass": {
    "baseColor": [
@@ -261,6 +325,18 @@
    "metallic": 0.0,
    "albedo": 1.0,
    "lightingCondition": "D65_noon"
+  },
+  "wood_inset": {
+   "baseColor": [
+    0.4956,
+    0.3068,
+    0.1652
+   ],
+   "roughness": 0.62,
+   "metallic": 0,
+   "albedo": 1,
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   }
  },
  "behaviors": {}

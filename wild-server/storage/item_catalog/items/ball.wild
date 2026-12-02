@@ -11,7 +11,7 @@
     "id": "ball",
     "shape": "sphere",
     "radius": 0.12,
-    "segments": 22,
+    "segments": 24,
     "position": [
      0.0,
      0.12,

@@ -11,7 +11,7 @@
     "id": "body",
     "shape": "cylinder",
     "height": 0.2,
-    "segments": 24,
+    "segments": 28,
     "position": [
      -0.008,
      0.1,
@@ -26,7 +26,7 @@
     "id": "lid",
     "shape": "cylinder",
     "height": 0.02,
-    "segments": 20,
+    "segments": 28,
     "position": [
      -0.008,
      0.21,
@@ -49,7 +49,8 @@
      0.14,
      0.0
     ],
-    "material": "accent"
+    "material": "accent",
+    "bevel": 0.006
    },
    {
     "type": "primitive",
@@ -70,7 +71,8 @@
      0.0,
      0.0,
      -0.5
-    ]
+    ],
+    "bevel": 0.0034
    }
   ]
  },
@@ -95,7 +97,10 @@
    "roughness": 0.32,
    "metallic": 0.8,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "metal",
+   "surfacePattern": "brushed",
+   "anisotropy": 0.38
   },
   "glass": {
    "baseColor": [

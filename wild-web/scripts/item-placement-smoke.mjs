@@ -1,5 +1,5 @@
 // 物品实例回归：验证复杂 WILD 物品在放置后仍保留内部引用、材质与整体编辑语义。
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -81,6 +81,18 @@ try {
   check(rotate.length === 2, '旋转整件时应围绕共同中心更新所有实体输入');
   const remove = api.createGeometryRemovalOperations(placed, ['item_probe_right']);
   check(remove.length === 3, '删除任一零件必须删除完整物品');
+
+  const bed = JSON.parse(await readFile(new URL('../../wild-server/storage/item_catalog/items/double_bed.wild', import.meta.url), 'utf8'));
+  const bedRequest = { kind: 'item', id: 'bed_probe', label: bed.meta.name,
+    asset: { itemId: 'double_bed', parts: bed.geometry.elements, materials: bed.materials, assets: {} } };
+  const bedDraft = api.createBlockPlacement(bedRequest, blueprint, [4, 0, 5]);
+  const placedBed = api.applyPatchToBlueprint(blueprint, api.createPatch(0, bedDraft.operations));
+  const quilt = placedBed.geometry.elements.find(element => element.id === 'bed_probe_quilt');
+  const originalQuilt = bed.geometry.elements.find(element => element.id === 'quilt');
+  check(quilt?.shape === 'surface' && JSON.stringify(quilt.controlGrid) === JSON.stringify(originalQuilt.controlGrid), '放置必须保留床品曲面控制点');
+  check(quilt?.position?.[0] === originalQuilt.position[0] + 4 && quilt?.position?.[2] === originalQuilt.position[2] + 5, '仅平移曲面的局部原点');
+  check(placedBed.materials[quilt?.material]?.surfacePattern === 'linen', '放置后保留织物材质');
+  check(api.expandItemSelection(placedBed, ['bed_probe_quilt']).length === bed.geometry.elements.length, '选中床品仍可整体编辑家具');
 
   if (!failures) console.log('✓ 物品放置、引用、材质、整体选择/移动/旋转/删除回归通过');
 } finally {

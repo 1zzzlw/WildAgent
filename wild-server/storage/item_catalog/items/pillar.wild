@@ -20,7 +20,8 @@
      0.05,
      0.0
     ],
-    "material": "stone"
+    "material": "stone",
+    "bevel": 0.017
    },
    {
     "type": "primitive",
@@ -36,7 +37,8 @@
      0.63,
      0.0
     ],
-    "material": "stone"
+    "material": "stone",
+    "bevel": 0.0374
    },
    {
     "type": "primitive",
@@ -52,7 +54,8 @@
      1.21,
      0.0
     ],
-    "material": "stone"
+    "material": "stone",
+    "bevel": 0.017
    }
   ]
  },
@@ -103,7 +106,9 @@
    "roughness": 0.78,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "mineral",
+   "surfacePattern": "quartz"
   },
   "fabric": {
    "baseColor": [

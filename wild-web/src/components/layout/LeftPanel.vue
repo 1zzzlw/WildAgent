@@ -13,8 +13,8 @@
           <button v-for="panel in group.panels" :key="panel.id" type="button"
             :class="['rail-button', { active: ui.activePanel === panel.id && ui.panelOpen }]"
             :aria-label="panel.label" :aria-pressed="ui.activePanel === panel.id && ui.panelOpen"
-            :title="panel.label + ' · Alt+' + (PANEL_IDS.indexOf(panel.id) + 1)"
-            :aria-keyshortcuts="'Alt+' + (PANEL_IDS.indexOf(panel.id) + 1)" @click="ui.selectPanel(panel.id)">
+            :title="panel.label + ' · Alt+' + (PANEL_SHORTCUTS.indexOf(panel.id) + 1)"
+            :aria-keyshortcuts="'Alt+' + (PANEL_SHORTCUTS.indexOf(panel.id) + 1)" @click="ui.selectPanel(panel.id)">
             <el-icon><component :is="panel.icon" /></el-icon><span>{{ panel.short }}</span>
             <i v-if="panel.id === 'validation' && errorCount" class="rail-badge" :title="errorCount + ' 个错误'">{{ errorCount > 99 ? '99+' : errorCount }}</i>
           </button>
@@ -34,8 +34,7 @@
       <div class="dock-content">
         <SessionListPanel v-if="ui.panelOpen && ui.activePanel === 'sessions'" />
         <SceneTree v-if="visitedPanels.has('sceneTree')" v-show="ui.activePanel === 'sceneTree'" />
-        <BuildingToolsPanel v-if="auth.canEdit && ui.panelOpen && ui.activePanel === 'building'" />
-        <LibraryPanel v-if="auth.canEdit && visitedPanels.has('library')" v-show="ui.activePanel === 'library'" :inert="!scene.canModifyManually" />
+        <BuildingToolsPanel v-if="auth.canEdit && visitedPanels.has('building')" v-show="buildingVisible" :active="buildingVisible && !ui.sidebarHidden" />
         <PropertyPanel v-if="auth.canEdit && visitedPanels.has('properties')" v-show="ui.activePanel === 'properties'" :inert="!scene.canModifyManually" />
         <ValidationPanel v-if="ui.panelOpen && ui.activePanel === 'validation'" />
         <MaterialPanel v-if="auth.canEdit && visitedPanels.has('assets')" v-show="ui.activePanel === 'assets'" :inert="!scene.canModifyManually" />
@@ -52,8 +51,8 @@
 </template>
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
-import { Share, Box, Setting, CircleCheck, Brush, Sunny, ChatDotRound, Fold, Expand, DArrowLeft, QuestionFilled, Close, Files, House } from '@element-plus/icons-vue'
-import { isGuestPanel, PANEL_IDS, useUIStore, type PanelType } from '../../stores/uiStore'
+import { Share, Setting, CircleCheck, Brush, Sunny, ChatDotRound, Fold, Expand, DArrowLeft, QuestionFilled, Close, Files, House } from '@element-plus/icons-vue'
+import { isGuestPanel, PANEL_SHORTCUTS, useUIStore, type PanelType } from '../../stores/uiStore'
 import { useSceneStore } from '../../stores/sceneStore'
 import { useSelectionStore } from '../../stores/selectionStore'
 import { useAuthStore } from '../../stores/authStore'
@@ -64,11 +63,11 @@ import ValidationPanel from '../panels/ValidationPanel.vue'
 import AIChatPanel from '../panels/AIChatPanel.vue'
 import SessionListPanel from '../panels/SessionListPanel.vue'
 import BuildingToolsPanel from '../panels/BuildingToolsPanel.vue'
-const LibraryPanel = defineAsyncComponent(() => import('../panels/LibraryPanel.vue'))
 const PropertyPanel = defineAsyncComponent(() => import('../panels/PropertyPanel.vue'))
 const MaterialPanel = defineAsyncComponent(() => import('../panels/MaterialPanel.vue'))
 const WorldLookPanel = defineAsyncComponent(() => import('../panels/WorldLookPanel.vue'))
 const ui = useUIStore()
+const buildingVisible = computed(() => ui.panelOpen && ui.activePanel === 'building')
 const workspace = useWorkspaceStore()
 const visitedPanels = ref(new Set<PanelType>())
 watch([() => ui.activePanel, () => ui.panelOpen], ([panel, open]) => {
@@ -82,7 +81,6 @@ const auth = useAuthStore()
 const panels = [
   { id: 'building' as PanelType, label: '建模工具', short: '建模', icon: House },
   { id: 'sceneTree' as PanelType, label: '场景树', short: '场景', icon: Share },
-  { id: 'library' as PanelType, label: '构件库', short: '构件', icon: Box },
   { id: 'properties' as PanelType, label: '属性', short: '属性', icon: Setting },
   { id: 'validation' as PanelType, label: '校验', short: '校验', icon: CircleCheck },
   { id: 'assets' as PanelType, label: '材质', short: '材质', icon: Brush },
@@ -93,7 +91,7 @@ const panels = [
 const currentPanel = computed(() => panels.find(p => p.id === ui.activePanel) || panels[0]!)
 const groups: { label: string; ids: PanelType[] }[] = [
   { label: '场景编辑', ids: ['building', 'sessions', 'sceneTree', 'properties'] },
-  { label: '资源材质', ids: ['library', 'assets', 'look'] },
+  { label: '资源材质', ids: ['assets', 'look'] },
   { label: '辅助工具', ids: ['validation', 'aiChat'] },
 ]
 const visibleGroups = computed(() => groups.map(group => ({

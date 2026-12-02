@@ -11,7 +11,7 @@
     "id": "post",
     "shape": "cylinder",
     "height": 1.7,
-    "segments": 14,
+    "segments": 28,
     "position": [
      0.0,
      0.85,
@@ -25,7 +25,7 @@
     "id": "base",
     "shape": "cylinder",
     "height": 0.05,
-    "segments": 18,
+    "segments": 28,
     "position": [
      0.0,
      0.025,
@@ -48,7 +48,8 @@
      1.62,
      -0.1125
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.0102
    },
    {
     "type": "primitive",
@@ -64,7 +65,8 @@
      1.44,
      0.0475
     ],
-    "material": "glass"
+    "material": "glass",
+    "bevel": 0.0068
    },
    {
     "type": "primitive",
@@ -80,7 +82,8 @@
      1.36,
      0.0725
     ],
-    "material": "accent"
+    "material": "accent",
+    "bevel": 0.00204
    },
    {
     "type": "primitive",
@@ -101,7 +104,7 @@
     "id": "net",
     "shape": "cylinder",
     "height": 0.3,
-    "segments": 20,
+    "segments": 28,
     "position": [
      0.0,
      1.02,
@@ -134,7 +137,10 @@
    "roughness": 0.32,
    "metallic": 0.8,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "metal",
+   "surfacePattern": "brushed",
+   "anisotropy": 0.38
   },
   "glass": {
    "baseColor": [
@@ -168,10 +174,18 @@
     0.44,
     0.42
    ],
-   "roughness": 0.92,
+   "roughness": 0.88,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "materialClass": "fabric",
+   "surfacePattern": "linen",
+   "sheen": 0.38,
+   "sheenColor": [
+    0.76,
+    0.72,
+    0.65
+   ]
   },
   "accent": {
    "baseColor": [

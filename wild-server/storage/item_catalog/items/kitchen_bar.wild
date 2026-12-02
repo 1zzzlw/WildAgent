@@ -20,7 +20,8 @@
      1.03,
      0.0
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0102
    },
    {
     "type": "primitive",
@@ -36,7 +37,8 @@
      0.53,
      0.43
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0085
    },
    {
     "type": "primitive",
@@ -52,7 +54,8 @@
      0.55,
      0.0
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0085
    },
    {
     "type": "primitive",
@@ -68,7 +71,8 @@
      0.55,
      0.0
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0085
    },
    {
     "type": "primitive",
@@ -84,7 +88,8 @@
      0.51,
      -0.46
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0068
    },
    {
     "type": "primitive",
@@ -100,7 +105,8 @@
      0.5,
      -0.4
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0119
    },
    {
     "type": "primitive",
@@ -116,7 +122,8 @@
      0.5,
      -0.4
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0119
    },
    {
     "type": "primitive",
@@ -132,14 +139,15 @@
      0.22,
      -0.26
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0051
    },
    {
     "type": "primitive",
     "id": "rail",
     "shape": "cylinder",
     "height": 2.3,
-    "segments": 12,
+    "segments": 28,
     "position": [
      0.0,
      0.78,
@@ -165,7 +173,8 @@
    "roughness": 0.62,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   },
   "metal": {
    "baseColor": [
@@ -176,7 +185,10 @@
    "roughness": 0.32,
    "metallic": 0.8,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "metal",
+   "surfacePattern": "brushed",
+   "anisotropy": 0.38
   },
   "glass": {
    "baseColor": [

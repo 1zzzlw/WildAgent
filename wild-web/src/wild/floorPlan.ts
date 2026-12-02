@@ -198,9 +198,21 @@ export function getFloorPlan(blueprint: Blueprint, baseY: number, levels = getFl
   }
 
   const grouped = new Set<string>()
+  const byId = new Map((elements || []).map(element => [element.id, element]))
   for (const [id, group] of Object.entries(blueprint.editor?.groups || {})) {
     if (group.kind !== 'item') continue
-    const points = group.elements.flatMap(elementId => footprints.get(elementId) || [])
+    let points: PlanPoint[]
+    const anchor = byId.get(group.elements[0] ?? '')?.position
+    if (group.planeOffset !== undefined && isVec3(anchor)) {
+      for (const elementId of group.elements) grouped.add(elementId)
+      if (!includesHeight(anchor[1] + group.planeOffset)) continue
+      points = group.elements.flatMap(elementId => {
+        const element = byId.get(elementId)
+        return element ? getItemFootprint(element) ?? [] : []
+      })
+    } else {
+      points = group.elements.flatMap(elementId => footprints.get(elementId) || [])
+    }
     if (!points.length) continue
     const xs = points.map(point => point[0]), zs = points.map(point => point[1])
     plan.items.push({ id, selectionIds: group.elements, points: planRectangle([Math.min(...xs), Math.min(...zs)], [Math.max(...xs), Math.max(...zs)]) })
@@ -210,7 +222,7 @@ export function getFloorPlan(blueprint: Blueprint, baseY: number, levels = getFl
     const points = footprints.get(element.id)
     if (element.type === 'furniture' && points && !grouped.has(element.id)) {
       plan.items.push({ id: element.id, selectionIds: [element.id], points })
-    } else if (element.type === 'primitive' && points && !grouped.has(element.id)) {
+    } else if ((element.type === 'primitive' || element.type === 'solid') && points && !grouped.has(element.id)) {
       plan.items.push({ id: element.id, selectionIds: [element.id], points, structure: true })
     }
   }
@@ -219,8 +231,14 @@ export function getFloorPlan(blueprint: Blueprint, baseY: number, levels = getFl
     let points: PlanPoint[] = []
     if (component.type === 'chimney' && !component.parentRoof && includesHeight(component.position[1])) {
       points = boxOutline(xz(component.position), component.width, component.depth)
-    } else if (component.type === 'elevator' && includesHeight(component.position[1])) {
-      points = boxOutline(xz(component.position), component.dimensions.width, component.dimensions.depth)
+    } else if (component.type === 'elevator') {
+      const offsets = component.floorOffsets ?? Array.from({ length: component.floorCount }, (_, index) => index * component.floorHeight)
+      const base = component.position[1] - (offsets[component.initialFloor ?? 0] ?? 0)
+      if (offsets.some(offset => Math.abs(elevation - base - offset) <= LEVEL_TOLERANCE)) {
+        const { width, depth } = component.dimensions
+        const panoramic = component.shaftStyle === 'panoramic'
+        points = boxOutline(xz(component.position), width + (panoramic ? .4 : 0), depth + (panoramic ? .45 : 0))
+      }
     } else if (component.type === 'railing' && !component.parentFloor && component.path?.length >= 2 && includesHeight(component.path[0]![1])) {
       points = segmentFootprint(xz(component.path[0]!), xz(component.path.at(-1)!), .12)
     } else if (component.type === 'ramp' && !component.parentFloor && includesHeight(component.from[1])) {
@@ -282,21 +300,43 @@ function getFloorOutline(element: GeometryElement, origin: PlanPoint): FloorPlan
   if (isVec3(element.to)) return { id: element.id, points: planRectangle(origin, xz(element.to)), holes: [] }
 }
 
-function getItemFootprint(element: GeometryElement, baseY: number, level?: PlanLevel): PlanPoint[] | undefined {
+function getItemFootprint(element: GeometryElement, baseY?: number, level?: PlanLevel): PlanPoint[] | undefined {
   if (!isVec3(element.position)) return
   const [x, y, z] = element.position
   const sizes = element.dimensions as { width?: number; depth?: number; height?: number } | undefined
   const size = isVec3(element.dimensions) ? element.dimensions : isVec3(element.size) ? element.size : undefined
   const radius = typeof element.radius === 'number' ? element.radius : 0
-  const width = sizes?.width ?? size?.[0] ?? radius * 2
-  const depth = sizes?.depth ?? size?.[2] ?? radius * 2
+  const scale = isVec3(element.scale) ? element.scale : [1, 1, 1] as const
+  const width = (sizes?.width ?? size?.[0] ?? radius * 2) * Math.abs(scale[0])
+  const depth = (sizes?.depth ?? size?.[2] ?? radius * 2) * Math.abs(scale[2])
   const height = sizes?.height ?? size?.[1] ?? (typeof element.height === 'number' ? element.height : radius * 2)
   const groupedPart = element.type !== 'furniture'
   const tolerance = groupedPart ? Math.max(height / 2, 0.6) : ELEVATION_TOLERANCE
-  if (!(width > 0 && depth > 0) || (level ? level.elevation !== baseY : Math.abs(y - baseY) > tolerance)) return
+  if (baseY !== undefined && (level ? level.elevation !== baseY : Math.abs(y - baseY) > tolerance)) return
   const angle = isVec3(element.rotation) ? element.rotation[1] : 0
   const sin = Math.sin(angle), cos = Math.cos(angle)
-  return planRectangle([-width / 2, -depth / 2], [width / 2, depth / 2]).map(([px, pz]) => [x + px * cos + pz * sin, z - px * sin + pz * cos])
+  const project = ([px, pz]: PlanPoint): PlanPoint => [x + px * cos + pz * sin, z - px * sin + pz * cos]
+  if (element.type === 'primitive' && element.shape === 'surface' && Array.isArray(element.controlGrid)) {
+    const points = element.controlGrid.flat().filter(isVec3).map(([px, , pz]) => project([px * scale[0], pz * scale[2]]))
+    if (points.length >= 4) return outlineOfPoints(points)
+  }
+  if (element.type === 'solid' && element.kind === 'loft' && Array.isArray(element.sections)) {
+    const points = element.sections.flatMap(section => {
+      if (!Array.isArray(section?.profile?.outer)) return []
+      const [u, v] = isPlanPoint(section.offset) ? section.offset : [0, 0]
+      const twist = typeof section.twist === 'number' ? section.twist : 0
+      const c = Math.cos(twist), s = Math.sin(twist)
+      return section.profile.outer.filter(isPlanPoint).map(([px, pz]: PlanPoint) => project([(px * c + pz * s + u) * scale[0], (-px * s + pz * c + v) * scale[2]]))
+    })
+    if (points.length >= 3) return outlineOfPoints(points)
+  }
+  if (!(width > 0 && depth > 0)) return
+  return planRectangle([-width / 2, -depth / 2], [width / 2, depth / 2]).map(project)
+}
+
+function outlineOfPoints(points: PlanPoint[]): PlanPoint[] {
+  const xs = points.map(point => point[0]), zs = points.map(point => point[1])
+  return planRectangle([Math.min(...xs), Math.min(...zs)], [Math.max(...xs), Math.max(...zs)])
 }
 
 export function createPlanWall(id: string, start: PlanPoint, end: PlanPoint, baseY: number, height: number, thickness: number): GeometryElement {

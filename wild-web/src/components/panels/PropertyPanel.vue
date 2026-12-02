@@ -260,6 +260,9 @@
               <el-input-number :model-value="mechanismNumberValue(field.key, field.defaultValue)" :min="field.min" :max="field.max" :step="field.step"
                 @change="(value: number | undefined) => handleMechanismNumberChange(field.key, value)" />
             </div>
+            <div v-if="elevatorStopElevations" class="property-row">
+              <label>停靠标高</label><span>{{ elevatorStopElevations }}</span>
+            </div>
             <div v-for="field in mechanismStringFields" :key="`${selectedComponent.id}:${field.key}`" class="property-row">
               <label>{{ field.label }}</label>
               <el-input v-model="mechanismStringDrafts[field.key]" :aria-label="field.label"
@@ -792,6 +795,13 @@ const MATERIAL_FIELD_LABELS: Record<string, string> = {
   floorMaterial: '地板材质',
 }
 
+const elevatorStopElevations = computed(() => {
+  const component = selectedComponent.value
+  if (component?.type !== 'elevator' || !component.floorOffsets) return ''
+  const base = component.position[1] - (component.floorOffsets[component.initialFloor ?? 0] ?? 0)
+  return component.floorOffsets.map(offset => `${(base + offset).toFixed(2)} m`).join(' / ')
+})
+
 const mechanismNumberFields = computed(() => {
   const recipe = selectedRecipe.value
   if (recipe?.params) {
@@ -807,14 +817,15 @@ const mechanismNumberFields = computed(() => {
         integer: param.type === 'integer',
       }))
   }
+  const component = selectedComponent.value
   return [
     { key: 'width', label: '轿厢宽度', min: 1.2, max: undefined, step: 0.1, defaultValue: 1.8, integer: false },
     { key: 'depth', label: '轿厢深度', min: 1.2, max: undefined, step: 0.1, defaultValue: 1.8, integer: false },
     { key: 'height', label: '轿厢高度', min: 2.1, max: undefined, step: 0.1, defaultValue: 2.5, integer: false },
     { key: 'floorHeight', label: '楼层间距', min: 2.3, max: undefined, step: 0.1, defaultValue: 3.3, integer: false },
     { key: 'floorCount', label: '楼层数量', min: 1, max: undefined, step: 1, defaultValue: 2, integer: true },
-    { key: 'initialFloor', label: '初始层序（0起）', min: 0, max: (selectedComponent.value?.type === 'elevator' ? selectedComponent.value.floorCount : 1) - 1, step: 1, defaultValue: 0, integer: true },
-  ]
+    { key: 'initialFloor', label: '初始层序（0起）', min: 0, max: (component?.type === 'elevator' ? component.floorCount : 1) - 1, step: 1, defaultValue: 0, integer: true },
+  ].filter(field => !elevatorStopElevations.value || (field.key !== 'floorHeight' && field.key !== 'floorCount'))
 })
 const mechanismStringFields = computed(() => Object.entries(selectedRecipe.value?.params || {})
   .filter(([, param]) => param.type === 'string')
@@ -844,6 +855,13 @@ function handleMechanismNumberChange(key: string, value: number | undefined) {
   const c = selectedComponent.value
   if (c?.type === 'elevator' && ['width', 'depth', 'height'].includes(key)) {
     void applyComponentChanges({ dimensions: { ...c.dimensions, [key]: value } }, '修改轿厢尺寸')
+    return
+  }
+  if (c?.type === 'elevator' && key === 'initialFloor' && c.floorOffsets) {
+    const offset = c.floorOffsets[value]
+    if (offset === undefined) return
+    const [x, y, z] = c.position
+    void applyComponentChanges({ initialFloor: value, position: [x, y + offset - c.floorOffsets[c.initialFloor ?? 0]!, z] }, '修改轿厢初始楼层')
     return
   }
   // 整数性由配方参数类型决定（`integer`），不靠一张按字段名的白名单。

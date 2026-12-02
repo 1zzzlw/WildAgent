@@ -20,14 +20,15 @@
      0.13,
      -0.0045
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0306
    },
    {
     "type": "primitive",
     "id": "woofer",
     "shape": "cylinder",
     "height": 0.016,
-    "segments": 20,
+    "segments": 28,
     "position": [
      0.0,
      0.1,
@@ -46,7 +47,7 @@
     "id": "tweeter",
     "shape": "cylinder",
     "height": 0.012,
-    "segments": 16,
+    "segments": 28,
     "position": [
      0.0,
      0.2,
@@ -72,7 +73,8 @@
    "roughness": 0.62,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   },
   "metal": {
    "baseColor": [
@@ -83,7 +85,10 @@
    "roughness": 0.32,
    "metallic": 0.8,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "metal",
+   "surfacePattern": "brushed",
+   "anisotropy": 0.38
   },
   "glass": {
    "baseColor": [

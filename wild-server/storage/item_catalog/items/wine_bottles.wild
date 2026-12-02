@@ -11,7 +11,7 @@
     "id": "body_0",
     "shape": "cylinder",
     "height": 0.24,
-    "segments": 16,
+    "segments": 28,
     "position": [
      -0.12,
      0.12,
@@ -25,7 +25,7 @@
     "id": "neck_0",
     "shape": "cylinder",
     "height": 0.07,
-    "segments": 12,
+    "segments": 28,
     "position": [
      -0.12,
      0.275,
@@ -39,7 +39,7 @@
     "id": "cap_0",
     "shape": "cylinder",
     "height": 0.02,
-    "segments": 12,
+    "segments": 28,
     "position": [
      -0.12,
      0.315,
@@ -53,7 +53,7 @@
     "id": "body_1",
     "shape": "cylinder",
     "height": 0.24,
-    "segments": 16,
+    "segments": 28,
     "position": [
      0.0,
      0.12,
@@ -67,7 +67,7 @@
     "id": "neck_1",
     "shape": "cylinder",
     "height": 0.07,
-    "segments": 12,
+    "segments": 28,
     "position": [
      0.0,
      0.275,
@@ -81,7 +81,7 @@
     "id": "cap_1",
     "shape": "cylinder",
     "height": 0.02,
-    "segments": 12,
+    "segments": 28,
     "position": [
      0.0,
      0.315,
@@ -95,7 +95,7 @@
     "id": "body_2",
     "shape": "cylinder",
     "height": 0.24,
-    "segments": 16,
+    "segments": 28,
     "position": [
      0.12,
      0.12,
@@ -109,7 +109,7 @@
     "id": "neck_2",
     "shape": "cylinder",
     "height": 0.07,
-    "segments": 12,
+    "segments": 28,
     "position": [
      0.12,
      0.275,
@@ -123,7 +123,7 @@
     "id": "cap_2",
     "shape": "cylinder",
     "height": 0.02,
-    "segments": 12,
+    "segments": 28,
     "position": [
      0.12,
      0.315,

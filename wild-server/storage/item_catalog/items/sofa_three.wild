@@ -11,7 +11,7 @@
     "id": "leg_0",
     "shape": "cylinder",
     "height": 0.1,
-    "segments": 12,
+    "segments": 28,
     "position": [
      -0.95,
      0.05,
@@ -25,7 +25,7 @@
     "id": "leg_1",
     "shape": "cylinder",
     "height": 0.1,
-    "segments": 12,
+    "segments": 28,
     "position": [
      0.95,
      0.05,
@@ -39,7 +39,7 @@
     "id": "leg_2",
     "shape": "cylinder",
     "height": 0.1,
-    "segments": 12,
+    "segments": 28,
     "position": [
      -0.95,
      0.05,
@@ -53,7 +53,7 @@
     "id": "leg_3",
     "shape": "cylinder",
     "height": 0.1,
-    "segments": 12,
+    "segments": 28,
     "position": [
      0.95,
      0.05,
@@ -76,7 +76,8 @@
      0.21,
      0.0
     ],
-    "material": "fabric"
+    "material": "fabric",
+    "bevel": 0.099
    },
    {
     "type": "primitive",
@@ -92,7 +93,8 @@
      0.57,
      -0.38
     ],
-    "material": "fabric"
+    "material": "fabric",
+    "bevel": 0.072
    },
    {
     "type": "primitive",
@@ -108,7 +110,8 @@
      0.53,
      0.0
     ],
-    "material": "fabric"
+    "material": "fabric",
+    "bevel": 0.072
    },
    {
     "type": "primitive",
@@ -124,103 +127,122 @@
      0.53,
      0.0
     ],
-    "material": "fabric"
+    "material": "fabric",
+    "bevel": 0.072
    },
    {
     "type": "primitive",
     "id": "cushion_0",
-    "shape": "box",
-    "dimensions": [
-     0.5733,
-     0.14,
-     0.72
-    ],
+    "shape": "sphere",
     "position": [
      -0.5933,
      0.39,
      0.04
     ],
-    "material": "fabric"
+    "material": "fabric",
+    "scale": [
+     0.5733,
+     0.14,
+     0.72
+    ],
+    "roundness": 0.52,
+    "radius": 0.5,
+    "segments": 36
    },
    {
     "type": "primitive",
     "id": "pillow_0",
-    "shape": "box",
-    "dimensions": [
-     0.5733,
-     0.34,
-     0.1
-    ],
+    "shape": "sphere",
     "position": [
      -0.5933,
      0.52,
      -0.25
     ],
-    "material": "accent"
+    "material": "accent",
+    "scale": [
+     0.5733,
+     0.34,
+     0.1
+    ],
+    "roundness": 0.52,
+    "radius": 0.5,
+    "segments": 36
    },
    {
     "type": "primitive",
     "id": "cushion_1",
-    "shape": "box",
-    "dimensions": [
-     0.5733,
-     0.14,
-     0.72
-    ],
+    "shape": "sphere",
     "position": [
      0.0,
      0.39,
      0.04
     ],
-    "material": "fabric"
+    "material": "fabric",
+    "scale": [
+     0.5733,
+     0.14,
+     0.72
+    ],
+    "roundness": 0.52,
+    "radius": 0.5,
+    "segments": 36
    },
    {
     "type": "primitive",
     "id": "pillow_1",
-    "shape": "box",
-    "dimensions": [
-     0.5733,
-     0.34,
-     0.1
-    ],
+    "shape": "sphere",
     "position": [
      0.0,
      0.52,
      -0.25
     ],
-    "material": "accent"
+    "material": "accent",
+    "scale": [
+     0.5733,
+     0.34,
+     0.1
+    ],
+    "roundness": 0.52,
+    "radius": 0.5,
+    "segments": 36
    },
    {
     "type": "primitive",
     "id": "cushion_2",
-    "shape": "box",
-    "dimensions": [
-     0.5733,
-     0.14,
-     0.72
-    ],
+    "shape": "sphere",
     "position": [
      0.5933,
      0.39,
      0.04
     ],
-    "material": "fabric"
+    "material": "fabric",
+    "scale": [
+     0.5733,
+     0.14,
+     0.72
+    ],
+    "roundness": 0.52,
+    "radius": 0.5,
+    "segments": 36
    },
    {
     "type": "primitive",
     "id": "pillow_2",
-    "shape": "box",
-    "dimensions": [
-     0.5733,
-     0.34,
-     0.1
-    ],
+    "shape": "sphere",
     "position": [
      0.5933,
      0.52,
      -0.25
     ],
-    "material": "accent"
+    "material": "accent",
+    "scale": [
+     0.5733,
+     0.34,
+     0.1
+    ],
+    "roundness": 0.52,
+    "radius": 0.5,
+    "segments": 36
    }
   ]
  },
@@ -234,7 +256,8 @@
    "roughness": 0.62,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   },
   "metal": {
    "baseColor": [
@@ -279,10 +302,18 @@
     0.44,
     0.42
    ],
-   "roughness": 0.92,
+   "roughness": 0.88,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "materialClass": "fabric",
+   "surfacePattern": "linen",
+   "sheen": 0.38,
+   "sheenColor": [
+    0.76,
+    0.72,
+    0.65
+   ]
   },
   "accent": {
    "baseColor": [
@@ -290,10 +321,18 @@
     0.2,
     0.09
    ],
-   "roughness": 0.5,
+   "roughness": 0.88,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "materialClass": "fabric",
+   "surfacePattern": "linen",
+   "sheen": 0.38,
+   "sheenColor": [
+    0.76,
+    0.72,
+    0.65
+   ]
   },
   "foliage": {
    "baseColor": [

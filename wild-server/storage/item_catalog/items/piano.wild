@@ -20,7 +20,8 @@
      1.07,
      -0.1
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.085
    },
    {
     "type": "primitive",
@@ -36,7 +37,8 @@
      1.425,
      -0.08
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0051
    },
    {
     "type": "primitive",
@@ -52,7 +54,8 @@
      0.655,
      0.315
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0153
    },
    {
     "type": "primitive",
@@ -68,7 +71,8 @@
      0.708,
      0.315
     ],
-    "material": "accent"
+    "material": "accent",
+    "bevel": 0.00272
    },
    {
     "type": "primitive",
@@ -84,7 +88,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -100,7 +105,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -116,7 +122,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -132,7 +139,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -148,7 +156,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -164,7 +173,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -180,7 +190,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -196,7 +207,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -212,7 +224,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -228,7 +241,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -244,7 +258,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -260,7 +275,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -276,7 +292,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -292,7 +309,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -308,7 +326,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -324,7 +343,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -340,7 +360,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -356,7 +377,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -372,7 +394,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -388,7 +411,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -404,7 +428,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -420,7 +445,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -436,7 +462,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -452,7 +479,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -468,7 +496,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -484,7 +513,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -500,7 +530,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -516,7 +547,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -532,7 +564,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -548,7 +581,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -564,7 +598,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -580,7 +615,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -596,7 +632,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -612,7 +649,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -628,7 +666,8 @@
      0.724,
      0.295
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.00238
    },
    {
     "type": "primitive",
@@ -644,7 +683,8 @@
      0.305,
      -0.1
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.017
    },
    {
     "type": "primitive",
@@ -660,7 +700,8 @@
      0.305,
      -0.1
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.017
    },
    {
     "type": "primitive",
@@ -676,7 +717,8 @@
      0.02,
      0.165
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.0034
    },
    {
     "type": "primitive",
@@ -692,7 +734,8 @@
      0.02,
      0.165
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.0034
    },
    {
     "type": "primitive",
@@ -708,7 +751,8 @@
      0.02,
      0.165
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.0034
    }
   ]
  },
@@ -722,7 +766,8 @@
    "roughness": 0.62,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   },
   "metal": {
    "baseColor": [
@@ -733,7 +778,10 @@
    "roughness": 0.32,
    "metallic": 0.8,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "metal",
+   "surfacePattern": "brushed",
+   "anisotropy": 0.38
   },
   "glass": {
    "baseColor": [

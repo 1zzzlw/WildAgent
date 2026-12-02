@@ -25,7 +25,8 @@
      0.0,
      -0.04,
      0.0
-    ]
+    ],
+    "bevel": 0.00595
    },
    {
     "type": "primitive",
@@ -46,7 +47,8 @@
      0.0,
      -0.02,
      0.0
-    ]
+    ],
+    "bevel": 0.00595
    },
    {
     "type": "primitive",
@@ -67,7 +69,8 @@
      0.0,
      0.0,
      0.0
-    ]
+    ],
+    "bevel": 0.00595
    },
    {
     "type": "primitive",
@@ -88,7 +91,8 @@
      0.0,
      0.02,
      0.0
-    ]
+    ],
+    "bevel": 0.00595
    },
    {
     "type": "primitive",
@@ -109,7 +113,8 @@
      0.0,
      0.04,
      0.0
-    ]
+    ],
+    "bevel": 0.00595
    }
   ]
  },
@@ -123,7 +128,8 @@
    "roughness": 0.62,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   },
   "metal": {
    "baseColor": [

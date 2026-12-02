@@ -155,9 +155,11 @@ _COMPONENT_RULES: dict[str, str] = {
         "initialFloor 可选（默认 0）\n"
         "- position 是**当前停靠层的轿厢地板中心** [x, 该层地面标高, z]；轿厢尺寸必须小于井道净空，"
         "height 必须小于 floorHeight（编译器会自动压缩到 floorHeight-0.15 以内）\n"
-        "- floorHeight 与建筑层高一致（如 3.3），floorCount 是井道跨越的层数（含底层）\n"
-        "- 井道围合由 wall_core_* 墙体表达（若骨架已有核心筒则复用），本组件不生成井壁；"
-        "入口朝世界 +Z；编译器生成开放轿厢、对开层门、各层呼梯按钮与轿内选层/开关门按钮。\n"
+        "- floorHeight 与建筑层高一致（如 3.3），floorCount 是停靠层数（含底层）。"
+        "层高不等时，可用 floorOffsets 从 0 起逐层记录相对井道底层的标高，长度等于 floorCount。\n"
+        "- 井道围合由 wall_core_* 墙体表达（若骨架已有核心筒则复用）；"
+        "shaftStyle='panoramic' 可在井道两侧生成玻璃面板及框架。"
+        "入口朝世界 +Z；编译器生成轿厢、对开层门、各层呼梯按钮与轿内选层/开关门按钮。\n"
         "- 入口墙可用 landingWalls 逐层指定，墙沿 X 轴且位于 position.z+depth/2+0.08；自动开洞。"
         "上层楼板必须为井道留洞，不能用实心楼板穿过轿厢行程。\n"
         "- 点击楼层按钮到对应层，先关门再行驶，停稳后开门；轿厢本体不触发楼层循环。\n"
@@ -452,6 +454,8 @@ COMPONENT_REGISTRY: dict[str, ComponentConfig] = {
         ],
         optional_fields=[
             "initialFloor",
+            "floorOffsets",
+            "shaftStyle",
             "material",
             "frameMaterial",
             "doorMaterial",

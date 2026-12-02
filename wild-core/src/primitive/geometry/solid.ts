@@ -285,10 +285,13 @@ function sweep(s: SolidParams): Tri[] {
 }
 export function buildSolid(s: SolidParams): MeshData[] {
   if (s.scale?.some(v => !Number.isFinite(v) || v <= 0)) throw Error('solid scale must be positive');
+  if (s.smoothAngle !== undefined && (!Number.isFinite(s.smoothAngle) || s.smoothAngle < 0 || s.smoothAngle > 1.57)) {
+    throw Error('solid.smoothAngle 必须在 0～1.57 弧度之间');
+  }
   const ts = validateTriangles(shapeTriangles(s));
   return trianglesToMeshes(ts, s.material, {
     position: s.position ?? [0, 0, 0],
     rotation: s.rotation ?? [0, 0, 0],
     scale: s.scale ?? [1, 1, 1]
-  });
+  }, s.smoothAngle);
 }

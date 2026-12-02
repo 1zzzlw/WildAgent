@@ -20,7 +20,8 @@
      0.415,
      0.0
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0306
    },
    {
     "type": "primitive",
@@ -36,7 +37,8 @@
      0.249,
      0.045
     ],
-    "material": "accent"
+    "material": "accent",
+    "bevel": 0.0153
    },
    {
     "type": "primitive",
@@ -52,7 +54,8 @@
      0.81,
      0.0
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.00765
    },
    {
     "type": "primitive",
@@ -68,7 +71,8 @@
      0.415,
      0.036
     ],
-    "material": "stone"
+    "material": "stone",
+    "bevel": 0.0102
    },
    {
     "type": "primitive",
@@ -84,7 +88,8 @@
      0.415,
      0.036
     ],
-    "material": "stone"
+    "material": "stone",
+    "bevel": 0.0102
    }
   ]
  },
@@ -98,7 +103,8 @@
    "roughness": 0.62,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   },
   "metal": {
    "baseColor": [
@@ -135,7 +141,9 @@
    "roughness": 0.78,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "mineral",
+   "surfacePattern": "quartz"
   },
   "fabric": {
    "baseColor": [

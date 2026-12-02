@@ -87,7 +87,7 @@
     "id": "wheel_0_0",
     "shape": "cylinder",
     "height": 0.02,
-    "segments": 12,
+    "segments": 28,
     "position": [
      -0.815,
      0.035,
@@ -106,7 +106,7 @@
     "id": "wheel_0_1",
     "shape": "cylinder",
     "height": 0.02,
-    "segments": 12,
+    "segments": 28,
     "position": [
      -0.815,
      0.035,
@@ -201,7 +201,7 @@
     "id": "wheel_1_0",
     "shape": "cylinder",
     "height": 0.02,
-    "segments": 12,
+    "segments": 28,
     "position": [
      0.815,
      0.035,
@@ -220,7 +220,7 @@
     "id": "wheel_1_1",
     "shape": "cylinder",
     "height": 0.02,
-    "segments": 12,
+    "segments": 28,
     "position": [
      0.815,
      0.035,
@@ -239,7 +239,7 @@
     "id": "bar_0",
     "shape": "cylinder",
     "height": 1.63,
-    "segments": 10,
+    "segments": 28,
     "position": [
      0.0,
      0.55,
@@ -258,7 +258,7 @@
     "id": "bar_1",
     "shape": "cylinder",
     "height": 1.63,
-    "segments": 10,
+    "segments": 28,
     "position": [
      0.0,
      0.65,
@@ -277,7 +277,7 @@
     "id": "bar_2",
     "shape": "cylinder",
     "height": 1.63,
-    "segments": 10,
+    "segments": 28,
     "position": [
      0.0,
      0.75,
@@ -296,7 +296,7 @@
     "id": "bar_3",
     "shape": "cylinder",
     "height": 1.63,
-    "segments": 10,
+    "segments": 28,
     "position": [
      0.0,
      0.85,
@@ -315,7 +315,7 @@
     "id": "bar_4",
     "shape": "cylinder",
     "height": 1.63,
-    "segments": 10,
+    "segments": 28,
     "position": [
      0.0,
      0.95,
@@ -334,7 +334,7 @@
     "id": "top_bar",
     "shape": "cylinder",
     "height": 1.67,
-    "segments": 10,
+    "segments": 28,
     "position": [
      0.0,
      1.03,
@@ -371,7 +371,10 @@
    "roughness": 0.32,
    "metallic": 0.8,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "metal",
+   "surfacePattern": "brushed",
+   "anisotropy": 0.38
   },
   "glass": {
    "baseColor": [

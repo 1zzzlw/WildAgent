@@ -39,7 +39,7 @@
     "id": "soundhole",
     "shape": "cylinder",
     "height": 0.01,
-    "segments": 20,
+    "segments": 28,
     "position": [
      0.0,
      0.162,
@@ -67,7 +67,8 @@
      0.622,
      0.012
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.00476
    },
    {
     "type": "primitive",
@@ -83,7 +84,8 @@
      0.902,
      0.012
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.00408
    },
    {
     "type": "primitive",
@@ -99,7 +101,8 @@
      0.062,
      0.045
     ],
-    "material": "accent"
+    "material": "accent",
+    "bevel": 0.00238
    }
   ]
  },
@@ -113,7 +116,8 @@
    "roughness": 0.62,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   },
   "metal": {
    "baseColor": [

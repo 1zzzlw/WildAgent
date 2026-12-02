@@ -1,12 +1,12 @@
-import type { StairParams, MeshData } from '../types';
+import type { StairParams, MeshData, Vec3 } from '../types';
 import { indexTriList } from './mesh-helper';
+import { buildBeam } from './beam';
 
 export function buildStair(params: StairParams): MeshData[] {
   const { from, to, stepCount, stepDepth, stepHeight, width, material } = params;
   const count = stepCount || 10;
   const sDepth = stepDepth || 0.3;
   const sHeight = stepHeight || 0.18;
-  const hw = width / 2;
 
   const dx = (to[0] - from[0]) / count;
   const dz = (to[2] - from[2]) / count;
@@ -33,6 +33,38 @@ export function buildStair(params: StairParams): MeshData[] {
       },
       materialRef: material || 'default'
     });
+  }
+
+  const run = Math.hypot(dirX, dirZ);
+  if (run > .001 && (params.stringerDepth || params.handrailHeight)) {
+    const place = (progress: number, offset: number, y: number): Vec3 => [
+      from[0] + dirX * progress - dirZ / run * offset, y, from[2] + dirZ * progress + dirX / run * offset,
+    ];
+    const addBeam = (a: Vec3, b: Vec3, w: number, h: number, crossSection: 'rect' | 'circular') => {
+      meshes.push(...buildBeam({ id: params.id, type: 'beam', from: a, to: b, width: w, height: h, crossSection, material }));
+    };
+    for (const side of [-1, 1]) {
+      const stringer = params.stringerDepth;
+      if (stringer) {
+        const offset = side * width * .32;
+        const lower = from[1] - stringer / 2;
+        addBeam(place(0, offset, lower), place(1, offset, lower + sHeight * count), width * .13, stringer, 'rect');
+      }
+      const rail = params.handrailHeight;
+      if (!rail) continue;
+      const offset = side * width * .44;
+      const postInterval = Math.max(1, Math.floor(.85 * count / run));
+      const posts: Vec3[] = [];
+      for (let step = 0; step < count; step++) {
+        if (step % postInterval !== 0 && step !== count - 1) continue;
+        const progress = (step + .5) / count;
+        const y = from[1] + (step + 1) * sHeight;
+        const top = place(progress, offset, y + rail);
+        addBeam(place(progress, offset, y), top, .038, .038, 'circular');
+        posts.push(top);
+      }
+      if (posts.length > 1) addBeam(posts[0]!, posts.at(-1)!, .058, .058, 'circular');
+    }
   }
 
   return meshes;

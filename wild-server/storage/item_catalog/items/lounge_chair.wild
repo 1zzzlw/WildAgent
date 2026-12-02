@@ -11,7 +11,7 @@
     "id": "leg_0",
     "shape": "cylinder",
     "height": 0.14,
-    "segments": 12,
+    "segments": 28,
     "position": [
      -0.3,
      0.07,
@@ -25,7 +25,7 @@
     "id": "leg_1",
     "shape": "cylinder",
     "height": 0.14,
-    "segments": 12,
+    "segments": 28,
     "position": [
      0.3,
      0.07,
@@ -39,7 +39,7 @@
     "id": "leg_2",
     "shape": "cylinder",
     "height": 0.14,
-    "segments": 12,
+    "segments": 28,
     "position": [
      -0.3,
      0.07,
@@ -53,7 +53,7 @@
     "id": "leg_3",
     "shape": "cylinder",
     "height": 0.14,
-    "segments": 12,
+    "segments": 28,
     "position": [
      0.3,
      0.07,
@@ -81,7 +81,8 @@
      0.06,
      0.0,
      0.0
-    ]
+    ],
+    "bevel": 0.054
    },
    {
     "type": "primitive",
@@ -102,7 +103,8 @@
      0.2,
      0.0,
      0.0
-    ]
+    ],
+    "bevel": 0.054
    },
    {
     "type": "primitive",
@@ -118,7 +120,8 @@
      0.34,
      0.0435
     ],
-    "material": "fabric"
+    "material": "fabric",
+    "bevel": 0.045
    },
    {
     "type": "primitive",
@@ -134,7 +137,8 @@
      0.34,
      0.0435
     ],
-    "material": "fabric"
+    "material": "fabric",
+    "bevel": 0.045
    }
   ]
  },
@@ -148,7 +152,8 @@
    "roughness": 0.62,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   },
   "metal": {
    "baseColor": [
@@ -193,10 +198,18 @@
     0.44,
     0.42
    ],
-   "roughness": 0.92,
+   "roughness": 0.88,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "materialClass": "fabric",
+   "surfacePattern": "linen",
+   "sheen": 0.38,
+   "sheenColor": [
+    0.76,
+    0.72,
+    0.65
+   ]
   },
   "accent": {
    "baseColor": [

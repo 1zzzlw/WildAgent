@@ -1,8 +1,10 @@
-import type { BeamParams, MeshData } from '../types';
+import type { BeamParams, MeshData, Vec3 } from '../types';
 import { generateArchitecturalSurfaceAttributes, indexTriList, stripToTriList } from './mesh-helper';
 import { evalCurve, createBoxGeometry } from './wall';
+import { buildSolid } from './solid';
 
 export function buildBeam(params: BeamParams, metricUVs = false): MeshData[] {
+  if (params.wallThickness !== undefined) return buildHollowSection(params, params.wallThickness);
   const meshes = buildBeamGeometry(params);
   if (!metricUVs) return meshes;
   for (const mesh of meshes) {
@@ -21,6 +23,28 @@ export function buildBeam(params: BeamParams, metricUVs = false): MeshData[] {
     }
   }
   return meshes;
+}
+
+function buildHollowSection(params: BeamParams, thickness: number): MeshData[] {
+  const { id, from, to, crossSection, width, height, material, curve } = params;
+  const shortest = crossSection === 'circular' ? width : Math.min(width, height);
+  if (crossSection === 'i-beam' || !(thickness > 0 && thickness * 2 < shortest)) {
+    throw new Error('wallThickness 必须小于圆管或矩形管截面净宽的一半');
+  }
+  const ring = (inset: number): Array<[number, number]> => {
+    const w = width / 2 - inset, h = height / 2 - inset;
+    if (crossSection === 'rect') return [[-w, -h], [w, -h], [w, h], [-w, h]];
+    return Array.from({ length: 32 }, (_, i) => {
+      const angle = i * Math.PI / 16;
+      return [Math.cos(angle) * w, Math.sin(angle) * w];
+    });
+  };
+  let path: Vec3[] = [from, to];
+  if (curve) {
+    const samples = evalCurve(from, to, curve);
+    path = samples.map(([x, z], index) => [x, from[1] + (to[1] - from[1]) * index / Math.max(1, samples.length - 1), z]);
+  }
+  return buildSolid({ id, type: 'solid', kind: 'sweep', path, profile: { outer: ring(0), holes: [ring(thickness)] }, material });
 }
 
 function buildBeamGeometry(params: BeamParams): MeshData[] {

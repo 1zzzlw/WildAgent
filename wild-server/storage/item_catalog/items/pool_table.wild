@@ -20,7 +20,8 @@
      0.36,
      -1.57
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0272
    },
    {
     "type": "primitive",
@@ -36,7 +37,8 @@
      0.36,
      -1.57
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0272
    },
    {
     "type": "primitive",
@@ -52,7 +54,8 @@
      0.36,
      1.57
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0272
    },
    {
     "type": "primitive",
@@ -68,7 +71,8 @@
      0.36,
      1.57
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0272
    },
    {
     "type": "primitive",
@@ -84,7 +88,8 @@
      0.77,
      0.0
     ],
-    "material": "accent"
+    "material": "accent",
+    "bevel": 0.017
    },
    {
     "type": "primitive",
@@ -100,7 +105,8 @@
      0.85,
      0.0
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0102
    },
    {
     "type": "primitive",
@@ -116,7 +122,8 @@
      0.85,
      0.0
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0102
    },
    {
     "type": "primitive",
@@ -132,7 +139,8 @@
      0.85,
      1.69
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0102
    },
    {
     "type": "primitive",
@@ -148,14 +156,15 @@
      0.85,
      -1.69
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0102
    },
    {
     "type": "primitive",
     "id": "pocket_0",
     "shape": "cylinder",
     "height": 0.07,
-    "segments": 14,
+    "segments": 28,
     "position": [
      -1.0128,
      0.86,
@@ -169,7 +178,7 @@
     "id": "pocket_1",
     "shape": "cylinder",
     "height": 0.07,
-    "segments": 14,
+    "segments": 28,
     "position": [
      1.0128,
      0.86,
@@ -183,7 +192,7 @@
     "id": "pocket_2",
     "shape": "cylinder",
     "height": 0.07,
-    "segments": 14,
+    "segments": 28,
     "position": [
      -1.0128,
      0.86,
@@ -197,7 +206,7 @@
     "id": "pocket_3",
     "shape": "cylinder",
     "height": 0.07,
-    "segments": 14,
+    "segments": 28,
     "position": [
      1.0128,
      0.86,
@@ -211,7 +220,7 @@
     "id": "pocket_4",
     "shape": "cylinder",
     "height": 0.07,
-    "segments": 14,
+    "segments": 28,
     "position": [
      -1.0128,
      0.86,
@@ -225,7 +234,7 @@
     "id": "pocket_5",
     "shape": "cylinder",
     "height": 0.07,
-    "segments": 14,
+    "segments": 28,
     "position": [
      1.0128,
      0.86,
@@ -246,7 +255,8 @@
    "roughness": 0.62,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   },
   "metal": {
    "baseColor": [
@@ -257,7 +267,10 @@
    "roughness": 0.32,
    "metallic": 0.8,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "metal",
+   "surfacePattern": "brushed",
+   "anisotropy": 0.38
   },
   "glass": {
    "baseColor": [

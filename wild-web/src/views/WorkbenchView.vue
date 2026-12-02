@@ -43,7 +43,7 @@ import { agentBridge } from '../agent/agentBridge'
 import LoginGate from '../components/auth/LoginGate.vue'
 import { useAuthStore } from '../stores/authStore'
 import { usePresenceStore } from '../extensions/presence/store'
-import { isGuestPanel, useUIStore, PANEL_IDS } from '../stores/uiStore'
+import { isGuestPanel, useUIStore, PANEL_SHORTCUTS } from '../stores/uiStore'
 import { useSceneStore } from '../stores/sceneStore'
 import { useHistoryStore } from '../stores/historyStore'
 import { useWorkspaceStore } from '../stores/workspaceStore'
@@ -178,7 +178,11 @@ async function handleKeydown(event: KeyboardEvent) {
     if (entry && !await scene.restoreBlueprint(redo ? entry.after : entry.before)) history.currentIndex = previousIndex
     return
   }
-  if (event.altKey && /^[1-9]$/.test(event.key)) { event.preventDefault(); ui.openPanel(PANEL_IDS[Number(event.key)-1]!); return }
+  if (event.altKey && /^[1-9]$/.test(event.key)) {
+    const panel = PANEL_SHORTCUTS[Number(event.key) - 1]
+    if (panel) { event.preventDefault(); ui.openPanel(panel) }
+    return
+  }
   if (!modifier && event.key.toLowerCase() === 'f') {
     event.preventDefault()
     if (event.shiftKey) ui.viewportFocused = !ui.viewportFocused

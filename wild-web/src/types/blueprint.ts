@@ -176,6 +176,8 @@ export interface EditorGroup {
   elements: string[]
   /** 编辑器语义；不参与 wild-core 几何重建。 */
   kind?: 'item'
+  /** 平面所属标高相对首个部件中心的偏移，随部件升降。 */
+  planeOffset?: number
   /** 物品目录中的来源 id，便于整体编辑和后续替换。 */
   sourceItemId?: string
 }

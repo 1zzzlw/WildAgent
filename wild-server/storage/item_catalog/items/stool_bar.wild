@@ -11,7 +11,7 @@
     "id": "leg_0",
     "shape": "cylinder",
     "height": 0.72,
-    "segments": 12,
+    "segments": 28,
     "position": [
      -0.15,
      0.36,
@@ -25,7 +25,7 @@
     "id": "leg_1",
     "shape": "cylinder",
     "height": 0.72,
-    "segments": 12,
+    "segments": 28,
     "position": [
      0.15,
      0.36,
@@ -39,7 +39,7 @@
     "id": "leg_2",
     "shape": "cylinder",
     "height": 0.72,
-    "segments": 12,
+    "segments": 28,
     "position": [
      -0.15,
      0.36,
@@ -53,7 +53,7 @@
     "id": "leg_3",
     "shape": "cylinder",
     "height": 0.72,
-    "segments": 12,
+    "segments": 28,
     "position": [
      0.15,
      0.36,
@@ -67,7 +67,7 @@
     "id": "top",
     "shape": "cylinder",
     "height": 0.06,
-    "segments": 24,
+    "segments": 28,
     "position": [
      0.0,
      0.75,
@@ -81,7 +81,7 @@
     "id": "ring",
     "shape": "cylinder",
     "height": 0.02,
-    "segments": 16,
+    "segments": 28,
     "position": [
      0.0,
      0.26,
@@ -103,7 +103,8 @@
    "roughness": 0.62,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   },
   "metal": {
    "baseColor": [
@@ -114,7 +115,10 @@
    "roughness": 0.32,
    "metallic": 0.8,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "metal",
+   "surfacePattern": "brushed",
+   "anisotropy": 0.38
   },
   "glass": {
    "baseColor": [

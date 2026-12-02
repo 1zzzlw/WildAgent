@@ -11,7 +11,7 @@
     "id": "clump_0",
     "shape": "sphere",
     "radius": 0.42,
-    "segments": 16,
+    "segments": 24,
     "position": [
      -1.155,
      0.4284,
@@ -24,7 +24,7 @@
     "id": "clump_1",
     "shape": "sphere",
     "radius": 0.5,
-    "segments": 16,
+    "segments": 24,
     "position": [
      -0.555,
      0.502,
@@ -37,7 +37,7 @@
     "id": "clump_2",
     "shape": "sphere",
     "radius": 0.52,
-    "segments": 16,
+    "segments": 24,
     "position": [
      0.095,
      0.5204,
@@ -50,7 +50,7 @@
     "id": "clump_3",
     "shape": "sphere",
     "radius": 0.45,
-    "segments": 16,
+    "segments": 24,
     "position": [
      0.745,
      0.456,
@@ -63,7 +63,7 @@
     "id": "clump_4",
     "shape": "sphere",
     "radius": 0.36,
-    "segments": 16,
+    "segments": 24,
     "position": [
      1.215,
      0.3732,

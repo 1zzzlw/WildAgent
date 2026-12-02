@@ -20,7 +20,8 @@
      0.045,
      -0.04
     ],
-    "material": "accent"
+    "material": "accent",
+    "bevel": 0.0153
    },
    {
     "type": "primitive",
@@ -36,7 +37,8 @@
      0.39,
      -0.02
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.085
    },
    {
     "type": "primitive",
@@ -52,7 +54,8 @@
      0.71,
      -0.01
     ],
-    "material": "stone"
+    "material": "stone",
+    "bevel": 0.0068
    },
    {
     "type": "primitive",
@@ -68,7 +71,8 @@
      0.606,
      0.305
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0034
    },
    {
     "type": "primitive",
@@ -84,7 +88,8 @@
      0.306,
      0.305
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0034
    },
    {
     "type": "primitive",
@@ -100,7 +105,8 @@
      0.3578,
      0.325
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.006
    },
    {
     "type": "primitive",
@@ -116,7 +122,8 @@
      0.306,
      0.305
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0034
    },
    {
     "type": "primitive",
@@ -132,7 +139,8 @@
      0.3578,
      0.325
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.006
    },
    {
     "type": "primitive",
@@ -148,7 +156,8 @@
      0.306,
      0.305
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0034
    },
    {
     "type": "primitive",
@@ -164,7 +173,76 @@
      0.3578,
      0.325
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.006
+   },
+   {
+    "type": "primitive",
+    "shape": "box",
+    "id": "drawer_0_inset",
+    "dimensions": [
+     1.85156,
+     0.12956,
+     0.00356
+    ],
+    "position": [
+     0,
+     0.606,
+     0.31628
+    ],
+    "material": "wood_inset",
+    "bevel": 0.00156
+   },
+   {
+    "type": "primitive",
+    "shape": "box",
+    "id": "door_0_inset",
+    "dimensions": [
+     0.54584,
+     0.33784,
+     0.00927
+    ],
+    "position": [
+     -0.63,
+     0.306,
+     0.31834
+    ],
+    "material": "wood_inset",
+    "bevel": 0.00408
+   },
+   {
+    "type": "primitive",
+    "shape": "box",
+    "id": "door_1_inset",
+    "dimensions": [
+     0.54584,
+     0.33784,
+     0.00927
+    ],
+    "position": [
+     0,
+     0.306,
+     0.31834
+    ],
+    "material": "wood_inset",
+    "bevel": 0.00408
+   },
+   {
+    "type": "primitive",
+    "shape": "box",
+    "id": "door_2_inset",
+    "dimensions": [
+     0.54584,
+     0.33784,
+     0.00927
+    ],
+    "position": [
+     0.63,
+     0.306,
+     0.31834
+    ],
+    "material": "wood_inset",
+    "bevel": 0.00408
    }
   ]
  },
@@ -178,7 +256,8 @@
    "roughness": 0.62,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   },
   "metal": {
    "baseColor": [
@@ -189,7 +268,10 @@
    "roughness": 0.32,
    "metallic": 0.8,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "metal",
+   "surfacePattern": "brushed",
+   "anisotropy": 0.38
   },
   "glass": {
    "baseColor": [
@@ -215,7 +297,9 @@
    "roughness": 0.78,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "mineral",
+   "surfacePattern": "quartz"
   },
   "fabric": {
    "baseColor": [
@@ -277,6 +361,18 @@
    "metallic": 0.0,
    "albedo": 1.0,
    "lightingCondition": "D65_noon"
+  },
+  "wood_inset": {
+   "baseColor": [
+    0.4956,
+    0.3068,
+    0.1652
+   ],
+   "roughness": 0.62,
+   "metallic": 0,
+   "albedo": 1,
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   }
  },
  "behaviors": {}

@@ -11,7 +11,7 @@
     "id": "body",
     "shape": "cylinder",
     "height": 0.62,
-    "segments": 18,
+    "segments": 28,
     "position": [
      0.0,
      0.31,
@@ -25,7 +25,7 @@
     "id": "cap",
     "shape": "cylinder",
     "height": 0.06,
-    "segments": 18,
+    "segments": 28,
     "position": [
      0.0,
      0.65,
@@ -40,7 +40,7 @@
     "id": "top",
     "shape": "sphere",
     "radius": 0.07,
-    "segments": 14,
+    "segments": 24,
     "position": [
      0.0,
      0.72,
@@ -53,7 +53,7 @@
     "id": "outlet_0",
     "shape": "cylinder",
     "height": 0.1,
-    "segments": 12,
+    "segments": 28,
     "position": [
      -0.14,
      0.48,
@@ -72,7 +72,7 @@
     "id": "outlet_1",
     "shape": "cylinder",
     "height": 0.1,
-    "segments": 12,
+    "segments": 28,
     "position": [
      0.14,
      0.48,
@@ -91,7 +91,7 @@
     "id": "base",
     "shape": "cylinder",
     "height": 0.05,
-    "segments": 18,
+    "segments": 28,
     "position": [
      0.0,
      0.025,
@@ -123,7 +123,10 @@
    "roughness": 0.32,
    "metallic": 0.8,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "metal",
+   "surfacePattern": "brushed",
+   "anisotropy": 0.38
   },
   "glass": {
    "baseColor": [

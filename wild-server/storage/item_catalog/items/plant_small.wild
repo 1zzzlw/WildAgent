@@ -11,7 +11,7 @@
     "id": "pot",
     "shape": "cylinder",
     "height": 0.18,
-    "segments": 18,
+    "segments": 28,
     "position": [
      -0.0155,
      0.09,
@@ -285,7 +285,9 @@
    "roughness": 0.78,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "mineral",
+   "surfacePattern": "quartz"
   },
   "fabric": {
    "baseColor": [

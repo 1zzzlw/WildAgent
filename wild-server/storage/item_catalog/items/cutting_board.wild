@@ -20,7 +20,8 @@
      0.016,
      0.0
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.00544
    },
    {
     "type": "primitive",
@@ -36,7 +37,8 @@
      0.042,
      0.19
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0034
    }
   ]
  },
@@ -50,7 +52,8 @@
    "roughness": 0.62,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   },
   "metal": {
    "baseColor": [

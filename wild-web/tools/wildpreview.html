@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>WILD 预览</title>
+<body style="margin:0">
+<script type="module">
+import { reconstructEntity, compileBlueprintComponents } from 'wild-core'
+import * as THREE from 'three'
+
+const W = 1280, H = 720
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+renderer.setSize(W, H)
+renderer.setPixelRatio(1)
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
+renderer.toneMapping = THREE.ACESFilmicToneMapping
+renderer.toneMappingExposure = 1.05
+renderer.outputColorSpace = THREE.SRGBColorSpace
+document.body.appendChild(renderer.domElement)
+
+const scene = new THREE.Scene()
+scene.background = new THREE.Color(0x9fb4c8)
+const camera = new THREE.PerspectiveCamera(45, W / H, 0.1, 3000)
+
+const hemi = new THREE.HemisphereLight(0xdfeaf5, 0x5b5f57, 1.5)
+scene.add(hemi)
+const sun = new THREE.DirectionalLight(0xfff2dd, 2.4)
+sun.position.set(60, 90, 40)
+sun.castShadow = true
+sun.shadow.mapSize.set(2048, 2048)
+sun.shadow.bias = -0.0006
+scene.add(sun)
+scene.add(sun.target)
+const fill = new THREE.DirectionalLight(0xbfd6ee, 0.5)
+fill.position.set(-60, 40, -70)
+scene.add(fill)
+
+function toMaterial(p) {
+  const base = new THREE.Color(p.baseColor[0], p.baseColor[1], p.baseColor[2])
+  base.convertSRGBToLinear()
+  const isGlass = p.materialClass === 'glass' && p.transmission > 0
+  if (isGlass) {
+    return new THREE.MeshPhysicalMaterial({ color: base, roughness: Math.min(0.35, p.roughness + 0.1), metalness: 0,
+      transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.2 })
+  }
+  return new THREE.MeshStandardMaterial({ color: base, roughness: p.roughness, metalness: p.metallic,
+    side: THREE.DoubleSide, emissive: p.emissive ? new THREE.Color(p.emissive[0], p.emissive[1], p.emissive[2]) : 0x000000 })
+}
+
+let group = null
+window.build = async (bp) => {
+  const compiled = compileBlueprintComponents(bp)
+  const entity = await reconstructEntity(compiled.blueprint)
+  if (group) { scene.remove(group); group = null }
+  group = new THREE.Group()
+  const materials = {}
+  entity.meshes.forEach((mesh, i) => { if (!(mesh.materialRef in materials)) materials[mesh.materialRef] = toMaterial(entity.materialParams[i]) })
+  let tris = 0
+  for (const mesh of entity.meshes) {
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(mesh.geometry, 3))
+    if (mesh.normals) geo.setAttribute('normal', new THREE.BufferAttribute(mesh.normals, 3))
+    else geo.computeVertexNormals()
+    if (mesh.uvs) geo.setAttribute('uv', new THREE.BufferAttribute(mesh.uvs, 2))
+    if (mesh.indices) geo.setIndex(new THREE.BufferAttribute(mesh.indices, 1))
+    const m = new THREE.Mesh(geo, materials[mesh.materialRef] || new THREE.MeshStandardMaterial({ color: 0x888888 }))
+    m.position.fromArray(mesh.transform.position)
+    m.rotation.set(mesh.transform.rotation[0], mesh.transform.rotation[1], mesh.transform.rotation[2])
+    m.scale.fromArray(mesh.transform.scale)
+    m.castShadow = true
+    m.receiveShadow = true
+    group.add(m)
+    tris += (mesh.indices ? mesh.indices.length : mesh.geometry.length / 3) / 3
+  }
+  scene.add(group)
+  const bb = entity.boundingBox
+  const center = new THREE.Vector3((bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2, (bb.min[2] + bb.max[2]) / 2)
+  const size = Math.max(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2])
+  const d = size * 0.85
+  sun.target.position.copy(center)
+  sun.shadow.camera.left = -d; sun.shadow.camera.right = d
+  sun.shadow.camera.top = d; sun.shadow.camera.bottom = -d
+  sun.shadow.camera.near = 1; sun.shadow.camera.far = d * 8
+  sun.position.copy(center).add(new THREE.Vector3(d * 0.7, d * 1.2, d * 0.55))
+  sun.shadow.camera.updateProjectionMatrix()
+  window.__bounds = bb
+  return { tris: Math.round(tris), bounds: bb, meshes: entity.meshes.length,
+    warnings: entity.diagnostics.filter(x => x.level === 'warning').length,
+    errors: entity.diagnostics.filter(x => x.level === 'error').length }
+}
+
+window.view = (azimuthDeg, elevDeg, zoom, heightFrac, tx = 0, tz = 0, fov = 45) => {
+  const bb = window.__bounds
+  const cx = (bb.min[0] + bb.max[0]) / 2, cz = (bb.min[2] + bb.max[2]) / 2
+  const h = bb.max[1] - bb.min[1]
+  const w = Math.max(bb.max[0] - bb.min[0], bb.max[2] - bb.min[2])
+  const d = Math.max(w, h * 1.5) * zoom
+  const az = azimuthDeg * Math.PI / 180, el = elevDeg * Math.PI / 180
+  const target = new THREE.Vector3(cx + tx, bb.min[1] + h * heightFrac, cz + tz)
+  camera.fov = fov; camera.updateProjectionMatrix()
+  camera.position.set(target.x + Math.cos(az) * Math.cos(el) * d, target.y + Math.sin(el) * d, target.z + Math.sin(az) * Math.cos(el) * d)
+  camera.lookAt(target)
+  renderer.render(scene, camera)
+  return true
+}
+
+window.interior = (x, y, z, lookX, lookY, lookZ, fov = 60) => {
+  camera.fov = fov; camera.updateProjectionMatrix()
+  camera.position.set(x, y, z)
+  camera.lookAt(lookX, lookY, lookZ)
+  renderer.render(scene, camera)
+  return true
+}
+
+window.grab = (q = 0.92) => renderer.domElement.toDataURL('image/jpeg', q).split(',')[1]
+window.ready = true
+</script></body></html>
+

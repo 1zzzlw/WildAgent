@@ -60,7 +60,16 @@ try {
  await click('button[aria-label="渲染面板"]');console.log('PASS water animation switch persistence in editor');
 
  await panel('场景树');assert.ok(await p.evaluate('document.querySelectorAll(".tree-item").length>100'));
- await panel('构件库');await click('.block-item[title="创建墙体"]');await p.wait('document.querySelector("button[aria-label=属性]")?.getAttribute("aria-pressed")==="true"');
+ await panel('建模工具');
+ await p.evaluate('document.querySelector("[data-modeling-preset=sphere]").closest("details").open=true');
+ await click('[data-modeling-preset=sphere]');
+ const placeAt=await p.evaluate('(()=>{const r=document.querySelector(".canvas-viewport canvas").getBoundingClientRect();return {x:r.left+r.width*.7,y:r.top+r.height*.7}})()');
+ await p.send('Input.dispatchMouseEvent',{type:'mouseMoved',...placeAt});
+ await p.wait('document.querySelector(".placement-hint")?.textContent.includes("单击放置；Esc")');
+ await p.send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...placeAt});
+ await p.send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...placeAt});
+ await p.wait('!document.querySelector(".placement-hint")?.textContent.includes("通用球体")');
+ await panel('属性');
  await p.wait('!document.querySelector("button[aria-label=撤销]").disabled');
  assert.ok(await p.evaluate('document.querySelector(".property-panel").innerText.includes("基本信息")'));
  await click('button[aria-label="撤销"]');await p.wait('!document.querySelector("button[aria-label=重做]").disabled');

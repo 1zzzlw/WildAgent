@@ -13,16 +13,16 @@
     "ac"
    ],
    "footprint": [
-    1.06,
-    1.0,
-    1.084
+    1.054,
+    1.004,
+    1.097
    ],
    "referenceSize": [
     1.06,
     0.95,
     1.06
    ],
-   "parts": 6,
+   "parts": 18,
    "file": "items/ac_outdoor.wild",
    "sourceItem": "ac-block"
   },
@@ -199,7 +199,7 @@
    ],
    "footprint": [
     1.85,
-    1.17,
+    1.01,
     0.67
    ],
    "referenceSize": [
@@ -222,7 +222,7 @@
    ],
    "footprint": [
     2.36,
-    0.94,
+    0.942,
     1.13
    ],
    "referenceSize": [
@@ -335,7 +335,7 @@
     "bunk"
    ],
    "footprint": [
-    1.0,
+    1.052,
     1.55,
     2.0
    ],
@@ -344,7 +344,7 @@
     1.55,
     2.0
    ],
-   "parts": 16,
+   "parts": 20,
    "file": "items/bunk_bed.wild",
    "sourceItem": "bunkbed"
   },
@@ -381,9 +381,9 @@
     "cactus"
    ],
    "footprint": [
-    0.236,
+    0.239,
     0.38,
-    0.2
+    0.23
    ],
    "referenceSize": [
     0.34,
@@ -404,7 +404,7 @@
     "car"
    ],
    "footprint": [
-    1.97,
+    2.018,
     1.4,
     4.15
    ],
@@ -413,7 +413,7 @@
     1.4,
     1.89
    ],
-   "parts": 11,
+   "parts": 19,
    "file": "items/car_hatchback.wild",
    "sourceItem": "1967-chevrolet-camaro-moa24wsf"
   },
@@ -427,7 +427,7 @@
     "car"
    ],
    "footprint": [
-    2.06,
+    2.108,
     1.62,
     4.82
    ],
@@ -436,7 +436,7 @@
     1.52,
     1.98
    ],
-   "parts": 11,
+   "parts": 19,
    "file": "items/car_sedan.wild",
    "sourceItem": "tesla"
   },
@@ -450,7 +450,7 @@
     "toy"
    ],
    "footprint": [
-    0.27,
+    0.277,
     0.3,
     0.56
    ],
@@ -459,7 +459,7 @@
     0.34,
     0.31
    ],
-   "parts": 7,
+   "parts": 15,
    "file": "items/car_toy.wild",
    "sourceItem": "car-toy"
   },
@@ -475,7 +475,7 @@
    "footprint": [
     1.0,
     0.395,
-    1.052
+    1.05
    ],
    "referenceSize": [
     1.04,
@@ -552,7 +552,7 @@
     2.26,
     0.6
    ],
-   "parts": 6,
+   "parts": 8,
    "file": "items/closet.wild",
    "sourceItem": "closet"
   },
@@ -566,9 +566,9 @@
     "coat"
    ],
    "footprint": [
-    0.33,
+    0.348,
     1.7,
-    0.382
+    0.402
    ],
    "referenceSize": [
     0.33,
@@ -752,16 +752,16 @@
     "bed"
    ],
    "footprint": [
-    1.52,
+    1.664,
     0.71,
-    2.056
+    2.172
    ],
    "referenceSize": [
     1.52,
     0.71,
     2.0
    ],
-   "parts": 13,
+   "parts": 14,
    "file": "items/double_bed.wild",
    "sourceItem": "double-bed"
   },
@@ -784,7 +784,7 @@
     0.73,
     0.61
    ],
-   "parts": 9,
+   "parts": 12,
    "file": "items/dresser.wild",
    "sourceItem": "dresser"
   },
@@ -799,8 +799,8 @@
    ],
    "footprint": [
     1.67,
-    1.05,
-    0.37
+    1.053,
+    0.374
    ],
    "referenceSize": [
     1.79,
@@ -822,8 +822,8 @@
    ],
    "footprint": [
     0.956,
-    2.318,
-    0.723
+    2.316,
+    0.721
    ],
    "referenceSize": [
     0.99,
@@ -869,7 +869,7 @@
    "footprint": [
     0.29,
     0.65,
-    0.315
+    0.313
    ],
    "referenceSize": [
     0.29,
@@ -1050,9 +1050,9 @@
     "fruit"
    ],
    "footprint": [
-    0.38,
+    0.4,
     0.192,
-    0.38
+    0.4
    ],
    "referenceSize": [
     0.39,
@@ -1266,7 +1266,7 @@
     1.09,
     0.77
    ],
-   "parts": 8,
+   "parts": 11,
    "file": "items/kitchen_cabinet.wild",
    "sourceItem": "kitchen-cabinet"
   },
@@ -1289,7 +1289,7 @@
     0.73,
     0.63
    ],
-   "parts": 10,
+   "parts": 14,
    "file": "items/kitchen_counter.wild",
    "sourceItem": "kitchen-counter"
   },
@@ -1419,8 +1419,8 @@
    ],
    "footprint": [
     0.72,
-    0.767,
-    0.833
+    0.757,
+    0.82
    ],
    "referenceSize": [
     0.78,
@@ -1512,7 +1512,7 @@
    ],
    "footprint": [
     0.604,
-    1.042,
+    1.039,
     0.626
    ],
    "referenceSize": [
@@ -1579,9 +1579,9 @@
     "palm"
    ],
    "footprint": [
-    2.1,
-    4.78,
-    1.818
+    2.116,
+    4.792,
+    1.943
    ],
    "referenceSize": [
     0.6,
@@ -1763,9 +1763,9 @@
     "plant"
    ],
    "footprint": [
-    0.289,
-    0.52,
-    0.304
+    0.335,
+    0.523,
+    0.352
    ],
    "referenceSize": [
     0.4,
@@ -1786,8 +1786,8 @@
     "playhouse"
    ],
    "footprint": [
-    0.756,
-    0.532,
+    0.751,
+    0.53,
     0.636
    ],
    "referenceSize": [
@@ -2084,16 +2084,16 @@
     "bed"
    ],
    "footprint": [
-    1.08,
-    0.61,
-    2.195
+    1.156,
+    0.638,
+    2.324
    ],
    "referenceSize": [
     1.08,
     0.6,
     2.14
    ],
-   "parts": 12,
+   "parts": 13,
    "file": "items/single_bed.wild",
    "sourceItem": "single-bed"
   },
@@ -2341,8 +2341,8 @@
    ],
    "footprint": [
     0.78,
-    0.827,
-    1.18
+    0.816,
+    1.169
    ],
    "referenceSize": [
     0.86,
@@ -2457,14 +2457,14 @@
    "footprint": [
     0.4,
     0.742,
-    0.65
+    0.666
    ],
    "referenceSize": [
     0.42,
     0.82,
     0.72
    ],
-   "parts": 6,
+   "parts": 7,
    "file": "items/toilet.wild",
    "sourceItem": "toilet"
   },
@@ -2525,7 +2525,7 @@
    ],
    "footprint": [
     0.9,
-    1.414,
+    1.411,
     2.1
    ],
    "referenceSize": [
@@ -2570,9 +2570,9 @@
     "lamp"
    ],
    "footprint": [
-    0.555,
-    1.41,
-    0.52
+    0.527,
+    1.436,
+    0.556
    ],
    "referenceSize": [
     0.7,

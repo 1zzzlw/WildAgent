@@ -194,9 +194,24 @@ export function validateTriangles(input: Tri[], eps = 1e-7, selfCheck = true): T
 export function trianglesToMeshes(
   ts: Tri[],
   material = 'default',
-  transform?: MeshData['transform']
+  transform?: MeshData['transform'],
+  smoothAngle = 0
 ): MeshData[] {
   const out: MeshData[] = [];
+  const corners = smoothAngle ? new Map<string, Vec3[]>() : undefined;
+  const key = (point: Vec3) => point.map(value => Math.round(value * 1e7)).join(',');
+  const minimumDot = Math.cos(smoothAngle);
+  if (corners) {
+    for (const triangle of ts) {
+      const face = cross(sub(triangle[1], triangle[0]), sub(triangle[2], triangle[0]));
+      for (const point of triangle) {
+        const id = key(point);
+        const adjacent = corners.get(id);
+        if (adjacent) adjacent.push(face);
+        else corners.set(id, [face]);
+      }
+    }
+  }
   for (let start = 0; start < ts.length; start += 12000) {
     const geometry: number[] = [],
       normals: number[] = [];
@@ -204,7 +219,12 @@ export function trianglesToMeshes(
       const n = unit(cross(sub(t[1], t[0]), sub(t[2], t[0])));
       for (const p of t) {
         geometry.push(...p);
-        normals.push(...n);
+        const adjacent = corners?.get(key(p));
+        if (adjacent) {
+          let sum: Vec3 = [0, 0, 0];
+          for (const face of adjacent) if (dot(face, n) >= minimumDot * length(face)) sum = add(sum, face);
+          normals.push(...(length(sum) > 0 ? unit(sum) : n));
+        } else normals.push(...n);
       }
     }
     out.push({

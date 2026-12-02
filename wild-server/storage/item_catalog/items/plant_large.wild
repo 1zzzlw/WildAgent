@@ -11,7 +11,7 @@
     "id": "pot",
     "shape": "cylinder",
     "height": 0.38,
-    "segments": 22,
+    "segments": 28,
     "position": [
      -0.02,
      0.19,
@@ -26,7 +26,7 @@
     "id": "soil",
     "shape": "cylinder",
     "height": 0.02,
-    "segments": 22,
+    "segments": 28,
     "position": [
      -0.02,
      0.37,
@@ -232,7 +232,7 @@
     "id": "foliage_0",
     "shape": "sphere",
     "radius": 0.3,
-    "segments": 16,
+    "segments": 24,
     "position": [
      -0.02,
      1.42,
@@ -245,7 +245,7 @@
     "id": "foliage_1",
     "shape": "sphere",
     "radius": 0.24,
-    "segments": 16,
+    "segments": 24,
     "position": [
      0.2,
      1.28,
@@ -258,7 +258,7 @@
     "id": "foliage_2",
     "shape": "sphere",
     "radius": 0.22,
-    "segments": 16,
+    "segments": 24,
     "position": [
      -0.22,
      1.24,
@@ -278,7 +278,8 @@
    "roughness": 0.62,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   },
   "metal": {
    "baseColor": [
@@ -315,7 +316,9 @@
    "roughness": 0.78,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "mineral",
+   "surfacePattern": "quartz"
   },
   "fabric": {
    "baseColor": [

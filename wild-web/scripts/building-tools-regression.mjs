@@ -21,14 +21,14 @@ try {
     wallThickness: .2, upperLevel: 3, selection: [],
   })
   const apply = (blueprint, operations) => applyPatchToBlueprint(blueprint, { operations })
-  const hit = (entity, id, origin, direction) => {
+  const hit = (entity, id, origin, direction, side = THREE.DoubleSide) => {
     const ray = new THREE.Raycaster(new THREE.Vector3(...origin), new THREE.Vector3(...direction))
     const distances = []
     for (const mesh of entity.meshes.filter(mesh => mesh.elementId === id)) {
       const geometry = new THREE.BufferGeometry()
       geometry.setAttribute('position', new THREE.BufferAttribute(mesh.geometry, 3))
       if (mesh.indices) geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1))
-      const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+      const material = new THREE.MeshBasicMaterial({ side })
       const object = new THREE.Mesh(geometry, material)
       object.position.fromArray(mesh.transform.position)
       object.rotation.set(...mesh.transform.rotation)
@@ -54,6 +54,8 @@ try {
     assert.deepEqual(entity.diagnostics.filter(issue => issue.level === 'error'), [], tool)
     if (tool === 'opening') {
       assert.equal(hit(entity, 'host-wall', [3, 1, 1], [0, 0, -1]), Infinity)
+      assert.equal(hit(entity, 'host-wall', [3, mounted.height - .06, 1], [0, 0, -1]), Infinity)
+      assert.ok(Number.isFinite(hit(entity, 'host-wall', [3.3, mounted.bottom + mounted.height - .03, 1], [0, 0, -1])))
       assert.equal(entity.meshes.some(mesh => mesh.elementId === tool), false)
       assert.ok(entity.hiddenElementIds.includes(tool))
     } else if (tool === 'niche') {
@@ -66,12 +68,63 @@ try {
       assert.equal(hit(entity, 'host-slab', [3, 1, 2], [0, -1, 0]), Infinity)
       assert.ok(Number.isFinite(hit(entity, 'host-slab', [1, 1, 2], [0, -1, 0])))
       assert.throws(() => buildToolOperations(tool, path, tool, context(blueprint)), /不能与已有孔洞重叠/)
+    } else if (tool === 'chimney' || tool === 'pipeCover') {
+      assert.equal(hit(entity, tool + '_front', [3, 4, 2], [0, -1, 0]), Infinity)
+      assert.ok(Number.isFinite(hit(entity, tool + '_front', [3, 1, 3], [0, 0, -1])))
+      assert.equal(Number.isFinite(hit(entity, tool + '_back', [3, 1, 1], [0, 0, 1])), tool === 'chimney')
+    } else if (tool === 'duct' || tool === 'pipe') {
+      const y = 3 - (tool === 'duct' ? .24 : .11) / 2
+      assert.equal(hit(entity, tool, [.5, y, 2], [1, 0, 0]), Infinity, `${tool} 截面必须贯通`)
+      assert.ok(Number.isFinite(hit(entity, tool, [.5, y, 2 + (tool === 'duct' ? .17 : .05)], [1, 0, 0], THREE.FrontSide)))
+    } else if (tool === 'stair') {
+      assert.ok(Number.isFinite(hit(entity, tool, [3, 4, 2.46], [0, -1, 0])), '楼梯净宽内有扶手')
+      assert.equal(hit(entity, tool, [3, 4, 2], [0, -1, 0]) > 2, true, '楼梯中心保留通行净空')
     } else {
       assert.ok(entity.meshes.some(mesh => mesh.elementId === tool || mesh.elementId.startsWith(`${tool}_`)), tool)
     }
   }
   assert.throws(() => buildToolOperations('arc', [[0, 0], [2, 0], [1, 0]], 'bad', context(source)), /同一直线/)
-  console.log(`建模菜单 ${Object.keys(BUILDING_TOOLS).length - 1} 项通过蓝图解析与 Core 重建，墙洞、楼板开孔和壁龛已通过射线验证`)
+  for (const sign of [-1, 1]) {
+    const blueprint = apply(source, buildToolOperations('arc', [[-2, 5], [2, 5], [0, 5 + sign]], 'curve', context(source)))
+    const entity = await reconstructWildEntity(blueprint)
+    assert.ok(Math.abs(hit(entity, 'curve', [0, 4, 5 + sign], [0, -1, 0], THREE.FrontSide) - 1) < 1e-6)
+    assert.ok(Number.isFinite(hit(entity, 'curve', [-2, 1.5, 5 - sign * .6], [0, 0, sign], THREE.FrontSide)))
+  }
+  const storeys = apply(source, [2.85, 6.4].map(y => ({ op: 'add_element', element: createPlanWall(`wall-${y}`, [0, 0], [6, 0], y, 3, .2) })))
+  const at = (blueprint, base) => ({ ...context(blueprint), plan: getFloorPlan(blueprint, base), base })
+  const withLift = apply(storeys, buildToolOperations('elevator', [[2, 2]], 'lift', at(storeys, 2.85)))
+  assert.deepEqual(withLift.geometry.components.find(component => component.id === 'lift').floorOffsets, [0, 2.85, 6.4])
+  for (const y of [0, 2.85, 6.4]) assert.ok(getFloorPlan(withLift, y).items.some(item => item.id === 'lift'))
+  const withGrille = apply(storeys, buildToolOperations('register', [[2, 2]], 'grille', at(storeys, 0)))
+  const grilleParts = withGrille.geometry.elements.filter(element => element.id.startsWith('grille_'))
+  assert.ok(grilleParts.some(element => element.id.startsWith('grille_louver_')))
+  assert.deepEqual(getFloorPlan(withGrille, 0).items.find(item => item.id === 'grille')?.selectionIds, grilleParts.map(element => element.id))
+  assert.ok(!getFloorPlan(withGrille, 2.85).items.some(item => item.id === 'grille' || item.id.startsWith('grille_')))
+  const withRock = apply(storeys, buildToolOperations('rock', [[2, 2]], 'rock', at(storeys, 0)))
+  assert.ok(getFloorPlan(withRock, 0).items.some(item => item.id === 'rock'))
+  const rockMesh = (await reconstructWildEntity(withRock)).meshes.find(mesh => mesh.elementId === 'rock')
+  const smoothRock = apply(withRock, [{ op: 'update_element', id: 'rock', changes: { smoothAngle: .55 } }])
+  assert.doesNotThrow(() => parseBlueprint(JSON.stringify(smoothRock)))
+  const smoothRockMesh = (await reconstructWildEntity(smoothRock)).meshes.find(mesh => mesh.elementId === 'rock')
+  assert.deepEqual(smoothRockMesh.geometry, rockMesh.geometry, '法线平滑不能改变实体尺寸或位置')
+  assert.notDeepEqual(smoothRockMesh.normals, rockMesh.normals)
+  const upholstered = ['table', 'chair', 'sofa', 'bookshelf', 'bed', 'wardrobe', 'nightstand', 'tv_cabinet', 'lamp', 'tile']
+  const geometry = { elements: upholstered.map((subtype, index) => ({ type: 'furniture', id: subtype, subtype,
+    dimensions: { width: 1.5, height: .9, depth: 1.9 }, position: [index * 3, 0, 0], rotation: [0, .33, 0] })), components: [] }
+  geometry.elements.push({ type: 'primitive', id: 'cloth', shape: 'surface', position: [1, 1, 2], controlGrid: [
+    [[0, 0, 0], [.5, .12, 0], [1, 0, 0]], [[0, 0, 1], [.5, .15, 1], [1, 0, 1]],
+  ] })
+  const clothScene = { ...source, geometry }
+  assert.doesNotThrow(() => parseBlueprint(JSON.stringify(clothScene)))
+  const furniture = await reconstructWildEntity(clothScene)
+  assert.deepEqual(furniture.diagnostics.filter(issue => issue.level === 'error'), [])
+  for (const subtype of upholstered) assert.ok(furniture.meshes.some(mesh => mesh.elementId === subtype))
+  const cloth = furniture.meshes.find(mesh => mesh.elementId === 'cloth')
+  assert.ok(cloth.uvs?.length && cloth.normals?.length && cloth.geometry.some((value, index) => index % 3 === 1 && value > .1))
+  assert.ok(Number.isFinite(hit(furniture, 'cloth', [1.5, 2, 2.5], [0, -1, 0], THREE.FrontSide)))
+  const badCloth = { ...clothScene, geometry: { elements: [{ ...geometry.elements.at(-1), controlGrid: [[[0, 0, 0], [1, 0, 0]]] }] } }
+  assert.throws(() => parseBlueprint(JSON.stringify(badCloth)), /controlGrid|schema/i)
+  console.log(`建模菜单 ${Object.keys(BUILDING_TOOLS).length - 1} 项通过蓝图解析与 Core 重建。弧墙端面、墙洞、楼板开孔、壁龛和中空管道通过射线验证`)
 } finally {
   await server.close()
 }

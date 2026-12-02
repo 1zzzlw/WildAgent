@@ -7,65 +7,194 @@
  "geometry": {
   "elements": [
    {
-    "type": "primitive",
+    "type": "solid",
+    "kind": "loft",
     "id": "body",
-    "shape": "box",
-    "dimensions": [
-     1.89,
-     0.64,
-     4.09
-    ],
+    "material": "paint",
+    "smoothAngle": 0.35,
     "position": [
      0.0,
-     0.64,
+     0.32,
      0.0
     ],
-    "material": "metal"
+    "sections": [
+     {
+      "height": 0,
+      "profile": {
+       "outer": [
+        [-0.66339, -1.7996],
+        [0.66339, -1.7996],
+        [0.7371, -1.47567],
+        [0.7371, 1.43968],
+        [0.60442, 1.7996],
+        [-0.60442, 1.7996],
+        [-0.7371, 1.43968],
+        [-0.7371, -1.47567]
+       ]
+      }
+     },
+     {
+      "height": 0.1152,
+      "profile": {
+       "outer": [
+        [-0.81648, -2.02455],
+        [0.81648, -2.02455],
+        [0.9072, -1.66013],
+        [0.9072, 1.61964],
+        [0.7439, 2.02455],
+        [-0.7439, 2.02455],
+        [-0.9072, 1.61964],
+        [-0.9072, -1.66013]
+       ]
+      }
+     },
+     {
+      "height": 0.4928,
+      "profile": {
+       "outer": [
+        [-0.8505, -2.045],
+        [0.8505, -2.045],
+        [0.945, -1.6769],
+        [0.945, 1.636],
+        [0.7749, 2.045],
+        [-0.7749, 2.045],
+        [-0.945, 1.636],
+        [-0.945, -1.6769]
+       ]
+      }
+     },
+     {
+      "height": 0.64,
+      "profile": {
+       "outer": [
+        [-0.74844, -1.86095],
+        [0.74844, -1.86095],
+        [0.8316, -1.52598],
+        [0.8316, 1.48876],
+        [0.68191, 1.86095],
+        [-0.68191, 1.86095],
+        [-0.8316, 1.48876],
+        [-0.8316, -1.52598]
+       ]
+      }
+     }
+    ]
    },
    {
-    "type": "primitive",
+    "type": "solid",
+    "kind": "loft",
     "id": "cabin",
-    "shape": "box",
-    "dimensions": [
-     1.701,
-     0.44,
-     1.8814
-    ],
+    "material": "paint",
+    "smoothAngle": 0.35,
     "position": [
      0.0,
-     1.18,
+     0.96,
      -0.1636
     ],
-    "material": "metal"
+    "sections": [
+     {
+      "height": 0,
+      "profile": {
+       "outer": [
+        [-0.7578, -0.9407],
+        [0.7578, -0.9407],
+        [0.842, -0.77137],
+        [0.842, 0.75256],
+        [0.69044, 0.9407],
+        [-0.69044, 0.9407],
+        [-0.842, 0.75256],
+        [-0.842, -0.77137]
+       ]
+      }
+     },
+     {
+      "height": 0.0836,
+      "profile": {
+       "outer": [
+        [-0.76545, -0.92189],
+        [0.76545, -0.92189],
+        [0.8505, -0.75595],
+        [0.8505, 0.73751],
+        [0.69741, 0.92189],
+        [-0.69741, 0.92189],
+        [-0.8505, 0.73751],
+        [-0.8505, -0.75595]
+       ]
+      }
+     },
+     {
+      "height": 0.3652,
+      "profile": {
+       "outer": [
+        [-0.63532, -0.72434],
+        [0.63532, -0.72434],
+        [0.70591, -0.59396],
+        [0.70591, 0.57947],
+        [0.57885, 0.72434],
+        [-0.57885, 0.72434],
+        [-0.70591, 0.57947],
+        [-0.70591, -0.59396]
+       ]
+      }
+     },
+     {
+      "height": 0.44,
+      "profile": {
+       "outer": [
+        [-0.56643, -0.61145],
+        [0.56643, -0.61145],
+        [0.62937, -0.50139],
+        [0.62937, 0.48916],
+        [0.51608, 0.61145],
+        [-0.51608, 0.61145],
+        [-0.62937, 0.48916],
+        [-0.62937, -0.50139]
+       ]
+      }
+     }
+    ]
    },
    {
     "type": "primitive",
+    "shape": "surface",
     "id": "windshield",
-    "shape": "box",
-    "dimensions": [
-     1.5876,
-     0.308,
-     0.03
-    ],
     "position": [
      0.0,
-     1.1448,
-     0.7771
+     0.96,
+     -0.1636
     ],
-    "material": "glass"
+    "material": "window",
+    "controlGrid": [
+     [
+      [-0.64638, 0.0836, 0.92989],
+      [0, 0.0836, 0.92989],
+      [0.64638, 0.0836, 0.92989]
+     ],
+     [
+      [-0.59014, 0.2244, 0.83111],
+      [0, 0.2244, 0.83111],
+      [0.59014, 0.2244, 0.83111]
+     ],
+     [
+      [-0.5365, 0.3652, 0.73234],
+      [0, 0.3652, 0.73234],
+      [0.5365, 0.3652, 0.73234]
+     ]
+    ],
+    "segments": 12
    },
    {
     "type": "primitive",
     "id": "wheel_0_0",
     "shape": "cylinder",
     "height": 0.2,
-    "segments": 18,
+    "segments": 28,
     "position": [
      -0.885,
      0.32,
      1.425
     ],
-    "material": "accent",
+    "material": "rubber",
     "radius": 0.32,
     "rotation": [
      0.0,
@@ -78,13 +207,13 @@
     "id": "wheel_0_1",
     "shape": "cylinder",
     "height": 0.2,
-    "segments": 18,
+    "segments": 28,
     "position": [
      0.885,
      0.32,
      1.425
     ],
-    "material": "accent",
+    "material": "rubber",
     "radius": 0.32,
     "rotation": [
      0.0,
@@ -97,13 +226,13 @@
     "id": "wheel_1_0",
     "shape": "cylinder",
     "height": 0.2,
-    "segments": 18,
+    "segments": 28,
     "position": [
      -0.885,
      0.32,
      -1.425
     ],
-    "material": "accent",
+    "material": "rubber",
     "radius": 0.32,
     "rotation": [
      0.0,
@@ -116,13 +245,13 @@
     "id": "wheel_1_1",
     "shape": "cylinder",
     "height": 0.2,
-    "segments": 18,
+    "segments": 28,
     "position": [
      0.885,
      0.32,
      -1.425
     ],
-    "material": "accent",
+    "material": "rubber",
     "radius": 0.32,
     "rotation": [
      0.0,
@@ -144,7 +273,8 @@
      0.704,
      2.055
     ],
-    "material": "glass"
+    "material": "glass",
+    "bevel": 0.0068
    },
    {
     "type": "primitive",
@@ -160,7 +290,8 @@
      0.704,
      -2.055
     ],
-    "material": "accent"
+    "material": "accent",
+    "bevel": 0.0068
    },
    {
     "type": "primitive",
@@ -176,7 +307,8 @@
      0.704,
      2.055
     ],
-    "material": "glass"
+    "material": "glass",
+    "bevel": 0.0068
    },
    {
     "type": "primitive",
@@ -192,7 +324,200 @@
      0.704,
      -2.055
     ],
-    "material": "accent"
+    "material": "accent",
+    "bevel": 0.0068
+   },
+   {
+    "type": "primitive",
+    "shape": "surface",
+    "id": "window_-1_-1",
+    "position": [
+     0,
+     0.96,
+     -0.1636
+    ],
+    "material": "window",
+    "controlGrid": [
+     [
+      [-0.8585, 0.0836, -0.07006],
+      [-0.8585, 0.0836, -0.36875],
+      [-0.8585, 0.0836, -0.6951]
+     ],
+     [
+      [-0.78451, 0.2244, -0.06256],
+      [-0.78451, 0.2244, -0.32925],
+      [-0.78451, 0.2244, -0.62063]
+     ],
+     [
+      [-0.71391, 0.3652, -0.05505],
+      [-0.71391, 0.3652, -0.28974],
+      [-0.71391, 0.3652, -0.54615]
+     ]
+    ],
+    "segments": 12
+   },
+   {
+    "type": "primitive",
+    "shape": "surface",
+    "id": "window_-1_1",
+    "position": [
+     0,
+     0.96,
+     -0.1636
+    ],
+    "material": "window",
+    "controlGrid": [
+     [
+      [-0.8585, 0.0836, 0.07006],
+      [-0.8585, 0.0836, 0.36875],
+      [-0.8585, 0.0836, 0.6951]
+     ],
+     [
+      [-0.78451, 0.2244, 0.06256],
+      [-0.78451, 0.2244, 0.32925],
+      [-0.78451, 0.2244, 0.62063]
+     ],
+     [
+      [-0.71391, 0.3652, 0.05505],
+      [-0.71391, 0.3652, 0.28974],
+      [-0.71391, 0.3652, 0.54615]
+     ]
+    ],
+    "segments": 12
+   },
+   {
+    "type": "primitive",
+    "shape": "surface",
+    "id": "window_1_-1",
+    "position": [
+     0,
+     0.96,
+     -0.1636
+    ],
+    "material": "window",
+    "controlGrid": [
+     [
+      [0.8585, 0.0836, -0.07006],
+      [0.8585, 0.0836, -0.36875],
+      [0.8585, 0.0836, -0.6951]
+     ],
+     [
+      [0.78451, 0.2244, -0.06256],
+      [0.78451, 0.2244, -0.32925],
+      [0.78451, 0.2244, -0.62063]
+     ],
+     [
+      [0.71391, 0.3652, -0.05505],
+      [0.71391, 0.3652, -0.28974],
+      [0.71391, 0.3652, -0.54615]
+     ]
+    ],
+    "segments": 12
+   },
+   {
+    "type": "primitive",
+    "shape": "surface",
+    "id": "window_1_1",
+    "position": [
+     0,
+     0.96,
+     -0.1636
+    ],
+    "material": "window",
+    "controlGrid": [
+     [
+      [0.8585, 0.0836, 0.07006],
+      [0.8585, 0.0836, 0.36875],
+      [0.8585, 0.0836, 0.6951]
+     ],
+     [
+      [0.78451, 0.2244, 0.06256],
+      [0.78451, 0.2244, 0.32925],
+      [0.78451, 0.2244, 0.62063]
+     ],
+     [
+      [0.71391, 0.3652, 0.05505],
+      [0.71391, 0.3652, 0.28974],
+      [0.71391, 0.3652, 0.54615]
+     ]
+    ],
+    "segments": 12
+   },
+   {
+    "type": "primitive",
+    "shape": "cylinder",
+    "id": "wheel_0_0_hub",
+    "radius": 0.2112,
+    "height": 0.056,
+    "position": [
+     -0.981,
+     0.32,
+     1.425
+    ],
+    "rotation": [
+     0,
+     0,
+     1.570796
+    ],
+    "material": "metal",
+    "segments": 28
+   },
+   {
+    "type": "primitive",
+    "shape": "cylinder",
+    "id": "wheel_0_1_hub",
+    "radius": 0.2112,
+    "height": 0.056,
+    "position": [
+     0.981,
+     0.32,
+     1.425
+    ],
+    "rotation": [
+     0,
+     0,
+     1.570796
+    ],
+    "material": "metal",
+    "segments": 28
+   },
+   {
+    "type": "primitive",
+    "shape": "cylinder",
+    "id": "wheel_1_0_hub",
+    "radius": 0.2112,
+    "height": 0.056,
+    "position": [
+     -0.981,
+     0.32,
+     -1.425
+    ],
+    "rotation": [
+     0,
+     0,
+     1.570796
+    ],
+    "material": "metal",
+    "segments": 28
+   },
+   {
+    "type": "primitive",
+    "shape": "cylinder",
+    "id": "wheel_1_1_hub",
+    "radius": 0.2112,
+    "height": 0.056,
+    "position": [
+     0.981,
+     0.32,
+     -1.425
+    ],
+    "rotation": [
+     0,
+     0,
+     1.570796
+    ],
+    "material": "metal",
+    "segments": 28
    }
   ]
  },
@@ -217,7 +542,10 @@
    "roughness": 0.32,
    "metallic": 0.8,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "metal",
+   "surfacePattern": "brushed",
+   "anisotropy": 0.38
   },
   "glass": {
    "baseColor": [
@@ -305,6 +633,43 @@
    "metallic": 0.0,
    "albedo": 1.0,
    "lightingCondition": "D65_noon"
+  },
+  "paint": {
+   "baseColor": [
+    0.37,
+    0.17,
+    0.12
+   ],
+   "roughness": 0.34,
+   "metallic": 0.28,
+   "albedo": 1,
+   "lightingCondition": "D65_noon",
+   "materialClass": "clearcoat",
+   "clearcoat": 0.65
+  },
+  "rubber": {
+   "baseColor": [
+    0.04,
+    0.043,
+    0.047
+   ],
+   "roughness": 0.84,
+   "metallic": 0,
+   "albedo": 1,
+   "lightingCondition": "D65_noon"
+  },
+  "window": {
+   "baseColor": [
+    0.13,
+    0.22,
+    0.28
+   ],
+   "roughness": 0.16,
+   "metallic": 0.36,
+   "albedo": 1,
+   "materialClass": "standard",
+   "lightingCondition": "D65_noon",
+   "side": "double"
   }
  },
  "behaviors": {}

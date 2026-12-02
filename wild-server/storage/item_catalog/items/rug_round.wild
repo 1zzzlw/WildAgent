@@ -105,10 +105,18 @@
     0.44,
     0.42
    ],
-   "roughness": 0.92,
+   "roughness": 0.88,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "materialClass": "fabric",
+   "surfacePattern": "linen",
+   "sheen": 0.38,
+   "sheenColor": [
+    0.76,
+    0.72,
+    0.65
+   ]
   },
   "accent": {
    "baseColor": [
@@ -116,10 +124,18 @@
     0.2,
     0.09
    ],
-   "roughness": 0.5,
+   "roughness": 0.88,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "materialClass": "fabric",
+   "surfacePattern": "linen",
+   "sheen": 0.38,
+   "sheenColor": [
+    0.76,
+    0.72,
+    0.65
+   ]
   },
   "foliage": {
    "baseColor": [

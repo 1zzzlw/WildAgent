@@ -2,6 +2,7 @@ import type { FurnitureParams, MeshData, Vec3 } from '../types';
 import { indexTriList } from './mesh-helper';
 import { createBoxGeometry } from './wall';
 import { buildPrimitive } from './primitive';
+import { drapedCover } from './fabricProfiles';
 
 /**
  * 家具几何：按 subtype 分派，再整体施加 position / rotation。
@@ -50,7 +51,7 @@ function buildSubtype(s: string, w: number, d: number, h: number, mat: string): 
     case 'nightstand': return buildNightstand(w, d, h, mat);
     case 'tv_cabinet': return buildTvCabinet(w, d, h, mat);
     case 'lamp': return buildLamp(w, d, h, mat);
-    case 'tile': return [boxMesh(w, Math.max(h, 0.015), d, [0, Math.max(h, 0.015) / 2, 0], mat)];
+    case 'tile': return [boxMesh(w, Math.max(h, 0.015), d, [0, Math.max(h, 0.015) / 2, 0], mat, 0)];
     default: throw new Error(`Unsupported furniture subtype: ${s}`);
   }
 }
@@ -169,6 +170,7 @@ function buildTable(w: number, d: number, h: number, mat: string): MeshData[] {
   const insetZ = Math.max(d / 2 - legWidth, 0);
   return [
     boxMesh(w, topThickness, d, [0, h - topThickness / 2, 0], mat),
+    boxMesh(w * .84, topThickness * .62, d * .83, [0, legHeight - topThickness * .31, 0], mat),
     ...cornerLegs(insetX, insetZ, legWidth, legHeight, mat),
   ];
 }
@@ -180,9 +182,11 @@ function buildChair(w: number, d: number, h: number, mat: string): MeshData[] {
   const insetX = Math.max(w / 2 - legWidth, 0);
   const insetZ = Math.max(d / 2 - legWidth, 0);
   return [
-    boxMesh(w, thickness, d, [0, seatY, 0], mat),
+    boxMesh(w * .96, thickness, d, [0, seatY, 0], mat, .35),
     ...cornerLegs(insetX, insetZ, legWidth, seatY - thickness / 2, mat),
-    boxMesh(w, h - seatY, thickness, [0, (h + seatY) / 2, -d / 2 + thickness / 2], mat),
+    boxMesh(w * .28, h - seatY, thickness * .8, [-w * .33, (h + seatY) / 2, -d / 2 + thickness / 2], mat),
+    boxMesh(w * .28, h - seatY, thickness * .8, [w * .33, (h + seatY) / 2, -d / 2 + thickness / 2], mat),
+    boxMesh(w * .93, h * .29, thickness * 1.5, [0, h * .855, -d / 2 + thickness * .72], mat, .35),
   ];
 }
 
@@ -202,23 +206,26 @@ function buildBookshelf(w: number, d: number, h: number, mat: string): MeshData[
 }
 
 function buildSofa(w: number, d: number, h: number, mat: string): MeshData[] {
-  // 底座 + 整宽靠背 + 两侧扶手 + 三块坐垫（全部盒体近似，靠背朝 -Z）
   const baseHeight = Math.max(h * 0.32, 0.18);
   const armWidth = Math.max(w * 0.12, 0.12);
   const innerWidth = Math.max(w - armWidth * 2, w * 0.3);
   const cushionHeight = Math.max(h * 0.14, 0.1);
   const cushionWidth = innerWidth / 3 * 0.94;
   const backDepth = Math.max(d * 0.22, 0.14);
-  const cushions = [-1, 0, 1].map((slot) => boxMesh(
-    cushionWidth, cushionHeight, Math.max(d * 0.72, 0.3),
-    [slot * (innerWidth / 3), baseHeight + cushionHeight / 2, d * 0.04],
-    mat,
-  ));
+  const cushions = [-1, 0, 1].flatMap(slot => {
+    const x = slot * (innerWidth / 3);
+    return [
+      softPad(cushionWidth, cushionHeight, Math.max(d * 0.72, 0.3), [x, baseHeight + cushionHeight / 2, d * 0.04], mat),
+      softPad(cushionWidth, h * .39, backDepth * .83, [x, h * .73, -d * .27], mat),
+    ];
+  });
+  const footHeight = h * .08;
   return [
-    boxMesh(w, baseHeight, d, [0, baseHeight / 2, 0], mat),
-    boxMesh(w, h, backDepth, [0, h / 2, -d / 2 + backDepth / 2], mat),
-    boxMesh(armWidth, h * 0.72, d, [-(w / 2 - armWidth / 2), h * 0.36, 0], mat),
-    boxMesh(armWidth, h * 0.72, d, [w / 2 - armWidth / 2, h * 0.36, 0], mat),
+    boxMesh(w, baseHeight - footHeight, d, [0, (baseHeight + footHeight) / 2, 0], mat, .24),
+    boxMesh(w, h - footHeight, backDepth, [0, (h + footHeight) / 2, -d / 2 + backDepth / 2], mat, .25),
+    boxMesh(armWidth, h * .57, d, [-(w / 2 - armWidth / 2), h * .41, 0], mat, .4),
+    boxMesh(armWidth, h * .57, d, [w / 2 - armWidth / 2, h * .41, 0], mat, .4),
+    ...cornerLegs(w * .42, d * .38, Math.min(w, d) * .1, footHeight, mat),
     ...cushions,
   ];
 }
@@ -235,11 +242,11 @@ function buildWardrobe(w: number, d: number, h: number, mat: string): MeshData[]
     boxMesh(w, bodyHeight, d, [0, plinthHeight + bodyHeight / 2, 0], mat),
     boxMesh(doorWidth, bodyHeight * 0.94, doorDepth, [-(doorWidth + doorGap) / 2, plinthHeight + bodyHeight / 2, d / 2 + doorDepth / 2], mat),
     boxMesh(doorWidth, bodyHeight * 0.94, doorDepth, [(doorWidth + doorGap) / 2, plinthHeight + bodyHeight / 2, d / 2 + doorDepth / 2], mat),
+    ...[-1, 1].map(side => boxMesh(w * .028, h * .15, doorDepth * .7, [side * w * .061, h * .52, d / 2 + doorDepth * 1.22], mat, .35)),
   ];
 }
 
 function buildNightstand(w: number, d: number, h: number, mat: string): MeshData[] {
-  // 台面 + 柜体 + 一条抽屉分缝
   const topThickness = Math.max(h * 0.08, 0.03);
   const legHeight = Math.max(h * 0.12, 0.06);
   const bodyHeight = Math.max(h - topThickness - legHeight, 0.05);
@@ -247,7 +254,11 @@ function buildNightstand(w: number, d: number, h: number, mat: string): MeshData
   return [
     boxMesh(w, topThickness, d, [0, h - topThickness / 2, 0], mat),
     boxMesh(w * 0.9, bodyHeight, bodyDepth, [0, legHeight + bodyHeight / 2, 0], mat),
-    boxMesh(w * 0.88, topThickness * 0.5, Math.max(d * 0.04, 0.02), [0, legHeight + bodyHeight * 0.55, bodyDepth / 2], mat),
+    ...[.26, .75].flatMap(ratio => {
+      const y = legHeight + bodyHeight * ratio;
+      return [boxMesh(w * .87, bodyHeight * .46, d * .054, [0, y, bodyDepth / 2 + d * .025], mat),
+        boxMesh(w * .29, bodyHeight * .058, d * .048, [0, y, bodyDepth / 2 + d * .067], mat, .4)];
+    }),
     ...cornerLegs(Math.max(w / 2 - Math.max(w * 0.08, 0.03), 0), Math.max(bodyDepth / 2 - Math.max(w * 0.08, 0.03), 0), Math.max(w * 0.08, 0.03), legHeight, mat),
   ];
 }
@@ -265,18 +276,31 @@ function buildTvCabinet(w: number, d: number, h: number, mat: string): MeshData[
     boxMesh(w * 0.98, plinthHeight, d * 0.9, [0, plinthHeight / 2, 0], mat),
     boxMesh(sideWidth, bodyHeight, d, [-(bayWidth + sideWidth) / 2, bodyCenterY, 0], mat),
     boxMesh(sideWidth, bodyHeight, d, [(bayWidth + sideWidth) / 2, bodyCenterY, 0], mat),
-    boxMesh(bayWidth, bodyHeight, Math.max(d * 0.9, 0.1), [0, bodyCenterY, 0], mat),
+    boxMesh(bayWidth, topThickness, d * .95, [0, bodyCenterY, 0], mat),
+    boxMesh(bayWidth, topThickness, d * .95, [0, plinthHeight + topThickness / 2, 0], mat),
+    boxMesh(bayWidth, bodyHeight, d * .07, [0, bodyCenterY, -d * .465], mat),
   ];
 }
 
 function buildBed(w: number, d: number, h: number, mat: string): MeshData[] {
-  const frameHeight = Math.max(h * 0.28, 0.12);
-  const mattressHeight = Math.max(h * 0.32, 0.12);
+  const foot = h * .13;
+  const frameHeight = h * .16;
+  const mattressHeight = h * .23;
+  const mattressTop = foot + frameHeight + mattressHeight;
+  const cover = drapedCover('cover', [0, mattressTop + h * .017, d * .19], w * .991, d * .67, h * .13, mat);
   return [
-    boxMesh(w, frameHeight, d, [0, frameHeight / 2, 0], mat),
-    boxMesh(w * 0.94, mattressHeight, d * 0.94, [0, frameHeight + mattressHeight / 2, 0], mat),
-    boxMesh(w, h, Math.max(d * 0.06, 0.06), [0, h / 2, -d / 2], mat),
+    ...cornerLegs(w * .44, d * .43, Math.min(w, d) * .065, foot, mat),
+    boxMesh(w, frameHeight, d, [0, foot + frameHeight / 2, 0], mat),
+    boxMesh(w * .92, mattressHeight, d * .94, [0, mattressTop - mattressHeight / 2, 0], mat, .26),
+    boxMesh(w, h - foot, d * .054, [0, (h + foot) / 2, -d * .473], mat),
+    boxMesh(w * .91, h * .53, d * .028, [0, h * .68, -d * .439], mat, .36),
+    ...[-1, 1].map(side => softPad(w * .39, h * .135, d * .255, [side * w * .216, mattressTop + h * .075, -d * .272], mat)),
+    ...buildPrimitive(cover),
   ];
+}
+
+function softPad(width: number, height: number, depth: number, position: Vec3, material: string): MeshData {
+  return buildPrimitive({ type: 'primitive', id: 'pad', shape: 'sphere', radius: .5, roundness: .5, scale: [width, height, depth], position, material })[0];
 }
 
 function buildLamp(w: number, d: number, h: number, mat: string): MeshData[] {
@@ -309,7 +333,13 @@ function boxMesh(
   depth: number,
   position: [number, number, number],
   materialRef: string,
+  rounding = .15,
 ): MeshData {
+  if (rounding) {
+    const dimensions: Vec3 = [Math.max(width, .001), Math.max(height, .001), Math.max(depth, .001)];
+    const bevel = Math.min(Math.min(...dimensions) * rounding, .065);
+    return buildPrimitive({ id: 'furniture-part', type: 'primitive', shape: 'box', dimensions, position, material: materialRef, bevel })[0];
+  }
   const indexed = indexTriList(createBoxGeometry(
     Math.max(width, 0.001),
     Math.max(height, 0.001),

@@ -95,7 +95,7 @@ try {
   await waitScene()
   await viewport('s.finishEntrance();return true;')
   assert.equal(await viewport('return s.auth.isGuest && !s.auth.canEdit'), true)
-  const hidden = ['新建场景','打开 WILD','保存到服务器','导出 WILD','撤销','重做','构件库','属性','材质','模型配置','AI 对话']
+  const hidden = ['新建场景','打开 WILD','保存到服务器','导出 WILD','撤销','重做','建模工具','属性','材质','模型配置','AI 对话']
   for (const label of hidden) assert.equal(await p.evaluate(`!!document.querySelector('[aria-label="${label}"]')`),false,label)
   await p.wait('document.querySelector(".presence-tag")?.getAttribute("aria-label").includes("1 人在线")')
   await p.evaluate(`window.extraPresenceSocket=new WebSocket(location.origin.replace('http','ws')+'/ws/agent?visitor_name=回归访客')`)

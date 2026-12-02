@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import type { GeometryElement, MaterialDef, PBRTextureSetAsset } from '../types/blueprint'
 
 /** 目录条目。字段与后端 `/api/item-catalog` 返回一致。 */
@@ -32,7 +32,6 @@ export interface CatalogAsset {
  */
 export const useItemCatalogStore = defineStore('itemCatalog', () => {
   const items = ref<CatalogEntry[]>([])
-  const categories = ref<Record<string, number>>({})
   const loading = ref(false)
   const error = ref('')
   const loaded = ref(false)
@@ -48,7 +47,6 @@ export const useItemCatalogStore = defineStore('itemCatalog', () => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       const payload = await response.json()
       items.value = Array.isArray(payload.items) ? payload.items : []
-      categories.value = payload.categories ?? {}
       loaded.value = true
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : '物品库加载失败'
@@ -128,11 +126,5 @@ export const useItemCatalogStore = defineStore('itemCatalog', () => {
     imported: '导入',
   }
 
-  const categoryList = computed(() =>
-    Object.entries(categories.value)
-      .map(([key, count]) => ({ key, count, label: categoryLabels[key] ?? key }))
-      .sort((a, b) => b.count - a.count),
-  )
-
-  return { items, categories, categoryList, categoryLabels, loading, error, loaded, load, assetOf, importFile, removeImported }
+  return { items, categoryLabels, loading, error, loaded, load, assetOf, importFile, removeImported }
 })

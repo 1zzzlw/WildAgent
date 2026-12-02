@@ -20,7 +20,8 @@
      0.03,
      0.0
     ],
-    "material": "stone"
+    "material": "stone",
+    "bevel": 0.0102
    },
    {
     "type": "primitive",
@@ -36,7 +37,8 @@
      0.93,
      -0.399
     ],
-    "material": "glass"
+    "material": "glass",
+    "bevel": 0.00204
    },
    {
     "type": "primitive",
@@ -52,14 +54,15 @@
      0.93,
      0.0
     ],
-    "material": "glass"
+    "material": "glass",
+    "bevel": 0.00204
    },
    {
     "type": "primitive",
     "id": "column",
     "shape": "cylinder",
     "height": 1.8,
-    "segments": 12,
+    "segments": 28,
     "position": [
      0.32,
      0.9,
@@ -73,7 +76,7 @@
     "id": "head",
     "shape": "cylinder",
     "height": 0.025,
-    "segments": 24,
+    "segments": 28,
     "position": [
      0.32,
      1.7,
@@ -87,7 +90,7 @@
     "id": "drain",
     "shape": "cylinder",
     "height": 0.008,
-    "segments": 16,
+    "segments": 28,
     "position": [
      -0.025,
      0.066,
@@ -119,7 +122,10 @@
    "roughness": 0.32,
    "metallic": 0.8,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "metal",
+   "surfacePattern": "brushed",
+   "anisotropy": 0.38
   },
   "glass": {
    "baseColor": [
@@ -145,7 +151,9 @@
    "roughness": 0.78,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "mineral",
+   "surfacePattern": "quartz"
   },
   "fabric": {
    "baseColor": [

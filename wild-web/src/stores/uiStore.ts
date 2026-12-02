@@ -2,8 +2,9 @@ import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { useAuthStore } from './authStore'
 
-export type PanelType = 'sceneTree' | 'library' | 'properties' | 'validation' | 'assets' | 'look' | 'aiChat' | 'sessions' | 'building'
-export const PANEL_IDS: PanelType[] = ['sceneTree', 'library', 'properties', 'validation', 'assets', 'look', 'aiChat', 'sessions', 'building']
+export type PanelType = 'sceneTree' | 'properties' | 'validation' | 'assets' | 'look' | 'aiChat' | 'sessions' | 'building'
+// 保留其余工作台面板的快捷键编号。
+export const PANEL_SHORTCUTS: readonly (PanelType | undefined)[] = ['sceneTree', undefined, 'properties', 'validation', 'assets', 'look', 'aiChat', 'sessions', 'building']
 export function isGuestPanel(panel: PanelType) {
   return panel === 'sceneTree' || panel === 'validation' || panel === 'sessions'
 }
@@ -13,7 +14,8 @@ function readPreferences() {
 }
 export const useUIStore = defineStore('ui', () => {
   const preferences = readPreferences()
-  const activePanel = ref<PanelType>(PANEL_IDS.includes(preferences.panel) ? preferences.panel : 'sceneTree')
+  const savedPanel = preferences.panel === 'library' ? 'building' : preferences.panel
+  const activePanel = ref<PanelType>(savedPanel && PANEL_SHORTCUTS.includes(savedPanel) ? savedPanel : 'sceneTree')
   const narrowScreen = typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches
   const panelOpen = ref(typeof preferences.open === 'boolean' ? preferences.open : !narrowScreen)
   const sidebarHidden = ref(false)

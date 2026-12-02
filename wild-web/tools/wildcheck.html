@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>WILD 检查</title>
+<script type="module">
+import { reconstructEntity, compileBlueprintComponents } from 'wild-core'
+
+window.checkWild = async (bp) => {
+  const out = { name: bp?.meta?.name, errors: [], warnings: [], compileDiagnostics: [], meshes: 0, triangles: 0, bounds: null }
+  try {
+    const compiledResult = compileBlueprintComponents(bp)
+    out.compileDiagnostics = (compiledResult.diagnostics || []).map(d => (d.severity || d.level || '') + ' ' + (d.code || '') + ' ' + (d.message || JSON.stringify(d)).slice(0, 200))
+    const entity = await reconstructEntity(compiledResult.blueprint)
+    out.meshes = entity.meshes.length
+    out.triangles = entity.meshes.reduce((n, m) => n + (m.indices ? m.indices.length / 3 : m.geometry.length / 9), 0)
+    out.bounds = entity.boundingBox
+    out.errors = entity.diagnostics.filter(d => d.level === 'error').map(d => d.code + ' ' + (d.elementId || '') + ' ' + d.message)
+    out.warnings = entity.diagnostics.filter(d => d.level === 'warning').map(d => d.code + ' ' + (d.elementId || '') + ' ' + d.message)
+  } catch (e) {
+    out.errors.push('reconstruct: ' + (e && e.stack ? e.stack.slice(0, 300) : String(e)))
+  }
+  out.ok = out.errors.length === 0
+  return out
+}
+window.ready = true
+</script>
+</html>

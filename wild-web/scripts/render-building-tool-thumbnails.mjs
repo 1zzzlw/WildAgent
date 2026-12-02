@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createServer } from 'vite'
+import { launchEditorBrowser } from './editor-browser.mjs'
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+const endpoint = '/__building-tool-thumbnails'
+const catalogOnly = process.argv.includes('--catalog-only')
+const server = await createServer({
+  root, logLevel: 'error', server: { host: '127.0.0.1', port: 0, ws: false, watch: null },
+  optimizeDeps: { entries: ['scripts/building-tool-thumbnail-scene.mjs'] },
+  plugins: [{ name: 'building-tool-thumbnail-page', configureServer(vite) {
+    vite.middlewares.use(endpoint, async (_request, response, next) => {
+      try {
+        const html = await vite.transformIndexHtml(endpoint, `<!doctype html><html lang="zh"><meta charset="utf-8">
+          <title>建模工具缩略图</title><body><script type="module" src="/scripts/building-tool-thumbnail-scene.mjs"></script></body></html>`)
+        response.setHeader('Content-Type', 'text/html; charset=utf-8')
+        response.end(html)
+      } catch (error) { next(error) }
+    })
+  } }],
+})
+try {
+  await server.listen()
+  const { port } = server.httpServer.address()
+  const browser = await launchEditorBrowser(`http://127.0.0.1:${port}${endpoint}`)
+  try {
+    const { page } = browser
+    await page.evaluate('import("/scripts/building-tool-thumbnail-scene.mjs").then(() => true)')
+    const writePreviews = async (previews, directory) => {
+      assert.deepEqual(page.errors, [])
+      await mkdir(directory, { recursive: true })
+      for (const [id, preview] of Object.entries(previews)) {
+        assert.match(id, /^[a-zA-Z0-9_]+$/)
+        assert.match(preview, /^data:image\/webp;base64,/)
+        await writeFile(new URL(`${id}.webp`, directory), Buffer.from(preview.split(',')[1], 'base64'))
+      }
+    }
+    if (!catalogOnly) {
+      const previews = await page.evaluate('window.renderBuildingToolThumbnails()')
+      await writePreviews(previews, new URL('../public/building-tools/previews/', import.meta.url))
+      if (process.env.TOOL_THUMBNAIL_CONTACT_SHEET) {
+        await page.resize(950, 780)
+        await page.evaluate('Promise.all([...document.images].map(img => img.decode())).then(() => true)')
+        await page.screenshot(process.env.TOOL_THUMBNAIL_CONTACT_SHEET)
+      }
+      console.log(`已渲染 ${Object.keys(previews).length} 张建模工具缩略图`)
+    }
+    const presets = await page.evaluate('window.renderModelingPresetThumbnails()')
+    await writePreviews(presets, new URL('../public/building-tools/presets/', import.meta.url))
+    console.log(`已生成 ${Object.keys(presets).length} 张专业构件与形体缩略图`)
+    const catalog = new URL('../../wild-server/storage/item_catalog/', import.meta.url)
+    const loadAssets = ids => Promise.all(ids.map(async id => ({ id,
+      blueprint: JSON.parse(await readFile(new URL(`items/${id}.wild`, catalog), 'utf8')),
+      ...(id === 'double_bed' ? { direction: [2.6, 2.15, 2.7] } : {}),
+    })))
+    const renderAssets = async (ids, size, width, height, output) => {
+      const assets = await loadAssets(ids)
+      const samples = await page.evaluate(`window.renderCatalogPreviews(${JSON.stringify(assets)}, ${size})`)
+      assert.equal(Object.keys(samples).length, ids.length)
+      assert.deepEqual(page.errors, [])
+      await page.resize(width, height)
+      await page.evaluate('Promise.all([...document.images].map(img => img.decode())).then(() => true)')
+      await page.screenshot(output)
+    }
+    if (process.env.WILD_CATALOG_CONTACT_SHEET) {
+      const ids = ['double_bed', 'bunk_bed', 'sofa_three', 'armchair', 'dining_chair', 'kitchen_cabinet', 'ac_outdoor', 'toilet', 'car_sedan']
+      await renderAssets(ids, 320, 1000, 1050, process.env.WILD_CATALOG_CONTACT_SHEET)
+      console.log(`已渲染 ${ids.length} 个近景物品样本`)
+    }
+    const { items } = JSON.parse(await readFile(new URL('manifest.json', catalog), 'utf8'))
+    const itemDirectory = new URL('../public/building-tools/items/', import.meta.url)
+    const batchSize = 24
+    for (let index = 0; index < items.length; index += batchSize) {
+      const ids = items.slice(index, index + batchSize).map(item => item.id)
+      const assets = await loadAssets(ids)
+      const previews = await page.evaluate(`window.renderCatalogPreviews(${JSON.stringify(assets)}, 144)`)
+      assert.equal(Object.keys(previews).length, ids.length)
+      await writePreviews(previews, itemDirectory)
+    }
+    console.log(`已生成 ${items.length} 张物品缩略图`)
+    if (process.env.WILD_CATALOG_ALL_SHEETS) {
+      await mkdir(process.env.WILD_CATALOG_ALL_SHEETS, { recursive: true })
+      const perPage = 28
+      for (let index = 0; index < items.length; index += perPage) {
+        const ids = items.slice(index, index + perPage).map(item => item.id)
+        await renderAssets(ids, 168, 950, 535, join(process.env.WILD_CATALOG_ALL_SHEETS, `catalog-${index / perPage + 1}.png`))
+      }
+      console.log(`已渲染 ${items.length} 个内置物品`)
+    }
+  } finally {
+    await browser.close()
+  }
+} finally {
+  await server.close()
+}

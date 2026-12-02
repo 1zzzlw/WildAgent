@@ -20,14 +20,15 @@
      0.5,
      -0.0055
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.0391
    },
    {
     "type": "primitive",
     "id": "woofer",
     "shape": "cylinder",
     "height": 0.02,
-    "segments": 24,
+    "segments": 28,
     "position": [
      0.0,
      0.32,
@@ -46,7 +47,7 @@
     "id": "tweeter",
     "shape": "cylinder",
     "height": 0.016,
-    "segments": 20,
+    "segments": 28,
     "position": [
      0.0,
      0.63,
@@ -65,7 +66,7 @@
     "id": "spike_0",
     "shape": "cylinder",
     "height": 0.03,
-    "segments": 8,
+    "segments": 28,
     "position": [
      -0.08,
      0.015,
@@ -79,7 +80,7 @@
     "id": "spike_1",
     "shape": "cylinder",
     "height": 0.03,
-    "segments": 8,
+    "segments": 28,
     "position": [
      0.08,
      0.015,
@@ -93,7 +94,7 @@
     "id": "spike_2",
     "shape": "cylinder",
     "height": 0.03,
-    "segments": 8,
+    "segments": 28,
     "position": [
      -0.08,
      0.015,
@@ -107,7 +108,7 @@
     "id": "spike_3",
     "shape": "cylinder",
     "height": 0.03,
-    "segments": 8,
+    "segments": 28,
     "position": [
      0.08,
      0.015,
@@ -128,7 +129,8 @@
    "roughness": 0.62,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   },
   "metal": {
    "baseColor": [
@@ -139,7 +141,10 @@
    "roughness": 0.32,
    "metallic": 0.8,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "metal",
+   "surfacePattern": "brushed",
+   "anisotropy": 0.38
   },
   "glass": {
    "baseColor": [

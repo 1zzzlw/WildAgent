@@ -131,6 +131,7 @@ export interface ElevatorElementBehavior {
   light?: LightElementBehavior;
   floorHeight: number;
   floorCount: number;
+  floorOffsets?: number[];
   /** 当前停靠楼层（0 基，0 = 底层）。静态蓝图只保存初始楼层。 */
   initialFloor: number;
 }
@@ -157,7 +158,7 @@ export type InteractiveElementBehavior = OpeningElementBehavior | LightElementBe
  * 电梯组件：井道内的可动轿厢。
  *
  * 编译为开放轿厢、对开门、各层呼梯和轿内选层按钮。入口朝世界 +Z。
- * 井道围合和上层楼板井洞由蓝图表达；landingWalls 可指定各层入口墙以自动开洞。
+ * landingWalls 可指定各层入口墙以自动开洞，上层楼板井洞由蓝图表达。
  */
 export interface ElevatorComponent {
   type: 'elevator';
@@ -170,6 +171,8 @@ export interface ElevatorComponent {
   floorHeight: number;
   /** 井道跨越的层数（含底层）。 */
   floorCount: number;
+  /** 各停靠层相对最低停靠层的高度。省略时按 floorHeight 等距布置。 */
+  floorOffsets?: number[];
   /** 初始停靠楼层（0 基），默认 0（底层）。 */
   initialFloor?: number;
   material?: string;
@@ -177,6 +180,7 @@ export interface ElevatorComponent {
   frameMaterial?: string;
   doorMaterial?: string;
   floorMaterial?: string;
+  shaftStyle?: 'open' | 'panoramic';
   landingWalls?: string[];
 }
 
@@ -524,6 +528,8 @@ export interface BeamParams {
   crossSection: 'rect' | 'circular' | 'i-beam';
   width: number;
   height: number;
+  /** 中空圆管或矩形风管的壁厚，省略时使用原截面。 */
+  wallThickness?: number;
   material?: string;
   /** 路径曲线。不指定为直线 */
   curve?: CurveSegment | CurveSegment[];
@@ -592,6 +598,8 @@ export interface StairParams {
   stepDepth?: number;
   stepHeight?: number;
   width: number;
+  handrailHeight?: number;
+  stringerDepth?: number;
   material?: string;
 }
 
@@ -652,7 +660,7 @@ export interface BodyParams {
 export interface PrimitiveParams {
   type: 'primitive';
   id: string;
-  shape: 'box' | 'sphere' | 'cylinder' | 'profile_sweep';
+  shape: 'box' | 'sphere' | 'cylinder' | 'profile_sweep' | 'surface';
   position?: Vec3;
   rotation?: Vec3;
   scale?: Vec3;
@@ -664,9 +672,15 @@ export interface PrimitiveParams {
 
   /** box: [宽, 高, 深] */
   dimensions?: Vec3;
+  /** box: 圆角半径，最大为最短边的一半。 */
+  bevel?: number;
+  /** surface: 局部三维控制点，外层沿 V、内层沿 U。 */
+  controlGrid?: Vec3[][];
 
   /** sphere / cylinder / profile_sweep 默认截面半径 */
   radius?: number;
+  /** sphere: 1 为球体，较小值生成带鼓面的方圆体。 */
+  roundness?: number;
   radiusTop?: number;
   radiusBottom?: number;
   height?: number;
@@ -721,6 +735,8 @@ export interface SolidParams {
     twist?: number;
   }>;
   segmentsPerSpan?: number;
+  /** 相邻三角面的平滑法线夹角上限，单位弧度。 */
+  smoothAngle?: number;
   path?: Vec3[];
   closedPath?: boolean;
   operation?: 'union' | 'difference' | 'intersection';

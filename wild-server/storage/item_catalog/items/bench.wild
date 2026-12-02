@@ -11,7 +11,7 @@
     "id": "leg_0",
     "shape": "cylinder",
     "height": 0.4,
-    "segments": 12,
+    "segments": 28,
     "position": [
      -0.85,
      0.2,
@@ -25,7 +25,7 @@
     "id": "leg_1",
     "shape": "cylinder",
     "height": 0.4,
-    "segments": 12,
+    "segments": 28,
     "position": [
      0.85,
      0.2,
@@ -39,7 +39,7 @@
     "id": "leg_2",
     "shape": "cylinder",
     "height": 0.4,
-    "segments": 12,
+    "segments": 28,
     "position": [
      -0.85,
      0.2,
@@ -53,7 +53,7 @@
     "id": "leg_3",
     "shape": "cylinder",
     "height": 0.4,
-    "segments": 12,
+    "segments": 28,
     "position": [
      0.85,
      0.2,
@@ -76,7 +76,8 @@
      0.4275,
      -0.1433
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.00765
    },
    {
     "type": "primitive",
@@ -92,7 +93,8 @@
      0.4275,
      0.0
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.00765
    },
    {
     "type": "primitive",
@@ -108,14 +110,15 @@
      0.4275,
      0.1433
     ],
-    "material": "wood"
+    "material": "wood",
+    "bevel": 0.00765
    },
    {
     "type": "primitive",
     "id": "stretcher",
     "shape": "cylinder",
     "height": 1.64,
-    "segments": 12,
+    "segments": 28,
     "position": [
      0.0,
      0.1575,
@@ -141,7 +144,8 @@
    "roughness": 0.62,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   },
   "metal": {
    "baseColor": [

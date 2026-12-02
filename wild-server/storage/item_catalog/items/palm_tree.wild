@@ -11,7 +11,7 @@
     "id": "trunk_0",
     "shape": "cylinder",
     "height": 0.8,
-    "segments": 12,
+    "segments": 28,
     "position": [
      -0.28,
      0.4,
@@ -30,7 +30,7 @@
     "id": "trunk_1",
     "shape": "cylinder",
     "height": 0.8,
-    "segments": 12,
+    "segments": 28,
     "position": [
      -0.2722,
      1.16,
@@ -49,7 +49,7 @@
     "id": "trunk_2",
     "shape": "cylinder",
     "height": 0.8,
-    "segments": 12,
+    "segments": 28,
     "position": [
      -0.2489,
      1.92,
@@ -68,7 +68,7 @@
     "id": "trunk_3",
     "shape": "cylinder",
     "height": 0.8,
-    "segments": 12,
+    "segments": 28,
     "position": [
      -0.21,
      2.68,
@@ -87,7 +87,7 @@
     "id": "trunk_4",
     "shape": "cylinder",
     "height": 0.8,
-    "segments": 12,
+    "segments": 28,
     "position": [
      -0.1556,
      3.44,
@@ -106,7 +106,7 @@
     "id": "trunk_5",
     "shape": "cylinder",
     "height": 0.8,
-    "segments": 12,
+    "segments": 28,
     "position": [
      -0.0856,
      4.2,
@@ -420,7 +420,8 @@
    "roughness": 0.62,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   },
   "metal": {
    "baseColor": [

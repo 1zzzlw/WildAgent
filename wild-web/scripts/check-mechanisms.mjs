@@ -23,14 +23,24 @@ try {
     for (const mesh of entity.meshes) delete mesh.label
     return entity
   }
-  for (const [floorCount, initialFloor] of [[1, 0], [3, 0], [3, 2], [5, 1]]) {
-    const floorHeight = 3.2, y = 0.4 + initialFloor * floorHeight
-    const elevator = { type: 'elevator', id: 'lift_with_underscores', position: [2, y, -1], dimensions: { width: 1.8, depth: 1.8, height: 2.5 }, floorHeight, floorCount, initialFloor }
+  for (const [floorCount, initialFloor, floorOffsets] of [[1, 0], [3, 0], [3, 2], [5, 1], [4, 1, [0, 2.9, 6.65, 10.2]]]) {
+    const floorHeight = 3.2
+    const floorY = floor => .4 + (floorOffsets?.[floor] ?? floor * floorHeight)
+    const y = floorY(initialFloor)
+    const elevator = { type: 'elevator', id: 'lift_with_underscores', position: [2, y, -1], dimensions: { width: 1.8, depth: 1.8, height: 2.5 }, floorHeight, floorCount, initialFloor,
+      ...(floorOffsets ? { floorOffsets, shaftStyle: 'panoramic' } : {}),
+    }
     const bp = { meta: { version: '1.1', type: 'building', name: 'mechanisms' }, geometry: { elements: [], components: [elevator] }, materials: {} }
     assert.deepEqual(validateBlueprintSchema(bp), [])
     const cache = new MaterialCache(), group = createSceneGroupFromEntity(await build(bp), cache)
     const get = suffix => group.getObjectByName(elevator.id + '__' + suffix)
     const cab = get('cab'), hall = get('hall_' + initialFloor)
+    if (floorOffsets) {
+      assert.ok(get('shaft_glass_1_1'))
+      assert.ok(get('car_handrail_1'))
+      assert.ok(get('car_console'))
+      assert.ok(Math.abs(get('hall_2').position.y - floorY(2) - 1.1) < 1e-7)
+    }
     assert.ok(interactMechanism(hall, () => {})); for (let i = 0; i < 20; i++) tickMechanisms(group, .05)
     assert.equal(cab.userData.elevatorDoorProgress, 0) // 地板不是门
     assert.equal(get('cab_door_1').userData.elevatorDoorProgress, 1)
@@ -56,8 +66,8 @@ try {
     }
     for (let i = 0; i < 250; i++) step()
     assert.equal(cab.userData.elevatorFloor, target)
-    assert.ok(Math.abs(cab.position.y - (.35 + target * floorHeight)) < 1e-7)
-    assert.ok(Math.abs(rider.start.y - rider.radius - (.402 + target * floorHeight)) < 1e-7, '上下行乘客跟随地板')
+    assert.ok(Math.abs(cab.position.y - (floorY(target) - .05)) < 1e-7)
+    assert.ok(Math.abs(rider.start.y - rider.radius - (floorY(target) + .002)) < 1e-7, '上下行乘客跟随地板')
     assert.equal(get('cab_door_1').userData.elevatorDoorProgress, 1)
     if (floorCount > 1) {
       interactMechanism(get('hall_' + initialFloor), () => {})
@@ -66,7 +76,8 @@ try {
       assert.ok(Math.abs(rider.start.y - rider.radius - (y + .002)) < 1e-7)
     }
     world.dispose(); clearSceneObjectResources(group)
-    results.push({ floorCount, initialFloor, target, passengerRoundTrip: true })
+    if (floorOffsets) console.log('非等高楼层停靠、层门和乘客往返验证通过')
+    else results.push({ floorCount, initialFloor, target, passengerRoundTrip: true })
   }
   const bp = { meta: { version: '1.1', type: 'asset', name: 'fans' }, geometry: { elements: [], components: [0, 1].map(i => ({ type: 'fan', id: 'fan' + i, position: [i * 3, 2.6, 0], controlPosition: [i * 3, 1.1, 1], radius: .65 })) }, materials: {} }
   const group = createSceneGroupFromEntity(await build(bp)), switch0 = group.getObjectByName('fan0__control'), blade = group.getObjectByName('fan0__blade_0')

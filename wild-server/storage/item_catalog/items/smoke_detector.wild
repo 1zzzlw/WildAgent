@@ -11,7 +11,7 @@
     "id": "plate",
     "shape": "cylinder",
     "height": 0.02,
-    "segments": 24,
+    "segments": 28,
     "position": [
      0.0,
      0.036,
@@ -25,7 +25,7 @@
     "id": "body",
     "shape": "cylinder",
     "height": 0.028,
-    "segments": 24,
+    "segments": 28,
     "position": [
      0.0,
      0.014,
@@ -40,7 +40,7 @@
     "id": "led",
     "shape": "cylinder",
     "height": 0.006,
-    "segments": 8,
+    "segments": 28,
     "position": [
      0.03,
      0.048,
@@ -72,7 +72,10 @@
    "roughness": 0.32,
    "metallic": 0.8,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "metal",
+   "surfacePattern": "brushed",
+   "anisotropy": 0.38
   },
   "glass": {
    "baseColor": [

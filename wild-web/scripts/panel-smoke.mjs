@@ -1,4 +1,4 @@
-// 构件库面板的渲染冒烟：把 `LibraryPanel.vue` 真正渲染成 HTML，检查条目是否出现。
+// 渲染建模面板，验证绘制、放置和物品目录的入口及预览地址。
 //
 // 为什么需要它：类型检查只能证明「字段对得上」，证明不了「模板里那个 computed
 // 真的渲染出了东西」。面板漏条目、分组空掉、把 undefined 当字符串渲染，
@@ -20,12 +20,18 @@ const entryUrl = '/.panel-smoke-entry.ts';
 const entry = `
 import { createApp, h } from 'vue'
 import { createPinia } from 'pinia'
+import { ElIcon } from 'element-plus'
 import { renderToString } from 'vue/server-renderer'
-import LibraryPanel from './src/components/panels/LibraryPanel.vue'
+import BuildingToolsPanel from './src/components/panels/BuildingToolsPanel.vue'
+import BuildingCatalog from './src/components/panels/BuildingCatalog.vue'
+import { useItemCatalogStore } from './src/stores/itemCatalogStore'
 
-export async function render() {
-  const app = createApp({ render: () => h(LibraryPanel) })
-  app.use(createPinia())
+export async function render(items) {
+  const pinia = createPinia()
+  const app = createApp({ render: () => h('main', [h(BuildingToolsPanel, { active: false }), h(BuildingCatalog, { active: false })]) })
+  app.use(pinia)
+  app.component('ElIcon', ElIcon)
+  useItemCatalogStore(pinia).items = items
   return await renderToString(app)
 }
 `;
@@ -44,15 +50,12 @@ try {
   });
 
   const module = await server.ssrLoadModule(entryUrl);
-  const html = await module.render();
+  const html = await module.render([{ id: 'double_bed', name: '双人床', source: 'builtin', category: 'furniture', footprint: [1.5, .7, 2.1] }]);
 
-  // 「构件」页是默认页：基础构件 + 组合构件都该在。
   const expected = [
-    '构件', '物品', '基础构件', '组合构件',
-    '墙体', '屋顶', // 基础构件
-    '门', '窗', '栏杆', '雨棚', '阳台', '坡道', '凸窗', '檐口',
-    '灯泡', '台灯', '电梯', // 尚未迁移的手写构件
-    '吊扇', '烟囱', '百叶格栅', // 配方构件（数据定义）
+    '绘制', '放置', '家具与物品', '墙体、楼板与屋顶', '专业构件与通用形体',
+    '直墙', '地板', '天花板', '双坡屋顶', '飘窗', '檐口', '灯泡', '台灯', '电梯',
+    '吊扇', '烟囱', '百叶格栅', '双人床', 'building-tools/items/double_bed.webp',
   ];
   const missing = expected.filter(text => !html.includes(text));
   if (missing.length > 0) {
@@ -66,14 +69,20 @@ try {
     failures += 1;
   }
 
-  const blockCount = (html.match(/class="block-item/g) || []).length;
-  if (blockCount < 19) {
-    console.error(`✗ 构件格子只有 ${blockCount} 个，少于预期的 19（6 基础 + 13 组合）`);
+  const tools = [...html.matchAll(/data-modeling-tool="([^"]+)"/g)].map(match => match[1]);
+  const presets = [...html.matchAll(/data-modeling-preset="([^"]+)"/g)].map(match => match[1]);
+  const options = [...tools, ...presets];
+  if (tools.length !== 42 || new Set(options).size !== options.length) {
+    console.error('✗ 建模面板存在重复或缺失的工具入口');
+    failures += 1;
+  }
+  if (presets.some(id => !html.includes(`building-tools/presets/${id}.webp`))) {
+    console.error('✗ 部分专业构件缺少真实缩略图地址');
     failures += 1;
   }
 
   if (failures === 0) {
-    console.log(`✓ 面板渲染通过：${blockCount} 个构件格子，${expected.length} 个关键文案齐全`);
+    console.log(`✓ 建模面板渲染通过：${tools.length - 1} 项建模工具、${presets.length} 项独有预设`);
   }
 } catch (error) {
   console.error(`✗ 面板渲染抛错: ${error?.stack || error}`);

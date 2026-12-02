@@ -2,6 +2,7 @@ import type { MeshData, PrimitiveParams, Vec3 } from '../types';
 import { createBoxGeometry } from './wall';
 import { generateArchitecturalSurfaceAttributes, indexTriList } from './mesh-helper';
 import { triangulatePolygon } from './polygon';
+import { buildBeveledBox, buildSmoothSurface } from './smoothProfiles';
 import type { LightElementBehavior, LightSourceDef } from '../../../types';
 
 type Vec2 = [number, number];
@@ -30,7 +31,7 @@ export function buildPrimitive(params: PrimitiveParams, metricUVs = false): Mesh
   let buffers: GeometryBuffers;
   switch (params.shape) {
     case 'box':
-      buffers = buildBox(params);
+      buffers = buildBox(params, metricUVs);
       break;
     case 'sphere':
       buffers = buildSphere(params, metricUVs);
@@ -40,6 +41,9 @@ export function buildPrimitive(params: PrimitiveParams, metricUVs = false): Mesh
       break;
     case 'profile_sweep':
       buffers = buildProfileSweep(params, metricUVs);
+      break;
+    case 'surface':
+      buffers = buildSmoothSurface(params.controlGrid, clampInteger(params.segments ?? 24, 4, 96), metricUVs);
       break;
     default:
       throw new Error(`Unsupported primitive shape: ${(params as any).shape}`);
@@ -75,7 +79,7 @@ function resolveLightSource(source: LightSourceDef): LightElementBehavior {
   };
 }
 
-function buildBox(params: PrimitiveParams): GeometryBuffers {
+function buildBox(params: PrimitiveParams, metricUVs: boolean): GeometryBuffers {
   const dimensions = params.dimensions || [1, 1, 1];
   if (!Array.isArray(dimensions) || dimensions.length !== 3) {
     throw new Error(
@@ -86,6 +90,10 @@ function buildBox(params: PrimitiveParams): GeometryBuffers {
   assertPositive(width, 'dimensions[0]');
   assertPositive(height, 'dimensions[1]');
   assertPositive(depth, 'dimensions[2]');
+  if (params.bevel !== undefined && (!Number.isFinite(params.bevel) || params.bevel < 0)) {
+    throw new Error('primitive.bevel 必须为非负有限数');
+  }
+  if (params.bevel) return buildBeveledBox([width, height, depth], params.bevel, metricUVs);
   const indexed = indexTriList(createBoxGeometry(width, height, depth));
   return {
     geometry: indexed.geometry,
@@ -99,6 +107,8 @@ function buildSphere(params: PrimitiveParams, metricUVs: boolean): GeometryBuffe
   const widthSegments = clampInteger(params.segments ?? 32, 8, 128);
   const heightSegments = clampInteger(params.heightSegments ?? Math.round(widthSegments / 2), 4, 64);
   assertPositive(radius, 'radius');
+  const roundness = params.roundness ?? 1;
+  if (!Number.isFinite(roundness) || roundness < .25 || roundness > 1) throw new Error('sphere.roundness 必须在 0.25～1 之间');
 
   const vertices: number[] = [];
   const normals: number[] = [];
@@ -116,9 +126,15 @@ function buildSphere(params: PrimitiveParams, metricUVs: boolean): GeometryBuffe
   };
 
   const pushVertex = (p: Vec3, u: number, v: number) => {
-    vertices.push(p[0], p[1], p[2]);
     const invRadius = 1 / radius;
-    normals.push(p[0] * invRadius, p[1] * invRadius, p[2] * invRadius);
+    if (roundness === 1) {
+      vertices.push(...p);
+      normals.push(p[0] * invRadius, p[1] * invRadius, p[2] * invRadius);
+    } else {
+      const power = (value: number, exponent: number) => Math.abs(value) < 1e-12 ? 0 : Math.sign(value) * Math.abs(value) ** exponent;
+      vertices.push(...p.map(value => radius * power(value * invRadius, roundness)));
+      normals.push(...normalize(p.map(value => power(value * invRadius, 2 - roundness)) as Vec3));
+    }
     uvs.push(u * (metricUVs ? 2 * Math.PI * radius : 1), v * (metricUVs ? Math.PI * radius : 1));
   };
 

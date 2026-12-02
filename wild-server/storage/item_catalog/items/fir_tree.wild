@@ -11,7 +11,7 @@
     "id": "trunk",
     "shape": "cylinder",
     "height": 0.45,
-    "segments": 12,
+    "segments": 28,
     "position": [
      0.0,
      0.225,
@@ -25,7 +25,7 @@
     "id": "crown_0",
     "shape": "cylinder",
     "height": 1.25,
-    "segments": 22,
+    "segments": 28,
     "position": [
      0.0,
      0.98,
@@ -40,7 +40,7 @@
     "id": "crown_1",
     "shape": "cylinder",
     "height": 1.1,
-    "segments": 22,
+    "segments": 28,
     "position": [
      0.0,
      1.455,
@@ -55,7 +55,7 @@
     "id": "crown_2",
     "shape": "cylinder",
     "height": 0.95,
-    "segments": 22,
+    "segments": 28,
     "position": [
      0.0,
      2.18,
@@ -77,7 +77,8 @@
    "roughness": 0.62,
    "metallic": 0.0,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "wood"
   },
   "metal": {
    "baseColor": [

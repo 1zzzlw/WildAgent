@@ -20,7 +20,8 @@
      0.44,
      -0.0875
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.042
    },
    {
     "type": "primitive",
@@ -36,14 +37,15 @@
      0.5,
      -0.0145
     ],
-    "material": "accent"
+    "material": "accent",
+    "bevel": 0.00102
    },
    {
     "type": "primitive",
     "id": "cable",
     "shape": "cylinder",
     "height": 0.55,
-    "segments": 8,
+    "segments": 28,
     "position": [
      0.075,
      0.3,
@@ -71,7 +73,8 @@
      0.12,
      -0.0875
     ],
-    "material": "metal"
+    "material": "metal",
+    "bevel": 0.0102
    }
   ]
  },
@@ -96,7 +99,10 @@
    "roughness": 0.32,
    "metallic": 0.8,
    "albedo": 1.0,
-   "lightingCondition": "D65_noon"
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "metal",
+   "surfacePattern": "brushed",
+   "anisotropy": 0.38
   },
   "glass": {
    "baseColor": [

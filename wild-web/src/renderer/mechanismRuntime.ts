@@ -104,7 +104,9 @@ export function tickMechanisms(root: THREE.Object3D | null, delta: number): bool
           }
         }
       } else if (state.phase === 'moving') {
-        const to = (state.target - b.initialFloor) * b.floorHeight
+        const to = b.floorOffsets
+          ? b.floorOffsets[state.target]! - b.floorOffsets[b.initialFloor]!
+          : (state.target - b.initialFloor) * b.floorHeight
         state.elapsed += dt
         const t = Math.min(1, state.elapsed / Math.max(1, Math.abs(to - state.from) / 0.9))
         state.offset = THREE.MathUtils.lerp(state.from, to, t * t * (3 - 2 * t))

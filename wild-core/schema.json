@@ -1241,6 +1241,14 @@
           "type": "number",
           "exclusiveMinimum": 0
         },
+        "floorOffsets": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "number", "minimum": 0 }
+        },
+        "shaftStyle": {
+          "enum": ["open", "panoramic"]
+        },
         "floorCount": {
           "type": "integer",
           "minimum": 1
@@ -1519,6 +1527,10 @@
             "i-beam"
           ]
         },
+        "wallThickness": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
         "width": {
           "type": "number",
           "exclusiveMinimum": 0
@@ -1714,6 +1726,14 @@
           "exclusiveMinimum": 0
         },
         "stepHeight": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "handrailHeight": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "stringerDepth": {
           "type": "number",
           "exclusiveMinimum": 0
         },
@@ -1998,7 +2018,8 @@
             "box",
             "sphere",
             "cylinder",
-            "profile_sweep"
+            "profile_sweep",
+            "surface"
           ]
         },
         "position": {
@@ -2016,6 +2037,14 @@
         "dimensions": {
           "$ref": "#/$defs/vec3"
         },
+        "bevel": {
+          "type": "number",
+          "minimum": 0
+        },
+        "controlGrid": {
+          "$ref": "#/$defs/surfaceControlGrid"
+        },
+        "roundness": { "type": "number", "minimum": 0.25, "maximum": 1 },
         "radius": {
           "type": "number",
           "exclusiveMinimum": 0
@@ -2146,8 +2175,25 @@
               "const": "profile_sweep"
             }
           }
+        },
+        {
+          "required": ["controlGrid"],
+          "properties": {
+            "shape": { "const": "surface" }
+          }
         }
       ]
+    },
+    "surfaceControlGrid": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 24,
+      "items": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 24,
+        "items": { "$ref": "#/$defs/vec3" }
+      }
     },
     "instanceRef": {
       "type": "object",
@@ -2697,7 +2743,8 @@
             "box",
             "sphere",
             "cylinder",
-            "profile_sweep"
+            "profile_sweep",
+            "surface"
           ]
         },
         "position": {
@@ -2715,6 +2762,14 @@
         "dimensions": {
           "$ref": "#/$defs/vec3"
         },
+        "bevel": {
+          "type": "number",
+          "minimum": 0
+        },
+        "controlGrid": {
+          "$ref": "#/$defs/surfaceControlGrid"
+        },
+        "roundness": { "type": "number", "minimum": 0.25, "maximum": 1 },
         "radius": {
           "type": "number",
           "exclusiveMinimum": 0
@@ -2826,6 +2881,12 @@
             "shape": {
               "const": "profile_sweep"
             }
+          }
+        },
+        {
+          "required": ["controlGrid"],
+          "properties": {
+            "shape": { "const": "surface" }
           }
         }
       ]
@@ -3133,6 +3194,7 @@
         "kind": {
           "const": "cone"
         },
+        "smoothAngle": { "type": "number", "minimum": 0, "maximum": 1.57 },
         "position": {
           "type": "array",
           "minItems": 3,
@@ -3206,6 +3268,7 @@
         "kind": {
           "const": "pyramid"
         },
+        "smoothAngle": { "type": "number", "minimum": 0, "maximum": 1.57 },
         "position": {
           "type": "array",
           "minItems": 3,
@@ -3274,6 +3337,7 @@
         "kind": {
           "const": "frustum"
         },
+        "smoothAngle": { "type": "number", "minimum": 0, "maximum": 1.57 },
         "position": {
           "type": "array",
           "minItems": 3,
@@ -3345,6 +3409,7 @@
         "kind": {
           "const": "wedge"
         },
+        "smoothAngle": { "type": "number", "minimum": 0, "maximum": 1.57 },
         "position": {
           "type": "array",
           "minItems": 3,
@@ -3414,6 +3479,7 @@
         "kind": {
           "const": "extrude"
         },
+        "smoothAngle": { "type": "number", "minimum": 0, "maximum": 1.57 },
         "position": {
           "type": "array",
           "minItems": 3,
@@ -3477,6 +3543,7 @@
         "kind": {
           "const": "revolve"
         },
+        "smoothAngle": { "type": "number", "minimum": 0, "maximum": 1.57 },
         "position": {
           "type": "array",
           "minItems": 3,
@@ -3544,6 +3611,7 @@
         "kind": {
           "const": "loft"
         },
+        "smoothAngle": { "type": "number", "minimum": 0, "maximum": 1.57 },
         "position": {
           "type": "array",
           "minItems": 3,
@@ -3661,6 +3729,7 @@
           "type": "string",
           "minLength": 1
         },
+        "smoothAngle": { "type": "number", "minimum": 0, "maximum": 1.57 },
         "path": {
           "type": "array",
           "minItems": 2,

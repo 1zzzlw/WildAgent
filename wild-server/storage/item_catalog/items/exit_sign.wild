@@ -20,14 +20,15 @@
      0.135,
      -0.01
     ],
-    "material": "accent"
+    "material": "accent",
+    "bevel": 0.024
    },
    {
     "type": "primitive",
     "id": "lamp_0",
     "shape": "cylinder",
     "height": 0.03,
-    "segments": 14,
+    "segments": 28,
     "position": [
      -0.16,
      0.135,
@@ -46,7 +47,7 @@
     "id": "lamp_1",
     "shape": "cylinder",
     "height": 0.03,
-    "segments": 14,
+    "segments": 28,
     "position": [
      0.16,
      0.135,
