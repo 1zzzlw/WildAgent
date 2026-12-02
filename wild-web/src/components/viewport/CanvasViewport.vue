@@ -350,6 +350,7 @@ watch(() => placement.request, request => {
   placementPreview?.clear()
   pointerDownPosition = null
   if (request && props.active && workbenchActive) {
+    finishEntrance()
     uiStore.flightCameraActive = false
     roaming.stop()
     viewMode.value = 'editor'
@@ -605,7 +606,7 @@ function initThreeJS() {
     powerPreference: 'high-performance',
   })
   configureWorldRenderer(renderer)
-  configureMaterialRendering(renderer.capabilities.getMaxAnisotropy(), markNeedsRender)
+  configureMaterialRendering(renderer.capabilities.getMaxAnisotropy(), () => { postProcessing?.reflections.invalidate(); markNeedsRender() })
   configureElementBehaviorRendering(markNeedsRender, message => ElMessage.warning(message))
   configureKtx2Rendering(renderer)
 
@@ -672,6 +673,7 @@ function initThreeJS() {
     onRebuilt: () => {
       if (sky) sky.visible = TIME_PRESETS[timeOfDay.value].skyVisible && !environmentRuntime?.photographicSkyReady
       updateCelestialBodies()
+      postProcessing?.reflections.invalidate()
       markNeedsRender()
     },
   })
@@ -852,6 +854,7 @@ function renderFrame() {
   const shadowCastersAnimating = (characterAnimating && characterRoaming?.avatar.visible) || mechanismAnimating || entranceAnimating
   if (shadowCastersAnimating || avatarVisibilityChanged) {
     waterReflection?.invalidate()
+    postProcessing?.reflections.invalidate()
     const now = performance.now()
     if (avatarVisibilityChanged || now - lastShadowDirtyTime >= SHADOW_DIRTY_THROTTLE_MS
       || entranceAnimating && !assemblyRuntime?.active) {
@@ -875,6 +878,7 @@ function renderFrame() {
   }
   const weatherAnimating = weatherVisuals?.tick(delta) ?? false
   if (weatherAnimating || controlsAnimating || behaviorAnimating) needsRender = true
+  if (behaviorAnimating || weatherAnimating) postProcessing?.reflections.invalidate()
   // 自动旋转：相机每帧都在动，保持渲染循环不进入休眠。
   if (controls?.autoRotate && !roaming.active && !flightCamera) needsRender = true
   // 按需渲染休眠后的第一帧包含较长空闲时间，不能拿它计算实时 FPS。
@@ -885,7 +889,10 @@ function renderFrame() {
   if (needsRender && renderer && scene && camera) {
     const renderStarted = performance.now()
     renderer.info.reset()
-    if (fixtureLighting.update(camera, qualityLevel.value)) renderer.shadowMap.needsUpdate = true
+    if (fixtureLighting.update(camera, qualityLevel.value)) {
+      renderer.shadowMap.needsUpdate = true
+      postProcessing?.reflections.invalidate()
+    }
     waterReflection?.update(camera, false, visibleWaterLevel)
     if (postProcessing) postProcessing.render()
     else renderer.render(scene, camera)
@@ -946,6 +953,7 @@ function updateScene() {
     worldRuntime?.getInstance('editor:active-blueprint')?.assembly?.finish()
     fixtureLighting.setRoot(null)
     waterReflection?.setRoot(null)
+    postProcessing?.reflections.setRoot(null)
     // 清空蓝图实例，但保留场景灯光、地面和 GridHelper。
     clearSceneObjectResources(sceneGroup)
     materialCache.clear()
@@ -968,6 +976,7 @@ function updateScene() {
   worldRuntime?.updateInstance('editor:active-blueprint', entity)
   fixtureLighting.setRoot(sceneGroup)
   waterReflection?.setRoot(sceneGroup)
+  postProcessing?.reflections.setRoot(sceneGroup)
   markShadowsDirty()
 
   // 空场景（0 个构件）：重置相机到初始位置，防止上次的 camera 位置导致 grid 不可见
@@ -1647,6 +1656,7 @@ function handleTransformObjectChange() {
     object.computeBoundingBox()
   }
   syncSelectionHighlights()
+  postProcessing?.reflections.invalidate()
   markNeedsRender()
   // 拖动时阴影重渲节流：避免每帧重渲整张阴影图，拖动手感更跟手。
   const now = performance.now()
@@ -1975,7 +1985,7 @@ function applyQualityPreset() {
   if (postProcessing) applyWorldRenderQuality(renderer, postProcessing, lightingRig, qualityLevel.value, timeOfDay.value, window.devicePixelRatio || 1)
   if (waterReflection) waterReflection.enabled = qualityLevel.value === 'high'
   markShadowsDirty()
-  configureMaterialRendering(renderer.capabilities.getMaxAnisotropy(), markNeedsRender)
+  configureMaterialRendering(renderer.capabilities.getMaxAnisotropy(), () => { postProcessing?.reflections.invalidate(); markNeedsRender() })
   handleResize()
 }
 
@@ -2243,6 +2253,7 @@ async function takeScreenshot() {
   renderer.info.reset()
   if (fixtureLighting.update(camera, qualityLevel.value)) renderer.shadowMap.needsUpdate = true
   waterReflection?.update(camera, true)
+  postProcessing?.reflections.invalidate()
   if (postProcessing) postProcessing.render()
   else renderer.render(scene, camera)
   publishRenderStats()
@@ -2264,6 +2275,7 @@ function markShadowsDirty() {
   directionalLight.shadow.needsUpdate = true
   fixtureLighting.invalidateShadows()
   waterReflection?.invalidate()
+  postProcessing?.reflections.invalidate()
   // shadowMap.needsUpdate 只在【下一次 renderer.render()】里被消费并清零（autoUpdate=false）。
   // 只置位不请求渲染会有两种失效：
   //   1) 此刻队列里没有任何待渲染帧（相机静止、无动画）→ 标记永远悬空，阴影不刷新；

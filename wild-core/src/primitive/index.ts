@@ -10,6 +10,7 @@ import { resolveSpatialRelations } from './resolver';
 import { generateArchitecturalSurfaceAttributes, generatePlanarUVs, scaleMetricUVs } from './geometry/mesh-helper';
 import { applyMaterials } from './materials/apply';
 import { getElementBuilder } from './registry';
+import { buildPlantCover } from './geometry/plantCover';
 import { normalizeBlueprintInput } from './parser';
 import { ElementGeometryCache } from './geometryCache';
 export { ElementGeometryCache } from './geometryCache';
@@ -127,7 +128,7 @@ function bakeProceduralColors(meshes: MeshData[], materialParams: MaterialParams
   for (let mi = 0; mi < meshes.length; mi++) {
     const m = meshes[mi];
     const mp = materialParams[mi];
-    if (!mp) continue;
+    if (!mp || m.visualOnly) continue;
     // 已有 surface 系统着色的网格（stone_block），用 baseColor 和 mortarColor 着色
     if (m.vertexColors) {
       const bc = mp.baseColor;
@@ -368,6 +369,17 @@ export async function reconstructEntity(bp: Blueprint, geometryCache?: ElementGe
 
   // 4. 材质应用（效果层烘焙：调色类）
   const materialParams = applyMaterials(bp.materials || {}, bp.assets || {}, meshes);
+  for (let i = 0, count = meshes.length; i < count; i++) {
+    const mesh = meshes[i];
+    const material = bp.materials?.[mesh.materialRef];
+    if (!material?.plantCover || mesh.interactive) continue;
+    const appearance = materialParams[i];
+    const leaves = buildPlantCover(mesh, { ...material, baseColor: appearance.baseColor });
+    if (!leaves) continue;
+    meshes.push(leaves);
+    materialParams.push({ ...appearance, side: 'double', opacity: 1, transmission: 0,
+      planarReflection: undefined, textures: undefined, embeddedImage: undefined, procedural: undefined });
+  }
   // 5. 计算世界空间包围盒
   const boundingBox = computeWorldAABB(meshes);
   // 6. 烘焙逐顶点程序化纹理颜色

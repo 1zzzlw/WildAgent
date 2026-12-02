@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import * as THREE from 'three'
@@ -11,6 +12,7 @@ try {
   const { getFloorPlan, createPlanWall } = await server.ssrLoadModule('/src/wild/floorPlan.ts')
   const { reconstructWildEntity } = await server.ssrLoadModule('/src/renderer/wildCoreAdapter.ts')
   const { applyPatchToBlueprint } = await server.ssrLoadModule('/src/wild/scenePatch.ts')
+  const { createBlockPlacement } = await server.ssrLoadModule('/src/wild/blockPlacement.ts')
   const { parseBlueprint } = await server.ssrLoadModule('../wild-core/src/primitive/index.ts')
   const points = [[0, 0], [6, 0], [6, 4], [0, 4]]
   const source = { meta: { version: '1.1', type: 'building', name: '建模构件回归' }, materials: {}, geometry: { elements: [
@@ -108,6 +110,36 @@ try {
   const smoothRockMesh = (await reconstructWildEntity(smoothRock)).meshes.find(mesh => mesh.elementId === 'rock')
   assert.deepEqual(smoothRockMesh.geometry, rockMesh.geometry, '法线平滑不能改变实体尺寸或位置')
   assert.notDeepEqual(smoothRockMesh.normals, rockMesh.normals)
+  const bare = { ...source, geometry: { elements: [], components: [] } }
+  const lawnPath = [[0, 0], [24, 0], [24, 12], [12, 12], [12, 24], [0, 24]]
+  const lawn = apply(bare, buildToolOperations('lawn', lawnPath, 'lawn', context(bare)))
+  const garden = apply(lawn, [{ op: 'update_element', id: 'lawn', changes: { holes: [[[3, 3], [7, 3], [7, 7], [3, 7]]] } }])
+  const gardenEntity = await reconstructWildEntity(garden)
+  assert.deepEqual(gardenEntity.diagnostics.filter(issue => issue.level === 'error'), [])
+  const lawnCover = gardenEntity.meshes.find(mesh => mesh.visualOnly && mesh.elementId === 'lawn')
+  assert.equal(lawnCover.geometry.length / 3, 43200, '大片草地使用固定顶点预算')
+  assert.equal(lawnCover.geometry.length, lawnCover.vertexColors.length)
+  assert.ok(lawnCover.vertexColors.every(channel => channel >= 0 && channel <= 1), '草叶的顶点色必须是有效的 RGB')
+  assert.equal(gardenEntity.materialParams[gardenEntity.meshes.indexOf(lawnCover)].side, 'double')
+  assert.equal(hit(gardenEntity, 'lawn', [5, 1, 5], [0, -1, 0]), Infinity, '草叶不能填入楼板孔洞')
+  assert.equal(hit(gardenEntity, 'lawn', [18, 1, 18], [0, -1, 0]), Infinity, '草叶不能填入凹多边形缺口')
+  assert.deepEqual((await reconstructWildEntity(garden)).meshes.find(mesh => mesh.visualOnly).geometry, lawnCover.geometry)
+  const hedge = apply(bare, buildToolOperations('hedge', [[0, 0], [3, 4]], 'hedge', context(bare)))
+  const hedgeOutline = getFloorPlan(hedge, 0).items.find(item => item.id === 'hedge').points
+  assert.ok(Math.abs(Math.hypot(hedgeOutline[1][0] - hedgeOutline[0][0], hedgeOutline[1][1] - hedgeOutline[0][1]) - 5) < 1e-6)
+  assert.ok((await reconstructWildEntity(hedge)).meshes.some(mesh => mesh.visualOnly && mesh.elementId === 'hedge'))
+  for (const itemId of ['bush', 'cactus']) {
+    const item = JSON.parse(await readFile(new URL(`../../wild-server/storage/item_catalog/items/${itemId}.wild`, import.meta.url), 'utf8'))
+    const placement = createBlockPlacement({ kind: 'item', id: `placed_${itemId}`, label: item.meta.name,
+      asset: { itemId, parts: item.geometry.elements, materials: item.materials, assets: item.assets ?? {} } }, bare, [3, 0, 2])
+    const placed = apply(bare, placement.operations)
+    assert.doesNotThrow(() => parseBlueprint(JSON.stringify(placed)), itemId)
+    const placedEntity = await reconstructWildEntity(placed)
+    assert.deepEqual(placedEntity.diagnostics.filter(issue => issue.level === 'error'), [], itemId)
+    assert.deepEqual(getFloorPlan(placed, 0).items.find(item => item.id === `placed_${itemId}`)?.selectionIds, placement.selectionIds)
+    if (itemId === 'bush') assert.equal(placedEntity.meshes.filter(mesh => mesh.visualOnly).length, 5)
+    else assert.ok(placedEntity.meshes.some(mesh => mesh.elementId.endsWith('_spine')))
+  }
   const upholstered = ['table', 'chair', 'sofa', 'bookshelf', 'bed', 'wardrobe', 'nightstand', 'tv_cabinet', 'lamp', 'tile']
   const geometry = { elements: upholstered.map((subtype, index) => ({ type: 'furniture', id: subtype, subtype,
     dimensions: { width: 1.5, height: .9, depth: 1.9 }, position: [index * 3, 0, 0], rotation: [0, .33, 0] })), components: [] }
@@ -124,7 +156,7 @@ try {
   assert.ok(Number.isFinite(hit(furniture, 'cloth', [1.5, 2, 2.5], [0, -1, 0], THREE.FrontSide)))
   const badCloth = { ...clothScene, geometry: { elements: [{ ...geometry.elements.at(-1), controlGrid: [[[0, 0, 0], [1, 0, 0]]] }] } }
   assert.throws(() => parseBlueprint(JSON.stringify(badCloth)), /controlGrid|schema/i)
-  console.log(`建模菜单 ${Object.keys(BUILDING_TOOLS).length - 1} 项通过蓝图解析与 Core 重建。弧墙端面、墙洞、楼板开孔、壁龛和中空管道通过射线验证`)
+  console.log(`建模菜单 ${Object.keys(BUILDING_TOOLS).length - 1} 项通过解析与重建。墙面和楼板通过射线验证，植被通过孔洞、预算及物品放置验证`)
 } finally {
   await server.close()
 }

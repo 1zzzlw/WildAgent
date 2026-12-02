@@ -11,28 +11,38 @@
     "id": "frame",
     "shape": "cylinder",
     "height": 0.035,
-    "segments": 36,
+    "segments": 64,
     "position": [
      0.0,
-     0.018,
+     0.285,
      -0.001
     ],
     "material": "metal",
-    "radius": 0.285
+    "radius": 0.285,
+    "rotation": [
+     1.5707963267948966,
+     0,
+     0
+    ]
    },
    {
     "type": "primitive",
     "id": "glass",
     "shape": "cylinder",
     "height": 0.012,
-    "segments": 36,
+    "segments": 64,
     "position": [
      0.0,
-     0.018,
+     0.285,
      0.021
     ],
-    "material": "glass",
-    "radius": 0.265
+    "material": "mirror",
+    "radius": 0.265,
+    "rotation": [
+     1.5707963267948966,
+     0,
+     0
+    ]
    }
   ]
  },
@@ -148,6 +158,19 @@
    "metallic": 0.0,
    "albedo": 1.0,
    "lightingCondition": "D65_noon"
+  },
+  "mirror": {
+   "baseColor": [
+    0.965,
+    0.975,
+    0.985
+   ],
+   "roughness": 0.03,
+   "metallic": 1,
+   "albedo": 1,
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "metal",
+   "planarReflection": "top"
   }
  },
  "behaviors": {}

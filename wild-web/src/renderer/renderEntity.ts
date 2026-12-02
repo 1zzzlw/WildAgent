@@ -94,6 +94,10 @@ function createMeshFromMeshData(
   // 6. 存储元数据
   mesh.userData.elementId = meshData.elementId
   mesh.userData.materialRef = meshData.materialRef
+  if (meshData.visualOnly) {
+    mesh.userData.visualOnly = true
+    mesh.raycast = () => {}
+  }
   mesh.userData.interactive = meshData.interactive || false
   mesh.userData.draggable = meshData.draggable || false
   mesh.userData.ownsMaterial = ownsMaterial
@@ -357,6 +361,10 @@ function createInstancedMesh(
   instanced.name = `Instanced:${first.meshData.materialRef}`
   instanced.userData.instanceElementIds = entries.map(entry => entry.meshData.elementId)
   instanced.userData.materialRef = first.meshData.materialRef
+  if (first.meshData.visualOnly) {
+    instanced.userData.visualOnly = true
+    instanced.raycast = () => {}
+  }
   instanced.userData.ownsMaterial = !params
   return instanced
 }
@@ -433,7 +441,7 @@ function populateSceneGroup(
     materialKeys[materialIndex] = params
       ? materialCache.getOrCreate(meshData.materialRef, params, !!meshData.vertexColors).uuid
       : 'default'
-    const canInstance = !meshData.interactive && !meshData.label && meshData.geometry.length / 3 <= MAX_VERTICES
+    const canInstance = !meshData.interactive && !meshData.label && !params?.planarReflection && meshData.geometry.length / 3 <= MAX_VERTICES
     const key = canInstance
       ? `${meshSignature(meshData)}:${materialKeys[materialIndex]}`
       : `single:${materialIndex}`

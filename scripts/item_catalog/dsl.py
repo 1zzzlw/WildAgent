@@ -217,8 +217,7 @@ def _rotate_point(point: Sequence[float], rotation: Sequence[float]) -> list[flo
 def bbox_of(parts: Sequence[dict]) -> tuple[list[float], list[float]]:
     """零件表的世界包围盒（物品局部坐标）。
 
-    只覆盖 `primitive` 的三种规则形体；`profile_sweep` 与 `solid` 按路径/矢量
-    近似取端点 —— 这里只用于补全 footprint 缺省值，不做精确几何求交。
+    规则原语、回转体与放样体按各自的轮廓估计。其他形体按路径或锚点估计。
     """
 
     lows = [math.inf, math.inf, math.inf]
@@ -229,10 +228,16 @@ def bbox_of(parts: Sequence[dict]) -> tuple[list[float], list[float]]:
             lows[axis] = min(lows[axis], float(point[axis]))
             highs[axis] = max(highs[axis], float(point[axis]))
 
+    def push_local(point: Sequence[float], center: Sequence[float], rotation: Sequence[float],
+                   scale: Sequence[float]) -> None:
+        local = _rotate_point([position * factor for position, factor in zip(point, scale)], rotation)
+        push([position + offset for position, offset in zip(center, local)])
+
     for part in parts:
         center = part.get("position") or [0, 0, 0]
         shape = part.get("shape")
         rotation = part.get("rotation") or [0, 0, 0]
+        scale = part.get("scale") or [1, 1, 1]
         turned = any(abs(float(value)) > 1e-6 for value in rotation)
         if part.get("type") == "primitive":
             if shape == "box":
@@ -250,6 +255,9 @@ def bbox_of(parts: Sequence[dict]) -> tuple[list[float], list[float]]:
                 continue
             else:
                 continue
+            width *= abs(scale[0])
+            height *= abs(scale[1])
+            depth *= abs(scale[2])
             if turned:
                 # 旋转件必须按旋转后的 8 个角点求 AABB。用"半对角线当尺寸"会把
                 # 横放的杆算成一个更大的立方体，归一化随之把整件物品顶离地面。
@@ -262,6 +270,23 @@ def bbox_of(parts: Sequence[dict]) -> tuple[list[float], list[float]]:
                 continue
             push([center[0] - width / 2, center[1] - height / 2, center[2] - depth / 2])
             push([center[0] + width / 2, center[1] + height / 2, center[2] + depth / 2])
+        elif part.get("kind") == "revolve":
+            segments = part.get("segments", 64)
+            start = part.get("startAngle", 0)
+            angle = part["angle"]
+            for step in range(segments + 1):
+                phase = start + angle * step / segments
+                for radius, height in part["section"]["outer"]:
+                    point = (radius * math.cos(phase), height, -radius * math.sin(phase))
+                    push_local(point, center, rotation, scale)
+        elif part.get("kind") == "loft":
+            for section in part["sections"]:
+                dx, dz = section.get("offset", (0, 0))
+                twist = section.get("twist", 0)
+                cosine, sine = math.cos(twist), math.sin(twist)
+                for x, z in section["profile"]["outer"]:
+                    point = (x * cosine + z * sine + dx, section["height"], -x * sine + z * cosine + dz)
+                    push_local(point, center, rotation, scale)
         else:
             # solid：按 position 落在原点求值，保守地以原点为中心留 0.2m
             push([center[0] - 0.1, center[1] - 0.1, center[2] - 0.1])

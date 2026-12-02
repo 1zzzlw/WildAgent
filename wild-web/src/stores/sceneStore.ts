@@ -23,6 +23,7 @@ import type { ScenePatch, ValidationIssue } from '../types/scenePatch'
 import { applyPatchToBlueprint } from '../wild/scenePatch'
 import { validateBlueprint } from '../wild/sceneValidator'
 import { normalizeBlueprintInput } from 'wild-core/primitive'
+import { upgradePlacedCatalogMirrors } from '../wild/catalogMirrorCompatibility'
 import { deepClone } from '../utils/common'
 import { useHistoryStore } from './historyStore'
 import { useSelectionStore } from './selectionStore'
@@ -90,7 +91,7 @@ export const useSceneStore = defineStore('scene', () => {
   // 否则回退到蓝图 editor 元数据中的记录（无则从 1 开始），保证后续 patch base_revision 匹配。
   async function loadBlueprint(bp: Blueprint, name?: string, revision?: number): Promise<boolean> {
     cancelReconstruction()
-    const normalizedBlueprint = normalizeBlueprintInput(bp) as Blueprint
+    const normalizedBlueprint = upgradePlacedCatalogMirrors(normalizeBlueprintInput(bp) as Blueprint)
     const sceneName = compactSceneName(normalizedBlueprint.meta?.name || name || '未命名建筑')
     normalizedBlueprint.meta = { ...normalizedBlueprint.meta, name: sceneName }
     const editorRevision = typeof normalizedBlueprint.editor?.revision === 'number'
@@ -170,7 +171,7 @@ export const useSceneStore = defineStore('scene', () => {
   async function restoreBlueprint(bp: Blueprint): Promise<boolean> {
     if (!canModifyManually.value) return false
     if (!document.value) return false
-    const normalizedBlueprint = normalizeBlueprintInput(deepClone(bp)) as Blueprint
+    const normalizedBlueprint = upgradePlacedCatalogMirrors(normalizeBlueprintInput(deepClone(bp)) as Blueprint)
     const targetDocument = document.value
     validate(normalizedBlueprint)
 

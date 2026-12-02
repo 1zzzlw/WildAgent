@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { GeometryElement, MaterialDef, PBRTextureSetAsset } from '../types/blueprint'
+import { upgradeCatalogMirror } from '../wild/catalogMirrorCompatibility'
 
 /** 目录条目。字段与后端 `/api/item-catalog` 返回一致。 */
 export interface CatalogEntry {
@@ -77,6 +78,7 @@ export const useItemCatalogStore = defineStore('itemCatalog', () => {
         ? blueprint.assets as Record<string, PBRTextureSetAsset>
         : {},
     }
+    upgradeCatalogMirror(itemId, asset.parts, asset.materials)
     assetCache.set(itemId, asset)
     return asset
   }

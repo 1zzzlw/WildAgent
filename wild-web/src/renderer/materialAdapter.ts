@@ -85,6 +85,7 @@ export interface MaterialParams {
   normalScale?: number
   uvScale?: [number, number]
   materialClass?: 'standard' | 'glass' | 'clearcoat' | 'fabric'
+  planarReflection?: 'front' | 'top'
   side?: 'front' | 'double'
   transmission?: number
   ior?: number
@@ -127,6 +128,7 @@ export function createMaterialFromParams(
   const material: PBRMaterial = usePhysicalMaterial
     ? new THREE.MeshPhysicalMaterial()
     : new THREE.MeshStandardMaterial()
+  if (params.planarReflection) material.userData.planarReflection = params.planarReflection
   const baseTexture = params.textures?.baseColor || params.embeddedImage
 
   // 1. 基础颜色
@@ -532,6 +534,7 @@ function materialSignature(params: MaterialParams): string {
     normalScale: params.normalScale,
     uvScale: params.uvScale,
     materialClass: params.materialClass,
+    planarReflection: params.planarReflection,
     side: params.side,
     transmission: params.transmission,
     ior: params.ior,

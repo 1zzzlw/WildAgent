@@ -37,7 +37,7 @@
      0.4,
      0.017
     ],
-    "material": "glass",
+    "material": "mirror",
     "bevel": 0.00204
    }
   ]
@@ -154,6 +154,19 @@
    "metallic": 0.0,
    "albedo": 1.0,
    "lightingCondition": "D65_noon"
+  },
+  "mirror": {
+   "baseColor": [
+    0.965,
+    0.975,
+    0.985
+   ],
+   "roughness": 0.03,
+   "metallic": 1,
+   "albedo": 1,
+   "lightingCondition": "D65_noon",
+   "surfaceFamily": "metal",
+   "planarReflection": "front"
   }
  },
  "behaviors": {}

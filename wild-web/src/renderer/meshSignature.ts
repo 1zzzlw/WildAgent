@@ -7,6 +7,7 @@ export function meshSignature(meshData: MeshData): string {
   if (meshData.renderSignature !== undefined) return meshData.renderSignature
   return [
     meshData.materialRef,
+    meshData.visualOnly ? 1 : 0,
     meshData.geometry.length,
     meshData.indices?.length || 0,
     meshData.vertexColors ? 1 : 0,

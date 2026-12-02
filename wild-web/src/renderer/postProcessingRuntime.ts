@@ -20,6 +20,7 @@ import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js'
 import type { Pass } from 'three/examples/jsm/postprocessing/Pass.js'
 import { WorldVisibilityRuntime } from './visibilityRuntime'
 import { createWorldOutputPass } from './worldOutputPass'
+import { PlanarReflectionRuntime } from './planarReflectionRuntime'
 
 /** SSAO 内部 RT 的分辨率比例。0.5 ⇒ normal/ssao/blur 三个 RT 的面积降到 1/4。 */
 const SSAO_RESOLUTION_SCALE = 0.5
@@ -47,6 +48,7 @@ export class WorldPostProcessingRuntime {
   readonly fxaa: ShaderPass
   readonly visibility = new WorldVisibilityRuntime()
   readonly output = createWorldOutputPass()
+  readonly reflections: PlanarReflectionRuntime
   private readonly renderer: THREE.WebGLRenderer
   private pixelRatio: number
   private appliedMsaaSamples = -1
@@ -59,6 +61,7 @@ export class WorldPostProcessingRuntime {
     options: WorldPostProcessingOptions = {},
   ) {
     this.renderer = renderer
+    this.reflections = new PlanarReflectionRuntime(renderer, scene)
     this.pixelRatio = renderer.getPixelRatio()
     this.composer = new EffectComposer(renderer)
     this.composer.addPass(new RenderPass(scene, camera))
@@ -136,9 +139,9 @@ export class WorldPostProcessingRuntime {
     this.ssao.enabled = mode === 'ssao'
     if (mode === 'gtao' && !this.gtao) {
       const pass = new GTAOPass(this.ssao.scene, this.ssao.camera)
-      pass.updateGtaoMaterial({ radius: 0.45, thickness: 0.15, distanceFallOff: 1, samples: 16, screenSpaceRadius: false })
-      pass.updatePdMaterial({ radius: 4, depthPhi: 2, normalPhi: 4 })
-      pass.blendIntensity = 0.75
+      pass.updateGtaoMaterial({ radius: 0.36, thickness: 0.11, distanceFallOff: 1, samples: 24, screenSpaceRadius: false })
+      pass.updatePdMaterial({ radius: 3, depthPhi: 2, normalPhi: 5 })
+      pass.blendIntensity = 0.8
       this.excludeTransparentOccluders(pass, this.ssao.scene)
       const setSize = pass.setSize.bind(pass)
       pass.setSize = (width, height) => setSize(Math.max(1, Math.round(width * 0.75)), Math.max(1, Math.round(height * 0.75)))
@@ -157,10 +160,12 @@ export class WorldPostProcessingRuntime {
   }
 
   render(): void {
+    this.reflections.update(this.ssao.camera)
     this.visibility.render(this.renderer, this.ssao.scene, this.ssao.camera, () => this.composer.render())
   }
 
   dispose(): void {
+    this.reflections.dispose()
     this.ssao.dispose()
     if (this.gtao) {
       // r160 的 dispose 遗漏这两个材质和自建 depthTexture。
@@ -209,7 +214,7 @@ export class WorldPostProcessingRuntime {
       scene.traverse(object => {
         if (!(object instanceof THREE.Mesh) || !object.visible) return
         const materials = Array.isArray(object.material) ? object.material : [object.material]
-        if (materials.every(material => material.transparent || (material instanceof THREE.MeshPhysicalMaterial && material.transmission > 0))) {
+        if (object.userData.planarReflectionOverlay || materials.every(material => material.transparent || (material instanceof THREE.MeshPhysicalMaterial && material.transmission > 0))) {
           hidden.push(object)
           object.visible = false
         }

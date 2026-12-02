@@ -84,6 +84,7 @@ export interface MeshData {
   uvs?: Float32Array
   indices?: Uint32Array
   vertexColors?: Float32Array
+  visualOnly?: boolean
   materialRef: string
   transform: {
     position: [number, number, number]
@@ -121,6 +122,7 @@ export interface MaterialParams {
   normalScale?: number
   uvScale?: [number, number]
   materialClass?: 'standard' | 'glass' | 'clearcoat' | 'fabric'
+  planarReflection?: 'front' | 'top'
   side?: 'front' | 'double'
   transmission?: number
   ior?: number

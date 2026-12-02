@@ -173,7 +173,7 @@ export const usePlanEditorStore = defineStore('planEditor', () => {
         const point = snap(input)
         const hostId = findHost(input)
         const result = createBlockPlacement(request, blueprint, [point[0], baseY.value, point[1]], hostId,
-          { useDefaultHeight: true, levelBase: baseY.value })
+          { useDefaultHeight: true, levelBase: baseY.value, wallSide: input.point })
         return { ...state, point, hostId: result.hostId, operations: result.operations, selectionIds: result.selectionIds }
       }
       const mode = activeTool.value.mode

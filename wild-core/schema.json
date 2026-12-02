@@ -2322,6 +2322,18 @@
         "lightingCondition"
       ],
       "properties": {
+        "planarReflection": { "enum": ["front", "top"] },
+        "plantCover": {
+          "type": "object",
+          "required": ["kind", "size", "density"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "enum": ["leaf", "blade"] },
+            "size": { "type": "number", "minimum": 0.008, "maximum": 0.45 },
+            "density": { "type": "number", "minimum": 1, "maximum": 2400 }
+          },
+          "description": "几何植被覆盖。size 为叶片长度（米），density 为每平方米采样数。草叶只生长在向上的表面。"
+        },
         "surfacePattern": {
           "type": "string",
           "enum": [

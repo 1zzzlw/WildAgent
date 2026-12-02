@@ -3,6 +3,8 @@ import type { Blueprint, GeometryElement, MaterialDef, PBRTextureSetAsset } from
 import type { AddElementOperation, AddComponentOperation, SceneOperation } from '../types/scenePatch'
 import { assertUnoccupiedWallOpening, createComponentTranslationChanges } from './componentDrag'
 import { getRecipeDefaults } from 'wild-core/compiler'
+import { Euler, Quaternion, Vector3 } from 'three'
+import { projectWallFace } from './wallFacePlacement'
 
 export type BlockPlacementChoice =
   | { kind: 'element'; label: string; defaults: Partial<GeometryElement> }
@@ -33,15 +35,19 @@ export function createBlockPlacement(
   blueprint: Blueprint,
   point: Vec3,
   hostId?: string,
-  openingOptions?: { useDefaultHeight?: boolean; width?: number; height?: number; levelBase?: number },
+  openingOptions?: { useDefaultHeight?: boolean; width?: number; height?: number; levelBase?: number; wallSide?: [number, number] },
 ): BlockPlacementDraft {
   const host = blueprint.geometry.elements.find(item => item.id === hostId)
   if (request.kind === 'item') {
-    const item = instantiateItem(request, blueprint, point)
+    const mount = host?.type === 'wall'
+      ? findMirrorWallMount(request.asset, host as unknown as WallParams, point, openingOptions?.levelBase, openingOptions?.wallSide)
+      : undefined
+    const item = instantiateItem(request, blueprint, mount?.anchor ?? point, mount?.yaw)
     return {
       operations: item.operations,
       selectionIds: item.elementOperations.map(operation => operation.element.id),
-      anchor: point,
+      anchor: mount?.anchor ?? point,
+      hostId: mount ? hostId : undefined,
     }
   }
   if (request.kind === 'element') {
@@ -101,6 +107,7 @@ function instantiateItem(
   request: Extract<BlockPlacementRequest, { kind: 'item' }>,
   blueprint: Blueprint,
   point: Vec3,
+  yaw?: Quaternion,
 ): { operations: SceneOperation[]; elementOperations: AddElementOperation[] } {
   if (!request.asset.parts.length) throw new Error('该物品没有几何')
 
@@ -154,7 +161,7 @@ function instantiateItem(
   }
 
   const elementOperations: AddElementOperation[] = request.asset.parts.map(part => {
-    const element = rewriteItemPart(clone(part), idMap, materialNames, point)
+    const element = rewriteItemPart(clone(part), idMap, materialNames, point, yaw)
     return { op: 'add_element', element }
   })
   const elementIds = elementOperations.map(operation => operation.element.id)
@@ -176,6 +183,26 @@ function instantiateItem(
   }
 }
 
+/** 竖直的反射面朝向点选的墙面一侧。俯视图沿用当前楼层标高。 */
+function findMirrorWallMount(asset: ItemPlacementAsset, wall: WallParams, point: Vec3, levelBase?: number, wallSide?: [number, number]) {
+  const wallFace = projectWallFace(wall, point, wallSide)
+  if (!wallFace) return
+  for (const part of asset.parts) {
+    if (typeof part.material !== 'string' || !isVec3(part.position)) continue
+    const face = asset.materials[part.material]?.planarReflection
+    if (!face) continue
+    const rotation = isVec3(part.rotation) ? part.rotation : [0, 0, 0] as Vec3
+    const forward = (face === 'top' ? new Vector3(0, 1, 0) : new Vector3(0, 0, 1))
+      .applyEuler(new Euler(...rotation))
+    if (Math.abs(forward.y) > .01) continue
+    const { cx, cz, nx, nz } = wallFace
+    const centerY = levelBase === undefined ? point[1] : levelBase + 1.55
+    const anchor: Vec3 = [cx + .03 * nx, centerY - part.position[1], cz + .03 * nz]
+    const yaw = new Quaternion().setFromEuler(new Euler(0, Math.atan2(nx, nz) - Math.atan2(forward.x, forward.z), 0))
+    return { anchor, yaw }
+  }
+}
+
 function collectMaterialReferences(value: Record<string, unknown>, output: Set<string>): void {
   for (const [key, child] of Object.entries(value)) {
     if ((key === 'material' || key.endsWith('Material')) && typeof child === 'string') {
@@ -191,15 +218,22 @@ function rewriteItemPart(
   ids: ReadonlyMap<string, string>,
   materials: ReadonlyMap<string, string>,
   offset: Vec3,
+  yaw?: Quaternion,
 ): GeometryElement {
   const sourceId = part.id
   part.id = ids.get(sourceId) || sourceId
   rewriteReferences(part as Record<string, unknown>, ids, materials)
   const positioned = part as GeometryElement & { position?: Vec3; path?: Vec3[] }
+  if (yaw) {
+    const localRotation = new Euler(...(isVec3(part.rotation) ? part.rotation : [0, 0, 0] as Vec3))
+    const rotation = new Euler().setFromQuaternion(new Quaternion().setFromEuler(localRotation).premultiply(yaw))
+    part.rotation = [rotation.x, rotation.y, rotation.z]
+  }
+  const translate = (point: Vec3) => add(yaw ? new Vector3(...point).applyQuaternion(yaw).toArray() : point, offset)
   if (isVec3(positioned.position)) {
-    positioned.position = add(positioned.position, offset)
+    positioned.position = translate(positioned.position)
   } else if (Array.isArray(positioned.path) && positioned.path.every(isVec3)) {
-    positioned.path = positioned.path.map(point => add(point, offset))
+    positioned.path = positioned.path.map(translate)
   }
   return positioned
 }

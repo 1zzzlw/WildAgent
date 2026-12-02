@@ -11,65 +11,165 @@
     "id": "clump_0",
     "shape": "sphere",
     "radius": 0.42,
-    "segments": 24,
+    "segments": 17,
     "position": [
      -1.155,
-     0.4284,
-     -0.03
+     0.399,
+     -0.031
     ],
-    "material": "foliage"
+    "material": "shrub_leaves",
+    "scale": [
+     1,
+     0.93,
+     0.93
+    ]
+   },
+   {
+    "type": "primitive",
+    "id": "twig_0",
+    "shape": "cylinder",
+    "height": 0.3591,
+    "segments": 8,
+    "position": [
+     -1.155,
+     0.1795,
+     -0.031
+    ],
+    "material": "shrub_bark",
+    "radiusBottom": 0.02,
+    "radiusTop": 0.012
    },
    {
     "type": "primitive",
     "id": "clump_1",
     "shape": "sphere",
     "radius": 0.5,
-    "segments": 24,
+    "segments": 17,
     "position": [
      -0.555,
-     0.502,
-     0.15
+     0.475,
+     0.149
     ],
-    "material": "foliage"
+    "material": "shrub_leaves",
+    "scale": [
+     1,
+     0.88,
+     0.91
+    ]
+   },
+   {
+    "type": "primitive",
+    "id": "twig_1",
+    "shape": "cylinder",
+    "height": 0.4275,
+    "segments": 8,
+    "position": [
+     -0.555,
+     0.2137,
+     0.149
+    ],
+    "material": "shrub_bark",
+    "radiusBottom": 0.02,
+    "radiusTop": 0.012
    },
    {
     "type": "primitive",
     "id": "clump_2",
     "shape": "sphere",
     "radius": 0.52,
-    "segments": 24,
+    "segments": 17,
     "position": [
      0.095,
-     0.5204,
-     -0.13
+     0.494,
+     -0.131
     ],
-    "material": "foliage"
+    "material": "shrub_leaves",
+    "scale": [
+     1,
+     0.91,
+     0.91
+    ]
+   },
+   {
+    "type": "primitive",
+    "id": "twig_2",
+    "shape": "cylinder",
+    "height": 0.4446,
+    "segments": 8,
+    "position": [
+     0.095,
+     0.2223,
+     -0.131
+    ],
+    "material": "shrub_bark",
+    "radiusBottom": 0.02,
+    "radiusTop": 0.012
    },
    {
     "type": "primitive",
     "id": "clump_3",
     "shape": "sphere",
     "radius": 0.45,
-    "segments": 24,
+    "segments": 17,
     "position": [
      0.745,
-     0.456,
-     0.11
+     0.4275,
+     0.109
     ],
-    "material": "foliage"
+    "material": "shrub_leaves",
+    "scale": [
+     1,
+     0.87,
+     0.93
+    ]
+   },
+   {
+    "type": "primitive",
+    "id": "twig_3",
+    "shape": "cylinder",
+    "height": 0.3847,
+    "segments": 8,
+    "position": [
+     0.745,
+     0.1924,
+     0.109
+    ],
+    "material": "shrub_bark",
+    "radiusBottom": 0.02,
+    "radiusTop": 0.012
    },
    {
     "type": "primitive",
     "id": "clump_4",
     "shape": "sphere",
     "radius": 0.36,
-    "segments": 24,
+    "segments": 17,
     "position": [
      1.215,
-     0.3732,
-     -0.09
+     0.342,
+     -0.091
     ],
-    "material": "foliage"
+    "material": "shrub_leaves",
+    "scale": [
+     1,
+     0.84,
+     0.91
+    ]
+   },
+   {
+    "type": "primitive",
+    "id": "twig_4",
+    "shape": "cylinder",
+    "height": 0.3078,
+    "segments": 8,
+    "position": [
+     1.215,
+     0.1539,
+     -0.091
+    ],
+    "material": "shrub_bark",
+    "radiusBottom": 0.02,
+    "radiusTop": 0.012
    }
   ]
  },
@@ -181,6 +281,33 @@
    "roughness": 0.18,
    "metallic": 0.0,
    "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "shrub_leaves": {
+   "baseColor": [
+    0.235,
+    0.405,
+    0.13
+   ],
+   "roughness": 0.8,
+   "metallic": 0,
+   "albedo": 1,
+   "lightingCondition": "D65_noon",
+   "plantCover": {
+    "kind": "leaf",
+    "size": 0.112,
+    "density": 750
+   }
+  },
+  "shrub_bark": {
+   "baseColor": [
+    0.27,
+    0.175,
+    0.086
+   ],
+   "roughness": 0.94,
+   "metallic": 0,
+   "albedo": 1,
    "lightingCondition": "D65_noon"
   }
  },

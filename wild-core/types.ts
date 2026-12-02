@@ -849,6 +849,8 @@ export interface PBRTextureSetAsset {
 }
 
 export interface MaterialDef {
+  /** 程序化植被覆盖，size 为叶片长度（米），density 为每平方米采样数，均按构件局部空间计算。 */
+  plantCover?: { kind: 'leaf' | 'blade'; size: number; density: number };
   baseColor: Color;
   roughness: number;
   metallic: number;
@@ -870,6 +872,8 @@ export interface MaterialDef {
   normalScale?: number;
   uvScale?: [number, number];
   materialClass?: 'standard' | 'glass' | 'clearcoat' | 'fabric';
+  /** 在几何局部 +Z（front）或 +Y（top）的平面上反射场景。 */
+  planarReflection?: 'front' | 'top';
   side?: 'front' | 'double';
   transmission?: number;
   ior?: number;

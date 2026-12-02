@@ -88,15 +88,41 @@ def build_palm() -> list[dict]:
     return parts
 
 
-@item("bush", "灌木丛", "outdoor", tags=("灌木", "绿植", "bush"), footprint=(3.00, 1.04, 1.01), source_item="bush")
+@item(
+    "bush", "灌木丛", "outdoor", tags=("灌木", "绿植", "bush"),
+    footprint=(3.00, 1.04, 1.01), source_item="bush",
+    extra_materials={
+        "shrub_leaves": {
+            "baseColor": [0.235, 0.405, 0.13], "roughness": 0.8, "metallic": 0,
+            "albedo": 1, "lightingCondition": "D65_noon",
+            "plantCover": {"kind": "leaf", "size": 0.112, "density": 750},
+        },
+        "shrub_bark": {
+            "baseColor": [0.27, 0.175, 0.086], "roughness": 0.94, "metallic": 0,
+            "albedo": 1, "lightingCondition": "D65_noon",
+        },
+    },
+)
 def build_bush() -> list[dict]:
-    """五个交叠球体，横向铺开。"""
+    """矮枝支撑的五簇阔叶冠幅。"""
 
     parts: list[dict] = []
-    for index, (cx, cz, radius) in enumerate(
-        ((-1.05, 0.0, 0.42), (-0.45, 0.18, 0.50), (0.20, -0.10, 0.52), (0.85, 0.14, 0.45), (1.32, -0.06, 0.36))
-    ):
-        parts.append(sphere(f"clump_{index}", radius, (cx, radius * 0.92, cz), "foliage", segments=16))
+    crowns = (
+        (-1.18, 0.0, 0.42, 0.93, 0.93),
+        (-0.58, 0.18, 0.50, 0.88, 0.91),
+        (0.07, -0.10, 0.52, 0.91, 0.91),
+        (0.72, 0.14, 0.45, 0.87, 0.93),
+        (1.19, -0.06, 0.36, 0.84, 0.91),
+    )
+    for index, (x, z, radius, height_scale, depth_scale) in enumerate(crowns):
+        y = radius * 0.95
+        branch_height = y * 0.9
+        parts.append({
+            **sphere(f"clump_{index}", radius, (x, y, z), "shrub_leaves", segments=17),
+            "scale": [1, height_scale, depth_scale],
+        })
+        parts.append(cyl(f"twig_{index}", 0.02, branch_height, (x, branch_height / 2, z),
+                         "shrub_bark", radius_top=0.012, segments=8))
     return parts
 
 

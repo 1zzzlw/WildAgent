@@ -43,6 +43,8 @@ export interface MeshData {
   uvs?: Float32Array;
   /** 逐顶点颜色 [R,G,B,...]，用于程序化纹理 */
   vertexColors?: Float32Array;
+  /** 附着在原构件上的外观几何，碰撞和拾取仍使用原构件。 */
+  visualOnly?: boolean;
   transform: {
     position: Vec3;
     rotation: Vec3;
@@ -81,6 +83,7 @@ export interface MaterialParams {
   normalScale?: number;
   uvScale?: [number, number];
   materialClass?: import('../../types').MaterialDef['materialClass'];
+  planarReflection?: import('../../types').MaterialDef['planarReflection'];
   side?: import('../../types').MaterialDef['side'];
   transmission?: number;
   ior?: number;

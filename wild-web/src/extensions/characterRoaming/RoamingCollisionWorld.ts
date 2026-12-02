@@ -30,7 +30,7 @@ export class RoamingCollisionWorld {
     this.groundY = groundY
     root.updateWorldMatrix(true, true)
     root.traverse(object => {
-      if (!(object instanceof THREE.Mesh) || object.userData.isError) return
+      if (!(object instanceof THREE.Mesh) || object.userData.isError || object.userData.visualOnly) return
       // 不把文字面片、辅助线或水面当作承重实体；玻璃仍参与碰撞。
       if (!object.userData.materialRef && !object.userData.instanceElementIds) return
       const materials = Array.isArray(object.material) ? object.material : [object.material]

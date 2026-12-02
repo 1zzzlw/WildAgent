@@ -43,7 +43,7 @@ export function arcFromThreePoints(start: PlanPoint, end: PlanPoint, through: Pl
 
 const world = ([x, z]: PlanPoint, y: number): Vec3 => [x, y, z]
 const add = (element: GeometryElement): SceneOperation => ({ op: 'add_element', element })
-type ToolSurface = { name: string; color: Vec3; finish?: Partial<Pick<MaterialDef, 'surfaceFamily' | 'surfacePattern' | 'roughness' | 'metallic' | 'uvScale'>> }
+type ToolSurface = { name: string; color: Vec3; finish?: Partial<Pick<MaterialDef, 'surfaceFamily' | 'surfacePattern' | 'roughness' | 'metallic' | 'uvScale' | 'plantCover'>> }
 const SURFACES = {
   plaster: { name: '建模_墙面灰泥', color: [.72, .69, .64], finish: { surfaceFamily: 'masonry', surfacePattern: 'plaster' } },
   floor: { name: '建模_室内地板', color: [.44, .30, .19], finish: { surfaceFamily: 'wood', surfacePattern: 'planks', roughness: .68 } },
@@ -54,7 +54,8 @@ const SURFACES = {
   structure: { name: '建模_结构混凝土', color: [.53, .55, .56], finish: { surfaceFamily: 'mineral', surfacePattern: 'concrete' } },
   niche: { name: '建模_壁龛衬板', color: [.48, .365, .28], finish: { surfaceFamily: 'wood', roughness: .64 } },
   flue: { name: '建模_烟道砂浆', color: [.52, .49, .43], finish: { surfaceFamily: 'mineral', surfacePattern: 'concrete' } },
-  grass: { name: '建模_草地', color: [.24, .38, .15] },
+  grass: { name: '建模_草坪草叶', color: [.26, .43, .15], finish: { plantCover: { kind: 'blade', size: .085, density: 1250 } } },
+  hedge: { name: '建模_绿篱叶片', color: [.235, .415, .13], finish: { plantCover: { kind: 'leaf', size: .096, density: 715 } } },
   soil: { name: '建模_种植土', color: [.29, .18, .1] },
   metal: { name: '建模_设备金属', color: [.39, .43, .46], finish: { surfaceFamily: 'metal', surfacePattern: 'brushed', metallic: .45, roughness: .39 } },
   copper: { name: '建模_铜管', color: [.56, .24, .12], finish: { surfaceFamily: 'metal', metallic: .46, roughness: .38 } },
@@ -152,13 +153,23 @@ export function buildToolOperations(tool: PlanTool, points: PlanPoint[], id: str
         bottomRadius: tool === 'post' ? .08 : .18, topRadius: tool === 'post' ? .08 : .163,
         style: tool === 'post' ? 'modern' : 'doric', material: surface.name })]
     }
-    case 'beam': case 'duct': case 'pipe': case 'lineset': case 'liquidLine': case 'hedge': {
-      const sizes = { beam: [.24, .35], duct: [.35, .24], pipe: [.11, .11], lineset: [.07, .07], liquidLine: [.035, .035], hedge: [.55, 1.1] }
+    case 'hedge': {
+      const dx = last[0] - first[0], dz = last[1] - first[1]
+      const length = Math.hypot(dx, dz)
+      if (length < .05) throw new Error('绿篱的两个端点太近')
+      const surface = SURFACES.hedge
+      return [...surfaceOperations(context.blueprint, surface), add({
+        ...box(id, [(first[0] + last[0]) / 2, base + .55, (first[1] + last[1]) / 2], [length, 1.1, .55], surface, .12),
+        rotation: [0, -Math.atan2(dz, dx), 0],
+      })]
+    }
+    case 'beam': case 'duct': case 'pipe': case 'lineset': case 'liquidLine': {
+      const sizes = { beam: [.24, .35], duct: [.35, .24], pipe: [.11, .11], lineset: [.07, .07], liquidLine: [.035, .035] }
       const [width, height] = sizes[tool]!
-      const y = tool === 'hedge' ? base + height! / 2 : roofBase - height! / 2
+      const y = roofBase - height! / 2
       const crossSection = tool === 'pipe' || tool === 'lineset' || tool === 'liquidLine' ? 'circular' : 'rect'
       const surface = { beam: SURFACES.structure, duct: SURFACES.metal, pipe: SURFACES.ceiling,
-        lineset: SURFACES.shadow, liquidLine: SURFACES.copper, hedge: SURFACES.grass }[tool]
+        lineset: SURFACES.shadow, liquidLine: SURFACES.copper }[tool]
       const wallThickness = (tool === 'duct' || tool === 'pipe') ? .014 : undefined
       return [...surfaceOperations(context.blueprint, surface),
         add({ type: 'beam', id, from: world(first, y), to: world(last, y), width, height, crossSection, wallThickness, material: surface?.name })]
@@ -273,16 +284,16 @@ export function buildToolOperations(tool: PlanTool, points: PlanPoint[], id: str
     case 'tree': {
       const [x, z] = first
       const bark = { name: '建模_树皮', color: [.28, .15, .075] } satisfies { name: string; color: Vec3 }
-      const foliage = { name: '建模_树冠', color: [.15, .31, .10] } satisfies { name: string; color: Vec3 }
+      const foliage = { name: '建模_树冠叶片', color: [.21, .375, .13], finish: { plantCover: { kind: 'leaf', size: .125, density: 330 } } } satisfies ToolSurface
       const elements: GeometryElement[] = [
         { type: 'primitive', id: `${id}_trunk`, shape: 'cylinder', radiusBottom: .14, radiusTop: .07, height: 2.56, position: world(first, base + 1.28), material: bark.name },
       ]
       const clusters = [[0, 2.75, 0, .8], [-.48, 2.25, .05, .66], [.42, 2.39, .21, .61], [.19, 2.45, -.45, .64]] as const
       clusters.forEach(([dx, y, dz, radius], index) => {
         elements.push({ type: 'primitive', id: `${id}_crown_${index}`, shape: 'sphere', position: [x + dx, base + y, z + dz],
-          radius, segments: 14, scale: [1, 1.14, 1], material: index < 2 ? foliage.name : SURFACES.grass.name })
+          radius, segments: 14, scale: [1, 1.14, 1], material: foliage.name })
       })
-      return groupedElements(context.blueprint, id, '树木', elements, [bark, foliage, SURFACES.grass], -1.28)
+      return groupedElements(context.blueprint, id, '树木', elements, [bark, foliage], -1.28)
     }
     default: throw new Error('当前工具无法生成构件')
   }

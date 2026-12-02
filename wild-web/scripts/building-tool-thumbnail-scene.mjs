@@ -38,9 +38,9 @@ function buildSample(tool, { label, mode }) {
   return applyPatchToBlueprint(source, { operations: buildToolOperations(tool, points, tool, context) })
 }
 
-window.renderBuildingToolThumbnails = () => renderSamples(Object.entries(BUILDING_TOOLS)
-  .filter(([, { mode }]) => mode !== 'select')
-  .map(([tool, definition]) => ({ tool, definition, blueprint: buildSample(tool, definition) })), 144)
+window.renderBuildingToolThumbnails = (selected = [], size = 144) => renderSamples(Object.entries(BUILDING_TOOLS)
+  .filter(([tool, { mode }]) => mode !== 'select' && (!selected.length || selected.includes(tool)))
+  .map(([tool, definition]) => ({ tool, definition, blueprint: buildSample(tool, definition) })), size)
 
 window.renderCatalogPreviews = (assets, size) => renderSamples(assets.map(({ id, blueprint, direction }) => ({
   tool: id, definition: { label: blueprint.meta.name }, blueprint, direction,

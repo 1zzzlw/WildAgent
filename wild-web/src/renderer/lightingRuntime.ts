@@ -20,9 +20,9 @@ import * as THREE from 'three'
  */
 const SHADOW_MIN_ELEVATION_DEG = 5
 /** normalBias 折算成【纹素数】表达，这样它与 mapSize / extent 自动保持自洽。 */
-const SHADOW_NORMAL_BIAS_TEXELS = 1.5
+const SHADOW_NORMAL_BIAS_TEXELS = 1
 /** 阴影深度 bias 的目标世界空间偏移量；实际写入前会按 far − near 换算。 */
-const SHADOW_BIAS_WORLD = 0.01
+const SHADOW_BIAS_WORLD = 0.005
 
 export interface WorldLightingAppearance {
   hemisphereSkyColor: number
@@ -152,8 +152,6 @@ export class WorldLightingRig {
     const extentY = (Math.abs(up.x) * size.x + Math.abs(up.y) * size.y + Math.abs(up.z) * size.z) * 0.5 + 1
     const extent = Math.max(extentX, extentY)
     this.shadowExtent = extent
-    // 落影行程 = 建筑高度 / tan(高度角)：6° 时约为高度的 9.5 倍。
-    const shadowTravel = (halfHeight * 2) / Math.tan(elevation)
     const halfDiagonal = Math.hypot(horizontalRadius, halfHeight)
     const lightDistance = Math.max(extent * 2.5, halfDiagonal * 2 + 1)
 
@@ -166,22 +164,24 @@ export class WorldLightingRig {
     shadowCamera.right = extentX
     shadowCamera.top = extentY
     shadowCamera.bottom = -extentY
-    // near 按投影体的最近深度收紧（原来恒为 0.1，配 far≈130 时深度精度被白白浪费）。
-    shadowCamera.near = Math.max(0.1, lightDistance - halfDiagonal * 2)
-    // far 必须覆盖【落影行程】，否则低角度下长影会在中途被硬切。
-    shadowCamera.far = lightDistance + Math.max(halfDiagonal, shadowTravel + horizontalRadius + extent) + 2
+    // 光空间深度由八个包围盒顶点和它们沿光线落到地面的投影共同决定。
+    // 黄昏仍覆盖长影，并避免为从未命中的空间放大深度范围。
+    const vertical = Math.max(Math.sin(elevation), direction.y)
+    const horizontalDepth = (Math.abs(direction.x) * size.x + Math.abs(direction.z) * size.z) / 2
+    const casterDepth = horizontalDepth + halfHeight * Math.abs(direction.y)
+    const receiverDepth = horizontalDepth + halfHeight * (2 / vertical - direction.y)
+    shadowCamera.near = Math.max(0.1, lightDistance - casterDepth - 1)
+    shadowCamera.far = lightDistance + Math.max(casterDepth, receiverDepth) + 1.5
     shadowCamera.updateProjectionMatrix()
 
-    // normalBias 按纹素表达。只写 `extent * 0.0015` 只在 mapSize = 2048 时恰好等于 1.5 纹素，
-    // 换个档位就错位：1024 档只有 0.77 纹素（欠 bias → 自阴影痤疮），
-    // 4096 档达 3.07 纹素（过 bias → 接触阴影变淡、薄构件漏影）。
+    // 按纹素缩放法线偏移，减少精细档的接触阴影悬空。
     const shadowTexel = (2 * extent) / Math.max(1, this.key.shadow.mapSize.width)
     this.key.shadow.normalBias = Math.max(0.001, SHADOW_NORMAL_BIAS_TEXELS * shadowTexel)
     // bias 是【归一化深度】偏移，等效世界偏移 = |bias| × (far − near)，
     // 所以固定 -0.0002 在 far 从 55 涨到 200+ 之后等效偏移会翻好几倍（Peter-panning）。
     // 改为按世界空间目标偏移反推，并夹住上下限避免极端参数。
     const depthRange = Math.max(1e-3, shadowCamera.far - shadowCamera.near)
-    this.key.shadow.bias = THREE.MathUtils.clamp(-SHADOW_BIAS_WORLD / depthRange, -5e-4, -2e-5)
+    this.key.shadow.bias = THREE.MathUtils.clamp(-SHADOW_BIAS_WORLD / depthRange, -5e-4, -5e-6)
     this.key.shadow.needsUpdate = true
 
     options.onShadowsDirty?.()

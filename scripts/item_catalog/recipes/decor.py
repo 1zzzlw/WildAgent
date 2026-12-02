@@ -50,12 +50,96 @@ def build_books_stack() -> list[dict]:
     return parts
 
 
-@item("cactus", "仙人掌", "decor", tags=("植物", "仙人掌", "cactus"), footprint=(0.34, 0.39, 0.27), source_item="cactus")
+_CACTUS_MATERIALS = {
+    name: {"baseColor": rgb, "roughness": roughness, "metallic": 0, "albedo": 1,
+           "lightingCondition": "D65_noon", **finish}
+    for name, rgb, roughness, finish in (
+        ("cactus_pot", [0.56, 0.31, 0.19], 0.86, {"surfaceFamily": "mineral", "surfacePattern": "plaster"}),
+        ("cactus_soil", [0.28, 0.17, 0.095], 0.96, {"surfaceFamily": "mineral", "surfacePattern": "concrete"}),
+        ("cactus_skin", [0.14, 0.45, 0.24], 0.56, {}),
+        ("cactus_areole", [0.70, 0.61, 0.37], 0.95, {}),
+        ("cactus_spine", [0.83, 0.73, 0.50], 0.72, {}),
+        ("cactus_grit", [0.46, 0.33, 0.22], 0.94, {}),
+        ("cactus_grit_pale", [0.66, 0.56, 0.42], 0.9, {}),
+    )
+}
+
+
+def _cactus_stem(
+    name: str, rings: tuple[tuple[float, float, float, float], ...], rows: tuple[float, ...], ribs: int,
+) -> list[dict]:
+    sections = []
+    for height, x, z, radius in rings:
+        profile = []
+        for index in range(ribs * 4):
+            phase = math.tau * index / (ribs * 4)
+            edge = radius * (0.905 + 0.095 * math.cos(phase * ribs))
+            profile.append([round(edge * math.cos(phase), 5), round(edge * math.sin(phase), 5)])
+        sections.append({"height": height, "offset": [x, z], "profile": {"outer": profile}})
+
+    parts: list[dict] = [{"id": name, "type": "solid", "kind": "loft", "position": [0, 0, 0],
+                         "material": "cactus_skin", "smoothAngle": 1.02, "sections": sections}]
+    for row, height in enumerate(rows):
+        upper = next(index for index, ring in enumerate(rings) if ring[0] > height)
+        low, high = rings[upper - 1], rings[upper]
+        progress = (height - low[0]) / (high[0] - low[0])
+        _, x, z, radius = (a + (b - a) * progress for a, b in zip(low, high))
+        for rib in range(ribs):
+            phase = math.tau * rib / ribs
+            dx, dz = math.cos(phase), math.sin(phase)
+            point = (x + dx * radius, height + (row % 2) * 0.001, z + dz * radius)
+            identifier = f"{name}_{row}_{rib}"
+            parts.append({**sphere(f"{identifier}_areole", 0.0028, point, "cactus_areole", segments=8),
+                          "heightSegments": 5})
+            # 小刺复用三种尺寸，使浏览器可以实例化相同几何。
+            length = (0.008, 0.0095, 0.011)[(row + rib) % 3]
+            tilt = 0.53 + 0.19 * math.sin(rib + row)
+            vx, vy, vz = dx * math.cos(tilt), math.sin(tilt), dz * math.cos(tilt)
+            parts.append({
+                "id": f"{identifier}_spine", "type": "primitive", "shape": "cylinder",
+                "position": [round(a + b * length * 0.48, 5) for a, b in zip(point, (vx, vy, vz))],
+                "rotation": [round(math.atan2(vz, vy), 5), 0, round(-math.asin(vx), 5)],
+                "radiusTop": 0.00012, "radiusBottom": 0.00058, "height": length, "segments": 6,
+                "material": "cactus_spine",
+            })
+    return parts
+
+
+@item(
+    "cactus", "仙人掌", "decor", tags=("植物", "仙人掌", "cactus"), source_item="cactus",
+    footprint=(0.254, 0.475, 0.254), extra_materials=_CACTUS_MATERIALS,
+)
 def build_cactus() -> list[dict]:
-    parts: list[dict] = [cyl("pot", 0.10, 0.14, (0, 0.07, 0), "stone", radius_top=0.115, segments=20)]
-    parts.append(cyl("stem", 0.045, 0.24, (0, 0.26, 0), "foliage", segments=16))
-    parts.append(cyl("arm_l", 0.028, 0.10, (-0.075, 0.28, 0), "foliage", segments=12, rot=(0, 0, 0.5)))
-    parts.append(cyl("arm_r", 0.026, 0.08, (0.07, 0.24, 0), "foliage", segments=12, rot=(0, 0, -0.5)))
+    parts = [
+        {"id": "pot", "type": "solid", "kind": "revolve", "position": [0, 0, 0],
+         "material": "cactus_pot", "angle": math.tau, "segments": 48, "smoothAngle": 0.56,
+         "section": {"outer": [[0.079, 0], [0.092, 0], [0.100, 0.009], [0.118, 0.123], [0.124, 0.130],
+                                [0.127, 0.143], [0.123, 0.153], [0.110, 0.153], [0.105, 0.146],
+                                [0.107, 0.130], [0.088, 0.019], [0.075, 0.016]]}},
+        cyl("soil", 0.106, 0.014, (0, 0.122, 0), "cactus_soil", segments=36),
+    ]
+    parts.extend(_cactus_stem("stem", (
+        (0.121, 0, 0, 0.029), (0.164, 0, 0, 0.041), (0.260, 0.003, 0.003, 0.047),
+        (0.378, 0.008, 0.003, 0.045), (0.447, 0.013, 0.006, 0.036),
+        (0.469, 0.015, 0.007, 0.016), (0.475, 0.015, 0.007, 0.005),
+    ), (0.171, 0.220, 0.270, 0.320, 0.370, 0.418), 9))
+    parts.extend(_cactus_stem("left_arm", (
+        (0.204, -0.019, 0, 0.017), (0.223, -0.060, 0, 0.024), (0.253, -0.089, 0.001, 0.024),
+        (0.291, -0.101, 0.002, 0.025), (0.334, -0.104, 0.004, 0.021),
+        (0.350, -0.104, 0.004, 0.010), (0.354, -0.104, 0.004, 0.004),
+    ), (0.247, 0.279, 0.311, 0.332), 7))
+    parts.extend(_cactus_stem("right_arm", (
+        (0.244, 0.026, -0.001, 0.018), (0.257, 0.065, -0.008, 0.024), (0.288, 0.089, -0.012, 0.025),
+        (0.331, 0.100, -0.014, 0.022), (0.352, 0.105, -0.014, 0.010), (0.356, 0.105, -0.014, 0.004),
+    ), (0.281, 0.311, 0.334), 7))
+    for index in range(15):
+        angle = index * 2.39996
+        distance = 0.056 + 0.046 * ((index * 13) % 17) / 17
+        color = "cactus_grit_pale" if index % 4 == 0 else "cactus_grit"
+        radius = 0.0037 + 0.0028 * ((index * 7) % 10) / 10
+        position = (math.cos(angle) * distance, 0.131, math.sin(angle) * distance)
+        parts.append({**sphere(f"grit_{index}", radius, position, color, segments=8),
+                      "heightSegments": 5, "scale": [1, 0.63, 1.26]})
     return parts
 
 

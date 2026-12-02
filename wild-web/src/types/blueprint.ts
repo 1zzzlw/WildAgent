@@ -65,6 +65,7 @@ export type GeometryElementType =
   | 'solid'
 
 export interface MaterialDef {
+  plantCover?: import('wild-core/types').MaterialDef['plantCover']
   baseColor: [number, number, number]
   roughness: number
   metallic: number
@@ -86,6 +87,7 @@ export interface MaterialDef {
   uvScale?: [number, number]
   /** 渲染器材质模型；缺省时保持标准 metallic-roughness PBR。 */
   materialClass?: 'standard' | 'glass' | 'clearcoat' | 'fabric'
+  planarReflection?: 'front' | 'top'
   side?: 'front' | 'double'
   transmission?: number
   ior?: number

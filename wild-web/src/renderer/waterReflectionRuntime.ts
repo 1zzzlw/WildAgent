@@ -106,7 +106,7 @@ export class WaterReflectionRuntime {
       reflector.rotation.x = -Math.PI / 2
       reflector.updateMatrixWorld(true)
       // 捕获时排除所有水面，避免递归/采样正在写入的纹理，也排除编辑辅助物。
-      const hidden: Array<[THREE.Object3D, boolean]> = [...this.surfaces, ...this.scene.children.filter(object => object instanceof THREE.Line || object.type === 'TransformControls' || object.name === 'SelectionEdges')]
+      const hidden: Array<[THREE.Object3D, boolean]> = [...this.surfaces, ...this.scene.children.filter(object => object.userData.planarReflectionOverlay || object instanceof THREE.Line || object.type === 'TransformControls' || object.name === 'SelectionEdges')]
         .map(object => [object, object.visible])
       try {
         hidden.forEach(([object]) => { object.visible = false })

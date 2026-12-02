@@ -20,7 +20,7 @@ WILD_SERVER = REPO_ROOT / "wild-server"
 if str(WILD_SERVER) not in sys.path:
     sys.path.insert(0, str(WILD_SERVER))
 
-from app.shared.object_materials import OBJECT_MATERIALS  # noqa: E402
+from agent.utils.blueprint.materials.object_presets import OBJECT_MATERIALS  # noqa: E402
 
 #: 物品可用的语义材质角色。故意只暴露这份受控表的键，避免物品里出现
 #: 骨架没有定义、渲染时静默退化成灰的材质名。

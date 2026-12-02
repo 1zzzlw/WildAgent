@@ -8,6 +8,8 @@ import { launchEditorBrowser } from './editor-browser.mjs'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const endpoint = '/__building-tool-thumbnails'
 const catalogOnly = process.argv.includes('--catalog-only')
+const selectedItems = process.argv.filter(argument => argument.startsWith('--item=')).map(argument => argument.slice(7))
+const selectedTools = process.argv.filter(argument => argument.startsWith('--tool=')).map(argument => argument.slice(7))
 const server = await createServer({
   root, logLevel: 'error', server: { host: '127.0.0.1', port: 0, ws: false, watch: null },
   optimizeDeps: { entries: ['scripts/building-tool-thumbnail-scene.mjs'] },
@@ -38,8 +40,9 @@ try {
         await writeFile(new URL(`${id}.webp`, directory), Buffer.from(preview.split(',')[1], 'base64'))
       }
     }
-    if (!catalogOnly) {
-      const previews = await page.evaluate('window.renderBuildingToolThumbnails()')
+    if (!catalogOnly && (selectedTools.length || !selectedItems.length)) {
+      const previews = await page.evaluate(`window.renderBuildingToolThumbnails(${JSON.stringify(selectedTools)})`)
+      assert.ok(!selectedTools.length || Object.keys(previews).length === new Set(selectedTools).size, '建模工具中没有找到指定 ID')
       await writePreviews(previews, new URL('../public/building-tools/previews/', import.meta.url))
       if (process.env.TOOL_THUMBNAIL_CONTACT_SHEET) {
         await page.resize(950, 780)
@@ -48,9 +51,11 @@ try {
       }
       console.log(`已渲染 ${Object.keys(previews).length} 张建模工具缩略图`)
     }
-    const presets = await page.evaluate('window.renderModelingPresetThumbnails()')
-    await writePreviews(presets, new URL('../public/building-tools/presets/', import.meta.url))
-    console.log(`已生成 ${Object.keys(presets).length} 张专业构件与形体缩略图`)
+    if (!selectedTools.length && !selectedItems.length) {
+      const presets = await page.evaluate('window.renderModelingPresetThumbnails()')
+      await writePreviews(presets, new URL('../public/building-tools/presets/', import.meta.url))
+      console.log(`已生成 ${Object.keys(presets).length} 张专业构件与形体缩略图`)
+    }
     const catalog = new URL('../../wild-server/storage/item_catalog/', import.meta.url)
     const loadAssets = ids => Promise.all(ids.map(async id => ({ id,
       blueprint: JSON.parse(await readFile(new URL(`items/${id}.wild`, catalog), 'utf8')),
@@ -70,7 +75,9 @@ try {
       await renderAssets(ids, 320, 1000, 1050, process.env.WILD_CATALOG_CONTACT_SHEET)
       console.log(`已渲染 ${ids.length} 个近景物品样本`)
     }
-    const { items } = JSON.parse(await readFile(new URL('manifest.json', catalog), 'utf8'))
+    const { items: catalogItems } = JSON.parse(await readFile(new URL('manifest.json', catalog), 'utf8'))
+    const items = selectedItems.length ? catalogItems.filter(item => selectedItems.includes(item.id)) : selectedTools.length ? [] : catalogItems
+    assert.ok(!selectedItems.length || items.length === new Set(selectedItems).size, '物品目录中没有找到指定 ID')
     const itemDirectory = new URL('../public/building-tools/items/', import.meta.url)
     const batchSize = 24
     for (let index = 0; index < items.length; index += batchSize) {
@@ -80,7 +87,7 @@ try {
       assert.equal(Object.keys(previews).length, ids.length)
       await writePreviews(previews, itemDirectory)
     }
-    console.log(`已生成 ${items.length} 张物品缩略图`)
+    if (items.length) console.log(`已生成 ${items.length} 张物品缩略图`)
     if (process.env.WILD_CATALOG_ALL_SHEETS) {
       await mkdir(process.env.WILD_CATALOG_ALL_SHEETS, { recursive: true })
       const perPage = 28

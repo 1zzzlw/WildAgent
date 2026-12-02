@@ -75,6 +75,7 @@ function bakeEffects(
     normalScale: base.normalScale,
     uvScale,
     materialClass: base.materialClass,
+    planarReflection: base.planarReflection,
     side: base.side,
     transmission: base.transmission,
     ior: base.ior,
