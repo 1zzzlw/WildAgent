@@ -34,14 +34,15 @@ try {
   const runtime = (root, feet = [0, .002, .8]) => {
     const rider = Object.create(CharacterRoamingRuntime.prototype)
     Object.assign(rider, {
-      options: { camera: new THREE.PerspectiveCamera(), onTargetChange() {} },
+      options: { camera: new THREE.PerspectiveCamera(), onTargetChange() {}, onViewChange() {}, requestRender() {} },
       world: new RoamingCollisionWorld(root, 0),
       body: new Capsule(new THREE.Vector3(feet[0], feet[1] + .24, feet[2]), new THREE.Vector3(feet[0], feet[1] + 1.51, feet[2]), .24),
       robot: { root: new THREE.Group(), update() {} },
       velocity: new THREE.Vector3(), keys: new Set(), eye: new THREE.Vector3(), direction: new THREE.Vector3(),
       orientation: new THREE.Euler(0, 0, 0, 'YXZ'), raycaster: new THREE.Raycaster(),
       yaw: 0, pitch: 0, cameraStepOffset: 0, grounded: true, jumpQueued: false, flying: false, view: 'first',
-      targetClock: 0, targetLabel: '', disposed: false,
+      lastProbeEye: new THREE.Vector3(Infinity, Infinity, Infinity), lastProbeRotation: new THREE.Quaternion(), cameraDistance: 0,
+      nextTargetCheck: 0, targetPending: false, targetLabel: '', disposed: false,
     })
     Object.defineProperty(rider, 'locked', { get: () => true })
     rider.syncAvatar(0)
@@ -143,11 +144,41 @@ try {
     root.traverse(object => object.geometry?.dispose())
   }
   {
+    const root = new THREE.Group()
+    box(root, [2, 2, .04], [0, 1, 2])
+    const door = root.children[0]
+    door.userData.interaction = { kind: 'opening' }
+    const rider = runtime(root, [0, 0, 0])
+    rider.setView('third')
+    rider.tick(1 / 60)
+    const initialDistance = rider.options.camera.position.distanceTo(rider.eye)
+    assert.ok(initialDistance < 2, '第三视角应在薄门前收近')
+    assert.equal(rider.needsFrame, false, '静止时应允许宿主休眠')
+    door.position.x = 3
+    assert.ok(rider.tick(1 / 60), '门移动后即使人物静止也要更新避障')
+    assert.ok(rider.options.camera.position.distanceTo(rider.eye) > 3, '移开的门不能让镜头继续卡在旧位置')
+    rider.world.dispose()
+    root.traverse(object => object.geometry?.dispose())
+  }
+  {
     const rider = runtime(new THREE.Group(), [0, 0, 0])
     assert.equal(rider.tick(1 / 60), false, '第一人称静止时不需要重复绘图')
     rider.keys.add('KeyW')
     assert.equal(rider.tick(1 / 60), true, '重新移动时立即绘制')
     rider.world.dispose()
+  }
+  {
+    const root = new THREE.Group()
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, 2)
+    mesh.userData.materialRef = 'default'
+    mesh.setMatrixAt(0, new THREE.Matrix4().makeScale(-1, .4, 1).setPosition(-5, .8, 0))
+    mesh.setMatrixAt(1, new THREE.Matrix4().makeScale(1, .6, 2).setPosition(5, 1.7, 0))
+    root.add(mesh)
+    const world = new RoamingCollisionWorld(root, 0)
+    assert.ok(Math.abs(world.floorHeight(new THREE.Vector3(-5, 4, 0), 6) - 1) < 1e-5, '镜像实例仍有可落脚的地板')
+    assert.ok(Math.abs(world.floorHeight(new THREE.Vector3(5, 4, 0), 6) - 2) < 1e-5, '按需读取实例碰撞不能丢失缩放和位置')
+    world.dispose()
+    mesh.geometry.dispose()
   }
   material.dispose()
   console.log(JSON.stringify({ status: 'PASS', guards }, null, 2))

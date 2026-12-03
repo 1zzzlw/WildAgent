@@ -118,6 +118,7 @@ import { BlockPlacementPreview } from '../../renderer/blockPlacementPreview'
 import { BlueprintAssemblyRuntime } from '../../renderer/blueprintAssemblyRuntime'
 import type { SceneEditPreview } from '../../types/scene'
 import { CharacterRoamingRuntime } from '../../extensions/characterRoaming/CharacterRoamingRuntime'
+import { RoamingCollisionWorld } from '../../extensions/characterRoaming/RoamingCollisionWorld'
 import { useCharacterRoamingStore } from '../../extensions/characterRoaming/store'
 import type { PlanPoint } from '../../wild/floorPlan'
 import { useBoxSelection } from './useBoxSelection'
@@ -153,6 +154,7 @@ const roaming = useCharacterRoamingStore()
 const boxSelection = useBoxSelection(selectInScreenBox)
 let flightCamera: FlightCamera | null = null
 let characterRoaming: CharacterRoamingRuntime | null = null
+let roamingCollision: RoamingCollisionWorld | null = null
 let roamingControlState: { orbitEnabled: boolean; transformEnabled: boolean } | null = null
 
 const timeOfDay = ref<TimeOfDay>('day')
@@ -258,6 +260,10 @@ let effectClock = 0
 let fpsSmoothed = 60
 let lastShadowDirtyTime = 0
 let shadowRefreshPending = false
+let sceneShadowsPending = false
+const previousAvatarBounds = new THREE.Box3()
+const avatarBounds = new THREE.Box3()
+const avatarShadowRegion = new THREE.Box3()
 const SHADOW_DIRTY_THROTTLE_MS = 120
 // 拖动结束时补一次阴影刷新用的尾沿定时器。
 let trailingShadowDirtyTimer: ReturnType<typeof setTimeout> | null = null
@@ -486,7 +492,8 @@ watch(() => uiStore.flightCameraActive, active => {
 function startCharacterRoaming() {
   placement.cancel()
   planEditor.activate('select')
-  if (!props.active || !workbenchActive || !renderer || !camera || !controls || !sceneGroup || transformControls?.dragging) {
+  if (!props.active || !workbenchActive || !renderer || !camera || !controls || !sceneGroup
+    || transformControls?.dragging || sceneStore.isCommitting || sceneStore.isReconstructing || rotation?.active) {
     roaming.stop()
     return
   }
@@ -501,9 +508,9 @@ function startCharacterRoaming() {
   applyEdgeMode()
   applySection()
   try {
+    roamingCollision ??= new RoamingCollisionWorld(sceneGroup, environmentGroundY)
     characterRoaming = new CharacterRoamingRuntime({
-      scene, worldRoot: sceneGroup, camera, canvas: renderer.domElement,
-      groundY: environmentGroundY, view: roaming.view,
+      scene, world: roamingCollision, camera, canvas: renderer.domElement, view: roaming.view,
       approach: buildingApproach,
       interact: object => toggleRuntimeInteraction(object, markShadowsDirty),
       onLockChange: locked => { roaming.locked = locked; markShadowsDirty() },
@@ -899,7 +906,7 @@ function renderFrame() {
   const mechanismAnimating = !entranceAnimating && !rotation?.active && tickMechanisms(sceneGroup, delta)
   const behaviorAnimating = !entranceAnimating && !rotation?.active && tickElementBehaviors(sceneGroup, delta)
   const avatarWasVisible = characterRoaming?.avatar.visible ?? false
-  const characterAnimating = characterRoaming?.tick(delta) ?? false
+  const characterAnimating = characterRoaming?.tick(continuousFrame ? delta : Math.min(delta, 1 / 60)) ?? false
   const avatarVisibilityChanged = avatarWasVisible !== (characterRoaming?.avatar.visible ?? false)
   const flightAnimating = flightCamera?.tick(delta) ?? false
   const controlsAnimating = !roaming.active && !flightCamera && !boxSelection.active.value && (controls?.update() ?? false)
@@ -907,20 +914,22 @@ function renderFrame() {
   if (characterAnimating || mechanismAnimating || entranceAnimating || rotating || previewAnimating) needsRender = true
   // 锁鼠只代表相机仍需逐帧响应，不代表世界几何发生变化。
   // 第一视角隐藏人物后，转头/行走不应反复重画整栋建筑和室内灯的阴影。
-  const shadowCastersAnimating = (characterAnimating && characterRoaming?.avatar.visible) || mechanismAnimating || entranceAnimating || rotating
-  if (shadowCastersAnimating || avatarVisibilityChanged) {
+  const sceneShadowsAnimating = mechanismAnimating || entranceAnimating || rotating
+  const avatarShadowsAnimating = characterRoaming?.avatarChanged && characterRoaming.avatar.visible
+  if (sceneShadowsAnimating || avatarShadowsAnimating || avatarVisibilityChanged) {
     waterReflection?.invalidate()
     postProcessing?.reflections.invalidate()
     const now = performance.now()
     if (avatarVisibilityChanged || now - lastShadowDirtyTime >= SHADOW_DIRTY_THROTTLE_MS
       || entranceAnimating && !assemblyRuntime?.active) {
       lastShadowDirtyTime = now
-      markShadowsDirty()
+      markShadowsDirty(!sceneShadowsAnimating && !sceneShadowsPending)
     } else {
       shadowRefreshPending = true
+      sceneShadowsPending ||= sceneShadowsAnimating
     }
   } else if (shadowRefreshPending) {
-    markShadowsDirty()
+    markShadowsDirty(!sceneShadowsPending)
   }
   const effects = getWorldEffectState()
   const visibleWaterLevel = camera ? waterReflection?.getVisibleWaterLevel(camera) ?? null : null
@@ -956,7 +965,7 @@ function renderFrame() {
     needsRender = false
     publishRenderStats()
   }
-  continuousFrame = entranceAnimating || rotating || previewAnimating || mechanismAnimating || behaviorAnimating || characterRoaming?.locked === true
+  continuousFrame = entranceAnimating || rotating || previewAnimating || mechanismAnimating || behaviorAnimating || characterRoaming?.needsFrame === true
     || flightCamera?.moving || controlsAnimating || weatherAnimating || effectsAnimating || needsRender
   if (continuousFrame) {
     scheduleRenderFrame()
@@ -1005,6 +1014,8 @@ function updateScene() {
   preserveCameraOnRefresh = false
   // 几何重建/切换会话后不能保留借用旧网格的碰撞索引。
   roaming.stop()
+  roamingCollision?.dispose()
+  roamingCollision = null
   const previousApproach = buildingApproach
   buildingApproach = null
 
@@ -2450,12 +2461,19 @@ async function takeScreenshot() {
   }
 }
 
-function markShadowsDirty() {
+function markShadowsDirty(avatarOnly = false) {
   if (!renderer || !directionalLight) return
   shadowRefreshPending = false
+  sceneShadowsPending = false
   renderer.shadowMap.needsUpdate = true
   directionalLight.shadow.needsUpdate = true
-  fixtureLighting.invalidateShadows()
+  avatarBounds.makeEmpty()
+  const avatar = characterRoaming?.avatar
+  if (avatar?.visible) avatarBounds.setFromObject(avatar)
+  // 人物投影只会改变其经过范围内的灯，离开灯光范围时也要清理原投影。
+  const affected = avatarOnly ? avatarShadowRegion.copy(previousAvatarBounds).union(avatarBounds) : undefined
+  fixtureLighting.invalidateShadows(affected)
+  previousAvatarBounds.copy(avatarBounds)
   waterReflection?.invalidate()
   postProcessing?.reflections.invalidate()
   // shadowMap.needsUpdate 只在【下一次 renderer.render()】里被消费并清零（autoUpdate=false）。
@@ -2488,6 +2506,8 @@ function cleanup() {
   controls?.removeEventListener('change', refreshPlacement)
   roaming.stop()
   stopCharacterRoaming()
+  roamingCollision?.dispose()
+  roamingCollision = null
   fixtureLighting.dispose()
   waterReflection?.dispose()
   waterReflection = null

@@ -1,17 +1,16 @@
 import * as THREE from 'three'
 import { Capsule } from 'three/examples/jsm/math/Capsule.js'
 import { RobotAvatar } from './RobotAvatar'
-import { RoamingCollisionWorld } from './RoamingCollisionWorld'
+import type { RoamingCollisionWorld } from './RoamingCollisionWorld'
 import type { BuildingApproach } from '../../renderer/buildingApproach'
 import type { CharacterView } from './store'
 import { elementBehaviorLabel } from '../../renderer/elementBehaviorRuntime'
 
 interface RoamingOptions {
   scene: THREE.Scene
-  worldRoot: THREE.Object3D
+  world: RoamingCollisionWorld
   camera: THREE.PerspectiveCamera
   canvas: HTMLCanvasElement
-  groundY: number
   approach?: BuildingApproach | null
   view: CharacterView
   interact: (object: THREE.Object3D) => boolean
@@ -54,17 +53,23 @@ export class CharacterRoamingRuntime {
   private readonly eye = new THREE.Vector3()
   private readonly direction = new THREE.Vector3()
   private readonly orientation = new THREE.Euler(0, 0, 0, 'YXZ')
+  private readonly lastProbeEye = new THREE.Vector3(Infinity, Infinity, Infinity)
+  private readonly lastProbeRotation = new THREE.Quaternion()
+  private cameraDistance = 0
   private yaw = 0
   private pitch = -0.15
   private cameraStepOffset = 0
+  private spawnPending = true
   private grounded = true
   private jumpQueued = false
   private flying = false
   private lastSpaceDown = -Infinity
   private view: CharacterView
-  private targetClock = 0
+  private nextTargetCheck = 0
+  private targetPending = true
   private targetLabel = ''
   private disposed = false
+  avatarChanged = false
 
   constructor(options: RoamingOptions) {
     this.options = options
@@ -74,7 +79,8 @@ export class CharacterRoamingRuntime {
       near: options.camera.near, fov: options.camera.fov,
     }
     this.savedTabIndex = options.canvas.getAttribute('tabindex')
-    this.world = new RoamingCollisionWorld(options.worldRoot, options.groundY)
+    this.world = options.world
+    this.world.syncMoving()
     this.robot = new RobotAvatar(options.requestRender)
     options.scene.add(this.robot.root)
     this.spawn()
@@ -98,20 +104,28 @@ export class CharacterRoamingRuntime {
 
   /** 供宿主预热材质、判断人物是否改变投影；资源仍由漫游运行时释放。 */
   get avatar(): THREE.Group { return this.robot.root }
+  get needsFrame(): boolean {
+    return this.locked && (this.needsPhysics || this.cameraStepOffset !== 0 || this.robot.settling || this.targetPending)
+  }
+
+  private get needsPhysics(): boolean {
+    return this.spawnPending || this.keys.size > 0 || this.jumpQueued
+      || (!this.flying && !this.grounded) || this.velocity.lengthSq() > 0
+  }
 
   private spawn(): void {
     const bounds = this.world.bounds
     const center = bounds.isEmpty() ? new THREE.Vector3() : bounds.getCenter(new THREE.Vector3())
     const approach = this.options.approach ?? {
-      position: new THREE.Vector3(center.x, this.options.groundY, bounds.isEmpty() ? 0 : bounds.max.z),
+      position: new THREE.Vector3(center.x, this.world.groundY, bounds.isEmpty() ? 0 : bounds.max.z),
       outward: new THREE.Vector3(0, 0, 1),
     }
     const right = new THREE.Vector3().crossVectors(THREE.Object3D.DEFAULT_UP, approach.outward).normalize()
     const feet = new THREE.Vector3()
     const findFloor = () => {
       feet.y = approach.position.y + STEP_HEIGHT + 0.05
-      feet.y = (this.world.floorHeight(feet, Math.max(1, feet.y - this.options.groundY + 1))
-        ?? this.options.groundY) + 0.02
+      feet.y = (this.world.floorHeight(feet, Math.max(1, feet.y - this.world.groundY + 1))
+        ?? this.world.groundY) + 0.02
       this.body.start.copy(feet).y += RADIUS
       this.body.end.copy(feet).y += HEIGHT - RADIUS
     }
@@ -160,17 +174,17 @@ export class CharacterRoamingRuntime {
     this.view = view
     this.options.onViewChange(view)
     this.world.syncMoving()
-    this.updateCamera()
+    this.updateCamera(true)
+    this.targetPending = true
     this.options.requestRender()
   }
 
   private readonly onPointerDown = (event: PointerEvent): void => {
     if (event.button === 0 && !this.locked) this.capturePointer()
     if (event.button === 2 && this.locked) {
-      this.world.syncMoving()
-      this.updateCamera()
+      this.updateCamera(this.world.syncMoving())
       const target = this.interactionTarget()
-      if (target) this.options.interact(target)
+      if (target && this.options.interact(target)) this.targetPending = true
     }
     // 事件不能再落到OrbitControls或编辑器选取上。
     event.stopImmediatePropagation()
@@ -224,6 +238,7 @@ export class CharacterRoamingRuntime {
           if (!this.flying) this.jumpQueued = true
         }
       }
+      this.options.requestRender()
     }
   }
 
@@ -244,7 +259,10 @@ export class CharacterRoamingRuntime {
 
   private readonly onPointerLockChange = (): void => {
     if (!this.locked) { this.clearInput(); this.setTargetLabel('') }
-    else this.options.onMessage('')
+    else {
+      this.targetPending = true
+      this.options.onMessage('')
+    }
     this.options.onLockChange(this.locked)
     this.options.requestRender()
   }
@@ -262,24 +280,32 @@ export class CharacterRoamingRuntime {
 
   /** 复用宿主RAF；固定小步长避免低帧率时穿过薄墙，不再启动第二套渲染循环。 */
   tick(delta: number): boolean {
+    this.avatarChanged = false
     if (this.disposed || !this.locked) return false
     const elapsed = THREE.MathUtils.clamp(delta, 0, 0.05)
     if (!this.flying && this.grounded && this.velocity.y <= 0) this.world.carryPlatform(this.body)
-    this.world.syncMoving()
-    const steps = Math.max(1, Math.ceil(elapsed / (1 / 120)))
-    for (let i = 0; i < steps; i++) this.move(elapsed / steps)
+    const worldChanged = this.world.syncMoving()
+    if (this.needsPhysics || worldChanged) {
+      this.spawnPending = false
+      const steps = Math.max(1, Math.ceil(elapsed / (1 / 120)))
+      for (let i = 0; i < steps; i++) this.move(elapsed / steps)
+      if (!this.keys.size && this.velocity.lengthSq() < 1e-6) this.velocity.set(0, 0, 0)
+    }
     this.cameraStepOffset = THREE.MathUtils.damp(this.cameraStepOffset, 0, 14, elapsed)
-    this.syncAvatar(elapsed)
-    const cameraChanged = this.updateCamera()
-    this.targetClock += elapsed
-    if (this.targetClock >= 0.1) {
-      this.targetClock = 0
+    if (Math.abs(this.cameraStepOffset) < 1e-5) this.cameraStepOffset = 0
+    this.avatarChanged = this.syncAvatar(elapsed)
+    const cameraChanged = this.updateCamera(worldChanged)
+    this.targetPending ||= cameraChanged || worldChanged
+    const now = performance.now()
+    if (this.targetPending && now >= this.nextTargetCheck) {
+      this.targetPending = false
+      this.nextTargetCheck = now + 100
       const target = this.interactionTarget()
       const kind = target?.userData.interaction?.kind
       const b = target?.userData.interaction
       this.setTargetLabel(kind === 'opening' ? '右键 · 开关门窗' : kind === 'light' ? '右键 · 切换灯光' : kind === 'elevator' && b.role.endsWith('Button') ? '右键 · 电梯按钮' : kind === 'rotor' && b.role === 'control' ? '右键 · 风扇调速' : target ? elementBehaviorLabel(target) : '')
     }
-    return cameraChanged || this.robot.root.visible
+    return cameraChanged || (this.avatarChanged && this.robot.root.visible)
   }
 
   private move(delta: number): void {
@@ -382,33 +408,39 @@ export class CharacterRoamingRuntime {
     this.grounded = true
   }
 
-  private syncAvatar(delta: number): void {
-    this.robot.root.position.copy(this.body.start).y -= RADIUS
-    this.robot.update(delta, Math.hypot(this.velocity.x, this.velocity.z), this.grounded, this.yaw, this.flying)
+  private syncAvatar(delta: number): boolean {
+    const { x, y, z } = this.body.start
+    const position = this.robot.root.position
+    const moved = position.x !== x || position.y !== y - RADIUS || position.z !== z
+    position.set(x, y - RADIUS, z)
+    return this.robot.update(delta, Math.hypot(this.velocity.x, this.velocity.z), this.grounded, this.yaw, this.flying) || moved
   }
 
-  private updateCamera(): boolean {
+  private updateCamera(worldChanged = false): boolean {
     const camera = this.options.camera
     this.eye.copy(this.body.start).y += EYE_HEIGHT - RADIUS + this.cameraStepOffset
     this.orientation.set(this.pitch, this.yaw, 0)
     cameraRotation.setFromEuler(this.orientation)
     this.direction.set(0, 0, -1).applyQuaternion(cameraRotation)
     cameraPosition.copy(this.eye)
-    let distance = 0
     if (this.view === 'third') {
       cameraProbe.direction.copy(this.direction).negate()
-      cameraRight.set(1, 0, 0).applyQuaternion(cameraRotation)
-      cameraUp.set(0, 1, 0).applyQuaternion(cameraRotation)
-      distance = 3.8
-      for (const [right, up] of CAMERA_PROBE_OFFSETS) {
-        cameraProbe.origin.copy(this.eye).addScaledVector(cameraRight, right).addScaledVector(cameraUp, up)
-        distance = this.world.rayDistance(cameraProbe, distance)
+      if (worldChanged || !this.lastProbeEye.equals(this.eye) || !this.lastProbeRotation.equals(cameraRotation)) {
+        this.lastProbeEye.copy(this.eye)
+        this.lastProbeRotation.copy(cameraRotation)
+        cameraRight.set(1, 0, 0).applyQuaternion(cameraRotation)
+        cameraUp.set(0, 1, 0).applyQuaternion(cameraRotation)
+        let distance = 3.8
+        for (const [right, up] of CAMERA_PROBE_OFFSETS) {
+          cameraProbe.origin.copy(this.eye).addScaledVector(cameraRight, right).addScaledVector(cameraUp, up)
+          distance = this.world.rayDistance(cameraProbe, distance)
+        }
+        // 给近裁剪面留空间；相机贴墙时收近，不能透过墙体观察。
+        this.cameraDistance = Math.max(0.05, distance - 0.2)
       }
-      // 给近裁剪面留空间；相机贴墙时收近，不能透过墙体观察。
-      distance = Math.max(0.05, distance - 0.2)
-      cameraPosition.addScaledVector(cameraProbe.direction, distance)
+      cameraPosition.addScaledVector(cameraProbe.direction, this.cameraDistance)
     }
-    this.robot.root.visible = this.view === 'third' && distance > 0.55
+    this.robot.root.visible = this.view === 'third' && this.cameraDistance > 0.55
     if (camera.position.equals(cameraPosition) && camera.quaternion.equals(cameraRotation)) return false
     camera.position.copy(cameraPosition)
     camera.quaternion.copy(cameraRotation)
@@ -447,7 +479,6 @@ export class CharacterRoamingRuntime {
     if (this.savedTabIndex === null) canvas.removeAttribute('tabindex')
     else canvas.setAttribute('tabindex', this.savedTabIndex)
     this.robot.dispose()
-    this.world.dispose()
     camera.position.copy(this.savedCamera.position)
     camera.quaternion.copy(this.savedCamera.quaternion)
     camera.near = this.savedCamera.near

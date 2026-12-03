@@ -27,6 +27,10 @@ try {
     const frame = () => new Promise(requestAnimationFrame);
     const mean = values => values.reduce((a,b) => a+b) / values.length;
     const samples = [];
+    s.characterRoaming.setView('third');
+    const idleDeadline=performance.now()+2000;
+    while (performance.now()<idleDeadline && (s.characterRoaming.needsFrame || s.animationFrameId !== null)) await frame();
+    const idleSleeps = s.animationFrameId === null && !s.characterRoaming.needsFrame;
     for (const view of ['first', 'third']) {
       s.characterRoaming.setView(view);
       for (let i=0; i<10; i++) await frame();
@@ -62,11 +66,14 @@ try {
     // 镜头贴墙后人物自动隐藏时，也要刷新最后一帧投影，避免留下人物残影。
     s.characterRoaming.setView('third');
     await frame();
-    const world=s.characterRoaming.world, rayDistance=world.rayDistance, shadowRender=s.renderer.shadowMap.render;
+    const world=s.characterRoaming.world, rayDistance=world.rayDistance, syncMoving=world.syncMoving;
+    const shadowRender=s.renderer.shadowMap.render;
     let hiddenShadows=0;
     let hiddenAvatar;
     try {
       world.rayDistance=() => .1;
+      world.syncMoving=() => true;
+      s.markNeedsRender();
       s.renderer.shadowMap.render=function(...args) {
         if (this.needsUpdate && s.directionalLight.shadow.needsUpdate) hiddenShadows++;
         return shadowRender.apply(this,args);
@@ -75,6 +82,7 @@ try {
       hiddenAvatar=!s.characterRoaming.avatar.visible;
     } finally {
       world.rayDistance=rayDistance;
+      world.syncMoving=syncMoving;
       s.renderer.shadowMap.render=shadowRender;
     }
     const gl=s.renderer.getContext(), ext=gl.getExtension('WEBGL_debug_renderer_info');
@@ -83,7 +91,10 @@ try {
     Object.defineProperty(s.characterRoaming, 'locked', {get: () => false});
     s.roaming.stop();
     await frame();
-    return {gpu, samples, switches, hiddenAvatar, hiddenShadows, ...settings};
+    s.roaming.start();
+    const sameWorld=s.characterRoaming.world===world;
+    s.roaming.stop();
+    return {gpu, samples, switches, idleSleeps, sameWorld, hiddenAvatar, hiddenShadows, ...settings};
   })()`)
   assert.deepEqual(p.errors, [])
   assert.equal(result.samples[0].shadows, 0, '第一视角转头不应刷新静态主光阴影')
@@ -94,6 +105,8 @@ try {
     assert.equal(change.visible, change.view === 'third', '切换后人物可见性应正确')
   }
   assert.ok(result.hiddenAvatar && result.hiddenShadows > 0, '镜头贴墙隐藏人物时应清理旧投影')
+  assert.ok(result.idleSleeps, '静止且没有场景动效时，第三视角也应停止排帧')
+  assert.ok(result.sameWorld, '同一份未改动的场景应复用碰撞索引')
   assert.equal(result.quality, 'medium', '漫游不应自动降低画质')
   assert.equal(result.msaa, 4, '保留原抗锯齿采样数')
   const report = {blueprintPath, ...result, errors:p.errors}

@@ -12,6 +12,7 @@ export class RobotAvatar {
   private phase = 0
   private stride = 0
   private flight = 0
+  private grounded?: boolean
   private disposed = false
   private readonly atlas: THREE.Texture
 
@@ -106,12 +107,23 @@ export class RobotAvatar {
     }
   }
 
-  update(delta: number, speed: number, grounded: boolean, yaw: number, flying = false): void {
+  get settling(): boolean { return this.stride > 0 || (this.flight > 0 && this.flight < 1) }
+
+  update(delta: number, speed: number, grounded: boolean, yaw: number, flying = false): boolean {
+    const previousStride = this.stride
+    const previousFlight = this.flight
+    const changedHeading = this.root.rotation.y !== yaw
+    const changedGround = grounded !== this.grounded
+    this.grounded = grounded
     this.root.rotation.y = yaw
-    this.stride = THREE.MathUtils.damp(this.stride, grounded ? Math.min(1, speed / 3.2) : 0, 12, delta)
-    this.flight = THREE.MathUtils.damp(this.flight, flying ? 1 : 0, 8, delta)
-    this.phase += (speed * 3.7 + 1.5) * delta
-    this.body.position.y = Math.sin(this.phase) * (.006 + this.stride * .016)
+    const stride = grounded && speed > .01 ? Math.min(1, speed / 3.2) : 0
+    const flight = flying ? 1 : 0
+    this.stride = settled(this.stride, stride, 12, delta)
+    this.flight = settled(this.flight, flight, 8, delta)
+    const walking = this.stride > 0 && delta > 0
+    if (!walking && !changedGround && previousStride === this.stride && previousFlight === this.flight) return changedHeading
+    if (walking) this.phase += (speed * 3.7 + 1.5) * delta
+    this.body.position.y = Math.sin(this.phase) * this.stride * .022
     this.body.rotation.x = -this.flight * .12
     for (let i = 0; i < 2; i++) {
       const swing = Math.sin(this.phase + i * Math.PI) * this.stride
@@ -121,6 +133,7 @@ export class RobotAvatar {
       this.shoulders[i]!.rotation.z = (i === 0 ? -1 : 1) * (.1 + this.flight * .5)
       this.elbows[i]!.rotation.x = -0.12 - Math.max(0, swing) * 0.35
     }
+    return true
   }
 
   dispose(): void {
@@ -137,4 +150,9 @@ export class RobotAvatar {
     materials.forEach(material => material.dispose())
     this.atlas.dispose()
   }
+}
+
+function settled(current: number, target: number, rate: number, delta: number): number {
+  const value = THREE.MathUtils.damp(current, target, rate, delta)
+  return Math.abs(value - target) < .003 ? target : value
 }

@@ -101,6 +101,10 @@ try {
   draw(20); draw(0)
   assert.equal(lights[0].shadow.map, first, '转头回来复用同一张阴影贴图')
   assert.equal(allocations, 2)
+  for (const light of lights) light.shadow.needsUpdate = false
+  runtime.invalidateShadows(new THREE.Box3(new THREE.Vector3(-1, 0, -1), new THREE.Vector3(1, 2, 1)))
+  assert.equal(lights[0].shadow.needsUpdate, true, '人物经过的灯光需要更新阴影')
+  assert.ok(lights.slice(1).every(light => !light.shadow.needsUpdate), '远处灯光应保留原有阴影')
   runtime.invalidateShadows(); runtime.update(camera,'low')
   assert.equal(lights[0].shadow.needsUpdate,true,'缓存不能掩盖几何修改')
   for (const x of [40,60,80,100]) draw(x)

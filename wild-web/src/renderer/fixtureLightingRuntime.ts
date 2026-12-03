@@ -38,8 +38,12 @@ export class FixtureLightingRuntime {
     this.invalidateShadows()
   }
 
-  invalidateShadows(): void {
-    for (const light of this.fixtures) light.shadow.needsUpdate = true
+  invalidateShadows(affected?: THREE.Box3): void {
+    for (const light of this.fixtures) {
+      if (affected && light.distance > 0
+        && !affected.intersectsSphere(this.influence.set(light.getWorldPosition(this.position), light.distance))) continue
+      light.shadow.needsUpdate = true
+    }
   }
 
   private releaseShadow(light: Fixture): void {
