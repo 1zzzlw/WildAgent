@@ -2,7 +2,7 @@
   <div class="property-panel">
     <div class="panel-header">
       <span>属性面板</span>
-      <el-button v-if="selectedItem" size="small" plain :disabled="!rotationOperations.length || sceneStore.isReconstructing"
+      <el-button v-if="selectedItem" size="small" plain :disabled="!rotationPlan?.operations.length || !sceneStore.canModifyManually"
         title="支持单选有朝向的构件；门窗请旋转直线宿主墙。带附件的楼板/屋顶及世界坐标附件暂不支持整体旋转" @click="rotateSelectedItem">
         旋转 90°
       </el-button>
@@ -673,7 +673,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useSceneStore } from '../../stores/sceneStore'
 import { useSelectionStore } from '../../stores/selectionStore'
 import { createPatch, createGeometryRemovalOperations } from '../../wild/scenePatch'
-import { createGeometryRotationOperations } from '../../wild/componentDrag'
+import { planGeometryRotation } from '../../wild/componentDrag'
 import type { PrimitiveParams } from 'wild-core/types'
 import type { SceneOperation } from '../../types/scenePatch'
 
@@ -683,20 +683,23 @@ const isRemoving = ref(false)
 const removalOperations = computed(() => sceneStore.document
   ? createGeometryRemovalOperations(sceneStore.document.blueprint, selectionStore.selectedIds)
   : [])
-const rotationOperations = computed(() => sceneStore.document
-  ? createGeometryRotationOperations(sceneStore.document.blueprint, selectionStore.selectedIds)
-  : [])
+const rotationPlan = computed(() => sceneStore.document
+  ? planGeometryRotation(sceneStore.document.blueprint, selectionStore.selectedIds)
+  : undefined)
 
 async function rotateSelectedItem() {
-  if (!sceneStore.document || !rotationOperations.value.length) return
+  const plan = rotationPlan.value
+  if (!sceneStore.document || !plan?.operations.length) return
   const patch = createPatch(
     sceneStore.document.revision,
-    rotationOperations.value,
+    plan.operations,
     'user',
     false,
     `旋转${selectionStore.selectedIds[0]} 90°`,
   )
-  if (!await sceneStore.applyPatch(patch)) ElMessage.error('旋转未能应用，请查看场景校验结果')
+  if (!await sceneStore.applyPatch(patch, undefined, { kind: 'rotate', ids: plan.ids, pivot: plan.pivot })) {
+    ElMessage.error('旋转未能应用，请查看场景校验结果')
+  }
 }
 const axes = ['X', 'Y', 'Z'] as const
 const wallAxes = ['沿墙', '世界Y', '法向'] as const

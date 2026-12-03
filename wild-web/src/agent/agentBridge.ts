@@ -915,6 +915,12 @@ export class AgentBridge {
       }
 
       agentStore.setBlueprintLoaded(filename)
+      if (sceneStore.document?.dirty || sceneStore.isCommitting) {
+        agentStore.addSystemMessageForTurn(
+          targetSessionId, message.request_id, 'AI 蓝图已生成，当前画布保留你的本地草稿。',
+        )
+        return true
+      }
       const reconstructed = await sceneStore.loadBlueprint(
         typedBlueprint, name)
       if (!reconstructed) {
@@ -1007,7 +1013,8 @@ export class AgentBridge {
       })
       if (!response.ok) {
         const failure = await response.json().catch(() => ({}))
-        ElMessage.error(typeof failure.detail === 'string' ? failure.detail : '保存失败，请稍后重试')
+        ElMessage.error({ offset: 72, message: response.status === 409 ? '服务器蓝图已更新，当前草稿仍保留在本地'
+          : typeof failure.detail === 'string' ? failure.detail : '保存失败，当前草稿仍保留在本地' })
         if (response.status === 423 && session) session.locked = true
         void useAuthStore().refresh().catch(() => {})
         return false
@@ -1019,6 +1026,7 @@ export class AgentBridge {
       return true
     } catch (err) {
       console.error('[AgentBridge] 同步蓝图异常:', err)
+      ElMessage.error({ offset: 72, message: '无法连接服务器，当前草稿仍保留在本地' })
       return false
     }
   }

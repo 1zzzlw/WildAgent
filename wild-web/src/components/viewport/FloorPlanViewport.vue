@@ -24,7 +24,7 @@
         <path v-for="(line, index) in editor.underlay?.paths || []" :key="index" :d="path(line.points, line.closed)" />
       </g>
       <g class="plan-floors">
-        <path v-for="floor in editor.plan.floors" :key="floor.id" :data-plan-id="floor.id"
+        <path v-for="floor in visiblePlan.floors" :key="floor.id" :data-plan-id="floor.id"
           :d="[path(floor.points, true), ...floor.holes.map(hole => path(hole, true))].join(' ')"
           :transform="objectOffset(floor.id)" fill-rule="evenodd" :class="{ selected: isHighlighted(floor.id) }">
           <title>地板 · {{ floor.id }}</title>
@@ -50,13 +50,13 @@
         </g>
       </g>
       <g class="plan-items">
-        <path v-for="item in editor.plan.items" :key="item.id" :data-plan-id="item.selectionIds[0]"
+        <path v-for="item in visiblePlan.items" :key="item.id" :data-plan-id="item.selectionIds[0]"
           :d="path(item.points, true)" :transform="objectOffset(item.id)"
           :class="{ selected: item.selectionIds.some(isHighlighted) }">
           <title>物品 · {{ item.id }}</title>
         </path>
       </g>
-      <g v-if="draft" class="draft" :class="{ invalid: !draft.valid }" aria-hidden="true">
+      <g v-if="draft && !scene.editPreview" class="draft" :class="{ invalid: !draft.valid }" aria-hidden="true">
         <path v-if="draft.points.length > 1" :d="path(draft.points, draft.closed)" :class="{ closed: draft.closed }" />
         <path v-for="(shape, index) in placementOutlines" :key="index" :d="shape" class="closed" />
         <circle v-for="(anchor, index) in editor.points" :key="index" :cx="anchor[0]" :cy="anchor[1]" :r="3 / pixelsPerMeter" />
@@ -79,9 +79,9 @@
     </div>
 
     <div class="plan-footer">
-      <div :class="['plan-instructions', { 'locked-instructions': inputLocked }]">
+      <div class="plan-instructions" role="status">
         <span :class="{ 'error-text': draft?.reason && !draft.valid }">{{ instruction }}</span>
-        <button v-if="editor.canFinish" type="button" @click="editor.finish()">完成{{ editor.activeTool.label }}</button>
+        <button v-if="editor.canFinish && !inputLocked" type="button" @click="editor.finish()">完成{{ editor.activeTool.label }}</button>
       </div>
       <div class="scale-rule" aria-hidden="true">
         <span :style="{ width: `${gridSize * pixelsPerMeter}px` }" />{{ gridSize }} m
@@ -91,13 +91,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, toRaw, useId, watch } from 'vue'
 import { Aim, Minus, Plus, Rank, View } from '@element-plus/icons-vue'
 import type { ComponentSpec } from 'wild-core/types'
 import { useBlockPlacementStore } from '../../stores/blockPlacementStore'
 import { usePlanEditorStore } from '../../stores/planEditorStore'
 import { useSceneStore } from '../../stores/sceneStore'
 import { useSelectionStore } from '../../stores/selectionStore'
+import { useUIStore } from '../../stores/uiStore'
 import type { Blueprint } from '../../types/blueprint'
 import { selectionAfterClickMany, type SelectionMode } from '../../wild/componentSelection'
 import { getFloorPlan, planDistance, type FloorPlan, type PlanPoint } from '../../wild/floorPlan'
@@ -119,6 +120,11 @@ const emit = defineEmits<{ exit: [] }>()
 const editor = usePlanEditorStore()
 const scene = useSceneStore()
 const selection = useSelectionStore()
+const ui = useUIStore()
+const visibleBlueprint = computed(() => scene.editPreview?.blueprint ?? scene.document?.blueprint)
+const visiblePlan = computed(() => props.active && scene.editPreview
+  ? getFloorPlan(scene.editPreview.blueprint, editor.baseY, editor.levels)
+  : editor.plan)
 const placement = useBlockPlacementStore()
 const surface = ref<HTMLElement>()
 const canvas = ref<SVGSVGElement>()
@@ -177,18 +183,18 @@ const draftMeasure = computed(() => {
 const openingLabels = { door: '门', window: '窗', bay_window: '飘窗', opening: '洞口' }
 const byHost = computed(() => {
   const hosts = new Map<string, Opening[]>()
-  for (const opening of editor.plan.openings) {
+  for (const opening of visiblePlan.value.openings) {
     if (!hosts.has(opening.hostId)) hosts.set(opening.hostId, [])
     hosts.get(opening.hostId)!.push(opening)
   }
   return hosts
 })
-const drawnWalls = computed(() => editor.plan.walls.map((wall, index) => {
+const drawnWalls = computed(() => visiblePlan.value.walls.map((wall, index) => {
   const openings = byHost.value.get(wall.id) || []
   return { ...wall, openings, d: path(wall.path), maskId: openings.length ? `${svgId}-wall-${index}` : undefined }
 }))
 const wallsWithOpenings = computed(() => drawnWalls.value.filter(wall => wall.maskId))
-const wallsById = computed(() => new Map(editor.plan.walls.map(wall => [wall.id, wall])))
+const wallsById = computed(() => new Map(visiblePlan.value.walls.map(wall => [wall.id, wall])))
 const itemsById = computed(() => {
   const items = new Map<string, string[]>()
   for (const item of editor.plan.items) {
@@ -198,16 +204,18 @@ const itemsById = computed(() => {
   return items
 })
 const doorById = computed(() => {
-  const doors = (scene.document?.blueprint.geometry.components || [])
+  const doors = (visibleBlueprint.value?.geometry.components || [])
     .filter((component): component is Extract<ComponentSpec, { type: 'door' }> => component.type === 'door')
   return new Map(doors.map(door => [door.id, door]))
 })
-const drawnOpenings = computed(() => editor.plan.openings.map(opening => ({
+const drawnOpenings = computed(() => visiblePlan.value.openings.map(opening => ({
   ...opening,
   axis: path([opening.start, opening.end]),
   symbol: openingSymbol(opening),
 })))
 const instruction = computed(() => {
+  if (scene.isLoading) return '正在读取会话蓝图…'
+  if (props.inputLocked) return '正在更新平面图…'
   if (draft.value?.reason && !draft.value.valid) return draft.value.reason
   if (panMode.value) return '拖动平移画布'
   if (placement.request) return `点击放置${placement.request.label}`
@@ -298,10 +306,11 @@ function changeSelection(target: string | null, mode: SelectionMode) {
 }
 
 function onPointerDown(event: PointerEvent) {
-  if (!props.active || props.inputLocked || gesture.value || (event.button !== 0 && event.button !== 1)) return
+  if (!props.active || gesture.value || (event.button !== 0 && event.button !== 1)) return
   const point = toPlan(event.clientX, event.clientY)
   if (!point) return
   const kind = event.button === 1 || panMode.value ? 'pan' : drawing.value ? 'draw' : 'select'
+  if ((props.inputLocked || scene.isLoading) && kind !== 'pan') return
   const mode = event.ctrlKey || event.metaKey ? 'toggle' : event.shiftKey ? 'add' : 'replace'
   gesture.value = { kind, pointerId: event.pointerId, client: [event.clientX, event.clientY], center: center.value, origin: point, target: clickTarget(event), mode }
   canvas.value?.focus({ preventScroll: true })
@@ -310,7 +319,6 @@ function onPointerDown(event: PointerEvent) {
 }
 
 function onPointerMove(event: PointerEvent) {
-  if (props.inputLocked) return
   const current = gesture.value
   if (current && event.pointerId !== current.pointerId) return
   if (current?.kind === 'pan') {
@@ -318,6 +326,7 @@ function onPointerMove(event: PointerEvent) {
       current.center[1] - (event.clientY - current.client[1]) / pixelsPerMeter.value]
     return
   }
+  if (props.inputLocked) return
   const point = toPlan(event.clientX, event.clientY)
   if (!point) return
   cursor.value = point
@@ -373,7 +382,7 @@ function zoom(factor: number, anchor = center.value) {
 }
 
 function onWheel(event: WheelEvent) {
-  if (props.inputLocked || event.ctrlKey || event.metaKey || gesture.value) return
+  if (event.ctrlKey || event.metaKey || gesture.value) return
   event.preventDefault()
   const anchor = toPlan(event.clientX, event.clientY)
   if (anchor) zoom(Math.exp(-Math.max(-300, Math.min(300, event.deltaY)) * 0.002), anchor)
@@ -451,6 +460,32 @@ watch(() => props.inputLocked, locked => {
   hovered.value = null
   clearGesture()
 })
+watch(() => scene.editPreview, (preview, previous) => {
+  const edit = preview ?? previous
+  const motion = edit?.motion
+  if (!props.active || !canvas.value || !motion || !ui.animationsEnabled
+    || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (!preview && previous && toRaw(scene.document?.blueprint) !== previous.blueprint) {
+    canvas.value.getAnimations({ subtree: true }).forEach(animation => animation.cancel())
+    return
+  }
+  const elapsed = performance.now() - edit.startedAt
+  const duration = motion.kind === 'rotate' ? 280 : 320
+  if (elapsed >= duration) return
+  const ids = new Set(motion.ids)
+  for (const shape of canvas.value.querySelectorAll<SVGGraphicsElement>('[data-plan-id]')) {
+    if (!ids.has(shape.dataset.planId ?? '')) continue
+    if (shape.getAnimations().length) {
+      if (!preview) continue
+      shape.getAnimations().forEach(animation => animation.cancel())
+    }
+    const origin = motion.pivot ? `${motion.pivot[0]}px ${motion.pivot[2]}px` : 'center'
+    const transform = motion.kind === 'rotate' ? 'rotate(90deg)' : 'scale(.001)'
+    const animation = shape.animate([{ transform, transformOrigin: origin },
+      { transform: 'none', transformOrigin: origin }], { duration, easing: 'ease-out' })
+    animation.currentTime = elapsed
+  }
+}, { flush: 'post' })
 watch([() => scene.document?.id, () => editor.baseY, () => editor.underlay], () => {
   needsFit = true
   cursor.value = null
@@ -515,7 +550,6 @@ onUnmounted(() => { clearGesture(); observer?.disconnect() })
 .plan-controls button:focus-visible, .plan-instructions button:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: -2px; }
 .plan-footer { position: absolute; left: 14px; right: 14px; bottom: 14px; justify-content: space-between; pointer-events: none; }
 .plan-instructions, .scale-rule { padding: 6px 9px; border-radius: 6px; background: var(--studio-glass-dense); font-size: 12px; }
-.locked-instructions { visibility: hidden; }
 .plan-instructions button { margin-left: 5px; padding: 4px 7px; color: var(--studio-accent); background: var(--studio-hover); pointer-events: auto; }
 .error-text { color: var(--studio-danger); }
 .scale-rule { display: flex; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap; }

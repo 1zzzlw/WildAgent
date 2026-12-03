@@ -601,7 +601,7 @@ async function handleApplyPatch(message: ChatMessage) {
   const ok = await sceneStore.applyPatch(patch)
   if (ok) {
     setPatchStatus(message, 'applied')
-    agentStore.addSystemMessage('✅ 修改已应用并保存到服务器')
+    agentStore.addSystemMessage('✅ 修改已应用到本地草稿，点击「保存」可更新服务器蓝图')
     agentStore.confirmPatch(patch.patch_id)
   } else {
     setPatchStatus(message, 'pending')

@@ -5,6 +5,7 @@ import type {
   WallParams,
   CurveSegment,
 } from 'wild-core/types'
+import { Euler, Quaternion, Vector3 } from 'three'
 import { resolveSpatialRelations } from 'wild-core/primitive'
 import { createWallCoordinateFrame, getComponentCompiler, translateWallCoordinates, translateRoofAttachmentPoints } from 'wild-core/compiler'
 import { buildGeometryRelationIndex, collectGeometryDependents, getGeometryReferences } from 'wild-core/relationships'
@@ -168,23 +169,33 @@ export function createGeometryRotationOperations(
   blueprint: Blueprint,
   selectedIds: readonly string[],
 ): SceneOperation[] {
+  return planGeometryRotation(blueprint, selectedIds)?.operations ?? []
+}
+
+export function planGeometryRotation(
+  blueprint: Blueprint,
+  selectedIds: readonly string[],
+): { operations: SceneOperation[]; ids: string[]; pivot?: Vec3 } | undefined {
   const itemGroup = selectedItemGroup(blueprint, expandItemSelection(blueprint, selectedIds))
   if (itemGroup) return createItemRotationOperations(blueprint, itemGroup[1].elements)
-  if (selectedIds.length !== 1) return []
+  if (selectedIds.length !== 1) return
   const id = selectedIds[0]
   const component = blueprint.geometry.components?.find(item => item.id === id)
   const element = blueprint.geometry.elements.find(item => item.id === id) as GeometryElement | undefined
   const item = component || element
-  if (!item || (component && component.draggable === false)) return []
+  if (!item || (component && component.draggable === false)) return
   const relations = buildGeometryRelationIndex(blueprint.geometry)
   const attached = collectGeometryDependents(relations, [id])
-  if (attached.size > 1 && (item.type === 'floor' || item.type === 'roof')) return []
-  if ([...attached].some(child => (relations.references.get(child) || []).some(ref => attached.has(ref.targetId) && ref.coordinates === 'world'))) return []
+  if (attached.size > 1 && (item.type === 'floor' || item.type === 'roof')) return
+  if ([...attached].some(child => (relations.references.get(child) || []).some(ref => attached.has(ref.targetId) && ref.coordinates === 'world'))) return
   let changes: Record<string, unknown>
+  let pivot: Vec3 | undefined
   if (item.type === 'primitive' || item.type === 'furniture' || item.type === 'solid' && item.kind !== 'boolean') {
+    pivot = item.position ?? [0, 0, 0]
     const current = item.rotation || [0, 0, 0]
-    changes = { rotation: [current[0], current[1] + Math.PI / 2, current[2]] }
+    changes = { rotation: rotateOrientation(current) }
   } else if (item.type === 'roof') {
+    pivot = item.position
     changes = {
       span: item.depth,
       depth: item.span,
@@ -193,19 +204,21 @@ export function createGeometryRotationOperations(
         : {}),
     }
   } else if (item.type === 'railing' || item.type === 'cornice') {
-    if (!item.path.length) return []
+    if (!item.path.length) return
     const xs = item.path.map(point => point[0])
     const zs = item.path.map(point => point[2])
     const center: Vec3 = [(Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2]
+    pivot = center
     changes = { path: item.path.map(point => rotateQuarter(point, center)) }
   } else if (item.type === 'wall' || item.type === 'beam' || item.type === 'stair'
     || item.type === 'floor' || item.type === 'ramp') {
     if (('curve' in item && item.curve && (Array.isArray(item.curve) || item.curve.type !== 'line'))
-      || (item.type === 'floor' && (!item.to || item.shape === 'circle'))) return []
+      || (item.type === 'floor' && (!item.to || item.shape === 'circle'))) return
     const from = item.from
     const to = item.to
-    if (!to) return []
+    if (!to) return
     const center: Vec3 = [(from[0] + to[0]) / 2, 0, (from[2] + to[2]) / 2]
+    pivot = center
     const rotatedFrom = rotateQuarter(from, center)
     const rotatedTo = rotateQuarter(to, center)
     changes = item.type === 'floor'
@@ -215,9 +228,9 @@ export function createGeometryRotationOperations(
         }
       : { from: rotatedFrom, to: rotatedTo }
   } else {
-    return []
+    return
   }
-  return [{ op: component ? 'update_component' : 'update_element', id, changes }]
+  return { operations: [{ op: component ? 'update_component' : 'update_element', id, changes }], ids: [...attached], pivot }
 }
 
 function createItemPartTranslationChanges(element: GeometryElement, delta: Vec3): Record<string, unknown> {
@@ -231,18 +244,18 @@ function createItemPartTranslationChanges(element: GeometryElement, delta: Vec3)
   return {}
 }
 
-function createItemRotationOperations(blueprint: Blueprint, ids: readonly string[]): SceneOperation[] {
+function createItemRotationOperations(blueprint: Blueprint, ids: readonly string[]) {
   const selected = new Set(ids)
   const parts = (blueprint.geometry.elements as unknown as GeometryElement[])
     .filter(element => selected.has(element.id))
   const points = parts.flatMap(itemPoints)
-  if (!points.length) return []
+  if (!points.length) return
   const center: Vec3 = [
     (Math.min(...points.map(point => point[0])) + Math.max(...points.map(point => point[0]))) / 2,
     0,
     (Math.min(...points.map(point => point[2])) + Math.max(...points.map(point => point[2]))) / 2,
   ]
-  return parts.flatMap((part): SceneOperation[] => {
+  const operations = parts.flatMap((part): SceneOperation[] => {
     if (part.type === 'solid' && part.kind === 'boolean') return []
     const item = part as GeometryElement & { position?: Vec3; rotation?: Vec3; path?: Vec3[] }
     if (Array.isArray(item.path) && item.path.every(isVec3) && !isVec3(item.position)) {
@@ -255,10 +268,11 @@ function createItemRotationOperations(blueprint: Blueprint, ids: readonly string
       id: item.id,
       changes: {
         position: rotateQuarter(position, center),
-        rotation: [rotation[0], rotation[1] + Math.PI / 2, rotation[2]],
+        rotation: rotateOrientation(rotation),
       },
     }]
   })
+  return { operations, ids: [...ids], pivot: center }
 }
 
 function itemPoints(element: GeometryElement): Vec3[] {
@@ -270,6 +284,13 @@ function itemPoints(element: GeometryElement): Vec3[] {
 
 function rotateQuarter(point: Vec3, center: Vec3): Vec3 {
   return [center[0] + point[2] - center[2], point[1], center[2] - point[0] + center[0]]
+}
+
+function rotateOrientation([x, y, z]: Vec3): Vec3 {
+  if (x === 0) return [0, y + Math.PI / 2, z]
+  const yaw = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2)
+  const result = new Euler().setFromQuaternion(new Quaternion().setFromEuler(new Euler(x, y, z)).premultiply(yaw))
+  return [result.x, result.y, result.z]
 }
 
 function translateWallAttachment(

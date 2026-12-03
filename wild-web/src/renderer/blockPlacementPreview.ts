@@ -4,10 +4,12 @@ import { reconstructEntity } from 'wild-core/primitive'
 import type { Blueprint } from '../types/blueprint'
 import type { BlockPlacementDraft } from '../wild/blockPlacement'
 import { meshDataToGeometry } from './meshDataToGeometry'
+import { BlueprintAssemblyRuntime } from './blueprintAssemblyRuntime'
 
 /** 保留宿主推导上下文，只显示待放置构件；移动预览只更新变换。 */
 export class BlockPlacementPreview {
   readonly root = new THREE.Group()
+  readonly assembly = new BlueprintAssemblyRuntime(this.root)
   private material = new THREE.MeshBasicMaterial({ color: 0x35d7ff, transparent: true, opacity: 0.5, depthWrite: false, depthTest: false, side: THREE.DoubleSide })
   private key = ''
   private generation = 0
@@ -83,7 +85,13 @@ export class BlockPlacementPreview {
     this.clear()
   }
 
+  animateCommit(duration: number) {
+    this.assembly.start({ duration, pivot: this.origin })
+    this.changed()
+  }
+
   clear() {
+    this.assembly.finish()
     this.generation++
     this.key = ''
     this.root.traverse(object => { if (object instanceof THREE.Mesh) object.geometry.dispose() })

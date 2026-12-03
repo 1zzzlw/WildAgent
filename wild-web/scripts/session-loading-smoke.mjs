@@ -20,6 +20,9 @@ try {
     const {useAgentStore} = await import('/src/stores/agentStore.ts')
     const {useAuthStore} = await import('/src/stores/authStore.ts')
     const {agentBridge} = await import('/src/agent/agentBridge.ts')
+    const {createPatch} = await import('/src/wild/scenePatch.ts')
+    const {planGeometryRotation} = await import('/src/wild/componentDrag.ts')
+    const {createBlockPlacement} = await import('/src/wild/blockPlacement.ts')
     const {scene, render} = window.presentationTest
     const auth = useAuthStore(), agent = useAgentStore(), workspace = useWorkspaceStore()
     const check = (value, message) => { if (!value) throw Error(message) }
@@ -80,6 +83,9 @@ try {
       const sources = {session_load_a:blueprint('Session A'), session_load_b:blueprint('Session B')}
       const versions = {session_load_a:1, session_load_b:1}
       const events = [], messageGates = []
+      const writes = []
+      let allowSave = false
+      let delaySave = false, releaseSave
       let slowBlueprint = '', failBlueprint = '', notModified = 0, bodies = 0, aborted = 0
       const wait = (signal, done, delay) => new Promise((resolve, reject) => {
         const finish = () => { signal?.removeEventListener('abort', abort); resolve(done()) }
@@ -99,6 +105,15 @@ try {
         }
         if (path.startsWith('/api/scenes/')) {
           const id = path.split('/').pop().replace('.wild','')
+          if (init.method === 'PUT') {
+            const payload = JSON.parse(init.body)
+            writes.push({id, payload, baseRevision:new Headers(init.headers).get('X-Base-Revision')})
+            if (!allowSave) return new Response('{"detail":"保存失败回归"}', {status:503})
+            if (delaySave) await new Promise(resolve => { releaseSave = resolve })
+            sources[id] = payload
+            versions[id]++
+            return new Response('{"usage":{"operations":{"remaining":null},"ai":{"remaining":null}}}')
+          }
           events.push({path, started:performance.now()})
           const respond = () => {
             if (id === failBlueprint || auth.user?.id !== 'loading-test') return new Response('{}', {status:503})
@@ -110,6 +125,7 @@ try {
           }
           return wait(init.signal, respond, id === slowBlueprint ? 300 : 5)
         }
+        if (path === '/api/auth/session') return new Response(JSON.stringify(auth.user))
         return fetchOriginal(input, init)
       }
       agent.replaceSessions(Object.keys(sources).map(id => ({session_id:id, filename:id+'.wild', name:id, status:'saved', created_at:1, updated_at:1, elements_count:1})))
@@ -121,10 +137,12 @@ try {
       const openedInfo = agent.sessions.find(item => item.session_id === 'session_load_a')
       check(openedInfo.created_at === 1 && openedInfo.updated_at === 1, '只读切换会话改变了创建或更新时间')
       const assembly = viewport.worldRuntime.getInstance('editor:active-blueprint').assembly
-      check(!assembly.active, '历史会话重复播放组装动画')
+      check(assembly.active && assembly.duration === .6, '历史会话未使用短组装动画')
+      assembly.tick(.6)
+      check(!assembly.active, '短组装动画未恢复正式模型')
       render.requestReplayEntrance()
       await nextTick()
-      check(assembly.active, '历史会话不能手动重播入场动画')
+      check(assembly.active && assembly.duration === 10, '历史会话不能手动重播完整的入场动画')
       viewport.finishEntrance()
       check(!agent.session.messages.some(m => m.id === 'message-session_load_a'), '聊天记录没有独立恢复')
       const starts = events.slice(0, 3).map(e => e.started)
@@ -150,6 +168,78 @@ try {
       check(await workspace.openSession('session_load_b') === false, '失败的蓝图被当成空场景加载')
       check(agent.currentSessionId === 'session_load_a' && scene.document.name === 'Session A updated', '读取失败丢失原会话')
       check(!scene.isLoading, '读取失败后加载状态未恢复')
+
+      failBlueprint = ''
+      viewport.finishEntrance()
+      const parts = Array.from({length:12}, (_, index) => ({
+        id:'part-'+index,type:'primitive',shape:'box',position:[index%4*.4, Math.floor(index/4)*.22,0],
+        dimensions:[.36,.19,.8],material:'stone',
+      }))
+      viewport.placement.begin({kind:'item',label:'组合组件',asset:{itemId:'draft-item',parts,materials:{},assets:{}}})
+      await nextTick()
+      const draft = createBlockPlacement(viewport.placement.request, scene.document.blueprint, [2,1,0])
+      const boxId = draft.selectionIds[0]
+      await viewport.placementPreview.update(scene.document.blueprint, draft, viewport.sceneGroup)
+      viewport.placementDraft = draft
+      const applying = viewport.commitPlacement()
+      check(scene.editPreview?.motion?.kind === 'place', '放置没有立即通知视口')
+      const preview = viewport.placementPreview
+      const startScale = preview.root.children[0].matrix.elements[0]
+      preview.assembly.tick(.12)
+      const middleScale = preview.root.children[0].matrix.elements[0]
+      check(preview.root.visible && startScale < middleScale && middleScale < 1, '等待重建时缺少放置动画中间帧')
+      await applying
+      check(scene.document.dirty && scene.reconstructed.meshes.some(mesh => mesh.elementId === boxId)
+        && writes.length === 0, '放置未切换到正式几何或触发了自动保存')
+      await nextTick()
+      viewport.finishEntrance()
+      check(viewport.selectionHelpers.length === 1, '组合组件出现了逐零件选中框')
+      const helper = viewport.selectionHelpers[0]
+      check(helper.children.length === 2 && helper.children.every(line =>
+        line.material.color.getHex() === 0xffffff && line.material.transparent && !line.material.depthWrite
+        && line.material.opacity < 1), '选中框未使用白色半透明描边')
+      const firstRevision = scene.document.revision
+      const plan = planGeometryRotation(scene.document.blueprint, draft.selectionIds)
+      const rotating = scene.applyPatch(createPatch(firstRevision,plan.operations,'user',false,'旋转测试'),
+        undefined, {kind:'rotate', ids:plan.ids, pivot:plan.pivot})
+      check(viewport.rotation?.active, '旋转需要等待重建后才可见')
+      check(viewport.selectionHelpers.length === 0, '旋转时选中框遮挡了构件')
+      viewport.rotation.tick(.14)
+      check(viewport.rotation.progress > 0 && viewport.rotation.progress < 1, '旋转缺少中间帧')
+      check(await rotating && writes.length === 0, '旋转触发了自动保存')
+      viewport.rotation.tick(.28)
+      viewport.updateScene()
+      check(viewport.selectionHelpers.length === 1, '旋转结束后没有恢复整体选中框')
+      const edited = scene.document.blueprint
+      const draftRevision = scene.document.revision
+      check(await workspace.openSession('session_load_b'), '本地草稿阻止切换会话')
+      const beforeDraftReopen = workerRequests
+      check(await workspace.openSession('session_load_a'), '无法切回本地草稿')
+      check(scene.document.dirty && scene.document.revision === draftRevision
+        && JSON.stringify(scene.document.blueprint) === JSON.stringify(edited), '切换会话后本地草稿丢失')
+      check(writes.length === 0 && workerRequests === beforeDraftReopen, '切换同步了草稿或重复重建近期场景')
+      check(!await workspace.saveScene() && scene.document.dirty, '失败的手动保存清除了草稿')
+      await auth.refresh()
+      allowSave = true
+      check(await workspace.saveScene() && !scene.document.dirty, '手动保存未清除相同版本的草稿状态')
+      check(writes.length === 2 && writes.every(write => write.baseRevision === '1'
+        && write.payload.editor.revision === draftRevision), '服务器基线或草稿版本错误')
+      check(writes[1].payload.geometry.elements.some(item => item.id === boxId), '保存遗漏了新增构件')
+
+      const resize = radius => scene.applyPatch(createPatch(scene.document.revision,
+        [{op:'update_element', id:'sphere', changes:{radius}}], 'user', false, '调整尺寸'))
+      check(await resize(1), '无法更新已保存蓝图')
+      const submittedRevision = scene.document.revision
+      delaySave = true
+      const saving = workspace.saveScene()
+      check(await resize(1.2), '保存期间无法继续编辑')
+      releaseSave()
+      check(await saving && scene.document.dirty && scene.document.savedRevision === submittedRevision,
+        '确认旧保存覆盖了更新的本地修改')
+      delaySave = false
+      check(await workspace.saveScene() && writes.at(-1).baseRevision === String(submittedRevision),
+        '下一次保存未使用最新的服务器版本')
+
       slowBlueprint = 'session_load_b'; failBlueprint = ''
       const accountLoad = workspace.openSession('session_load_b')
       auth.user = {id:'another-account', username:'another', role:'editor'}
@@ -160,7 +250,8 @@ try {
       return {cacheReused:true, changedContentInvalidated:true, coalesced:true, lruEviction:true,
         obsoleteWorkerCancelled:true, requestsParallel:true, messagesIndependent:true,
         conditionalResponses:notModified, failedLoadPreservesScene:true, accountIsolation:true,
-        historyShownImmediately:true, manualEntrancePreserved:true}
+        shortSessionEntrance:true, manualEntrancePreserved:true, draftAndManualSave:true,
+        immediatePlacement:true, immediateRotation:true, groupedSelectionOutline:true, editsDuringSavePreserved:true}
     } finally {
       window.fetch = fetchOriginal
       Worker.prototype.postMessage = post

@@ -2,11 +2,12 @@
   <div class="canvas-viewport" ref="containerRef">
     <!-- 展示3D视图的区域 -->
     <canvas ref="canvasRef"></canvas>
-    <div v-if="!inputLocked" class="viewport-overlay">
+    <div class="viewport-overlay">
       <div v-if="sceneStore.isLoading || sceneStore.isReconstructing" class="placement-hint" role="status" aria-live="polite">
         {{ sceneStore.isReconstructing ? '正在准备场景…' : '正在读取会话蓝图…' }}
       </div>
-      <div v-if="placement.request" class="placement-hint" role="status">
+      <div v-else-if="inputLocked" class="placement-hint" role="status">正在更新模型…</div>
+      <div v-else-if="placement.request" class="placement-hint" role="status">
         正在放置：{{ placement.request.label }} · {{ placementMessage }}
       </div>
       <div v-else-if="planDrawing" class="placement-hint" role="status">{{ planMessage }}</div>
@@ -15,7 +16,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onActivated, onDeactivated, onMounted, onUnmounted, watch } from 'vue'
+import { computed, ref, onActivated, onDeactivated, onMounted, onUnmounted, toRaw, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useSceneStore } from '../../stores/sceneStore'
 import { useSelectionStore } from '../../stores/selectionStore'
@@ -32,6 +33,9 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import {
   configureKtx2Rendering,
   configureMaterialRendering,
@@ -105,10 +109,12 @@ import {
   type SelectionMode,
 } from '../../wild/componentSelection'
 import { createGeometryTranslationOperations, getGeometryTranslationIds } from '../../wild/componentDrag'
-import { expandItemSelection } from '../../wild/itemGroups'
+import { expandItemSelection, isItemGroup } from '../../wild/itemGroups'
 import { createPatch } from '../../wild/scenePatch'
 import { createBlockPlacement, type BlockPlacementDraft } from '../../wild/blockPlacement'
 import { BlockPlacementPreview } from '../../renderer/blockPlacementPreview'
+import { BlueprintAssemblyRuntime } from '../../renderer/blueprintAssemblyRuntime'
+import type { SceneEditPreview } from '../../types/scene'
 import { CharacterRoamingRuntime } from '../../extensions/characterRoaming/CharacterRoamingRuntime'
 import { useCharacterRoamingStore } from '../../extensions/characterRoaming/store'
 import type { PlanPoint } from '../../wild/floorPlan'
@@ -167,7 +173,10 @@ let buildingApproach: BuildingApproach | null = null
 const sectionPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 3.5)
 let materialCache: MaterialCache | null = null
 let worldRuntime: WorldRuntime | null = null
-let entrancePending = false
+let entrancePending: number | undefined
+let rotation: BlueprintAssemblyRuntime | undefined
+let committedPlacement: SceneEditPreview | undefined
+const placementDuration = .32
 let gridHelper: THREE.GridHelper | null = null
 let environmentRuntime: WorldEnvironmentMapRuntime | null = null
 let lightingRig: WorldLightingRig | null = null
@@ -221,7 +230,8 @@ let hasNavigatedScene = false
 let needsRender = true
 let pointerDownPosition: { x: number; y: number } | null = null
 let lastPointerSelectionId: string | null = null
-let selectionHelpers: THREE.Box3Helper[] = []
+let selectionHelpers: THREE.Group[] = []
+let selectionStyle: { geometry: LineSegmentsGeometry; glow: LineMaterial; stroke: LineMaterial } | undefined
 let componentTransformEnabled = false
 let dragAnchor: THREE.Object3D | null = null
 let dragStartPosition: THREE.Vector3 | null = null
@@ -327,10 +337,36 @@ watch(() => sceneStore.document?.id, () => {
 })
 watch(() => sceneStore.document?.id, () => {
   finishEntrance()
+  rotation?.finish()
+  committedPlacement = undefined
   hasFramedScene = false
-  // 恢复历史会话时直接展示完整模型，不重复播放十秒组装动画。
-  entrancePending = !sceneStore.isLoading
+  entrancePending = sceneStore.isLoading ? .6 : 10
 }, { immediate: true })
+watch(() => sceneStore.editPreview, (preview, previous) => {
+  if (preview) {
+    if (preview.motion) clearSelectionHelpers()
+    if (!props.active || !workbenchActive || !sceneGroup || !animationsAllowed()) return
+    if (rotation?.active) {
+      rotation.finish()
+      if (sceneNeedsUpdate) updateScene()
+    }
+    if (preview.motion?.kind !== 'rotate') return
+    finishEntrance()
+    rotation ??= new BlueprintAssemblyRuntime(sceneGroup)
+    const { ids, pivot } = preview.motion
+    rotation.startRotation(renderedIds(ids), pivot && new THREE.Vector3(...pivot))
+    weatherClock.getDelta()
+    markNeedsRender()
+  } else if (previous) {
+    if (sceneStore.document && toRaw(sceneStore.document.blueprint) === previous.blueprint) {
+      if (previous.motion?.kind === 'place') committedPlacement = previous
+    } else {
+      rotation?.finish()
+      syncSelectionHighlights()
+      markShadowsDirty()
+    }
+  }
+}, { flush: 'sync' })
 watch(() => [...selectionStore.selectedIds], () => {
   componentTransformEnabled = false
   syncSelectionHighlights()
@@ -338,7 +374,7 @@ watch(() => [...selectionStore.selectedIds], () => {
 }, { flush: 'sync' })
 watch(() => sceneStore.canModifyManually, () => syncComponentTransformControl())
 watch(() => props.inputLocked, locked => {
-  if (locked) {
+  if (locked && !placementCommitting) {
     handlePointerCancel()
     handlePlacementPointerLeave()
   }
@@ -512,7 +548,7 @@ watch(() => renderPanel.entranceEnabled, enabled => {
   if (enabled) playEntrance()
   else finishEntrance()
 })
-watch(() => renderPanel.replayEntranceNonce, playEntrance)
+watch(() => renderPanel.replayEntranceNonce, () => playEntrance())
 watch(() => renderPanel.showGrid, () => {
   ensureGridVisible()
   markNeedsRender()
@@ -786,6 +822,8 @@ function handleResize() {
   camera.updateProjectionMatrix()
   renderer.setSize(width, height)
   postProcessing?.setSize(width, height)
+  selectionStyle?.glow.resolution.set(width, height)
+  selectionStyle?.stroke.resolution.set(width, height)
   markNeedsRender()
 }
 
@@ -821,6 +859,7 @@ function suspendViewport() {
   animationFrameId = null
   continuousFrame = false
   weatherClock.stop()
+  rotation?.finish()
 }
 
 function startRenderLoop() {
@@ -840,18 +879,22 @@ function renderFrame() {
   const delta = weatherClock.getDelta()
   const assemblyRuntime = worldRuntime?.getInstance('editor:active-blueprint')?.assembly
   const entranceAnimating = assemblyRuntime?.tick(delta) ?? false
-  const mechanismAnimating = !entranceAnimating && tickMechanisms(sceneGroup, delta)
-  const behaviorAnimating = !entranceAnimating && tickElementBehaviors(sceneGroup, delta)
+  if (entranceAnimating && !assemblyRuntime?.active) syncSelectionHighlights()
+  const rotating = rotation?.tick(delta) ?? false
+  if (rotation?.active && rotation.progress >= 1 && !sceneStore.editPreview && sceneNeedsUpdate && !sceneStore.isReconstructing) updateScene()
+  const previewAnimating = placementPreview?.assembly.tick(delta) ?? false
+  const mechanismAnimating = !entranceAnimating && !rotation?.active && tickMechanisms(sceneGroup, delta)
+  const behaviorAnimating = !entranceAnimating && !rotation?.active && tickElementBehaviors(sceneGroup, delta)
   const avatarWasVisible = characterRoaming?.avatar.visible ?? false
   const characterAnimating = characterRoaming?.tick(delta) ?? false
   const avatarVisibilityChanged = avatarWasVisible !== (characterRoaming?.avatar.visible ?? false)
   const flightAnimating = flightCamera?.tick(delta) ?? false
   const controlsAnimating = !roaming.active && !flightCamera && (controls?.update() ?? false)
   if (flightAnimating) needsRender = true
-  if (characterAnimating || mechanismAnimating || entranceAnimating) needsRender = true
+  if (characterAnimating || mechanismAnimating || entranceAnimating || rotating || previewAnimating) needsRender = true
   // 锁鼠只代表相机仍需逐帧响应，不代表世界几何发生变化。
   // 第一视角隐藏人物后，转头/行走不应反复重画整栋建筑和室内灯的阴影。
-  const shadowCastersAnimating = (characterAnimating && characterRoaming?.avatar.visible) || mechanismAnimating || entranceAnimating
+  const shadowCastersAnimating = (characterAnimating && characterRoaming?.avatar.visible) || mechanismAnimating || entranceAnimating || rotating
   if (shadowCastersAnimating || avatarVisibilityChanged) {
     waterReflection?.invalidate()
     postProcessing?.reflections.invalidate()
@@ -900,7 +943,7 @@ function renderFrame() {
     needsRender = false
     publishRenderStats()
   }
-  continuousFrame = entranceAnimating || mechanismAnimating || behaviorAnimating || characterRoaming?.locked === true
+  continuousFrame = entranceAnimating || rotating || previewAnimating || mechanismAnimating || behaviorAnimating || characterRoaming?.locked === true
     || flightCamera?.moving || controlsAnimating || weatherAnimating || effectsAnimating || needsRender
   if (continuousFrame) {
     scheduleRenderFrame()
@@ -940,8 +983,12 @@ function updateScene() {
     sceneNeedsUpdate = true
     return
   }
+  if (rotation?.active) {
+    if (rotation.progress < 1) return
+    rotation.finish()
+  }
   sceneNeedsUpdate = false
-  const keepCamera = hasFramedScene && (keepPlacementView || preserveCameraOnRefresh || planDrawing.value)
+  const keepCamera = hasFramedScene && (keepPlacementView || preserveCameraOnRefresh || planDrawing.value || sceneStore.document?.dirty === true)
   preserveCameraOnRefresh = false
   // 几何重建/切换会话后不能保留借用旧网格的碰撞索引。
   roaming.stop()
@@ -1066,19 +1113,43 @@ function updateScene() {
   keepPlacementView = false
   refreshPlacement()
   if (entrancePending) {
-    entrancePending = false
-    playEntrance()
+    const duration = entrancePending
+    entrancePending = undefined
+    playEntrance(duration)
+  }
+  if (committedPlacement) {
+    const { motion, startedAt } = committedPlacement
+    committedPlacement = undefined
+    const elapsed = (performance.now() - startedAt) / 1000
+    if (motion?.kind === 'place' && elapsed < placementDuration && animationsAllowed()) {
+      worldRuntime?.getInstance('editor:active-blueprint')?.assembly?.start({
+        duration: placementDuration, ids: renderedIds(motion.ids),
+        pivot: motion.pivot && new THREE.Vector3(...motion.pivot), elapsed,
+      })
+      syncSelectionHighlights()
+      weatherClock.getDelta()
+    }
   }
   markNeedsRender()
 }
 
-function playEntrance() {
-  if (!renderPanel.entranceEnabled || !sceneStore.reconstructed?.meshes.length
+function renderedIds(ids: string[]) {
+  const mapping = sceneStore.reconstructed?.componentMapping
+  return new Set(mapping ? ids.flatMap(id => getRenderedElementIds(id, mapping)) : ids)
+}
+
+function animationsAllowed() {
+  return uiStore.animationsEnabled && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+function playEntrance(duration = 10) {
+  if (!animationsAllowed() || !renderPanel.entranceEnabled || !sceneStore.reconstructed?.meshes.length
     || !props.active || !workbenchActive || sceneStore.isReconstructing || roaming.active || flightCamera
     || placement.request || planDrawing.value || transformControls?.dragging) return
   const entrance = worldRuntime?.getInstance('editor:active-blueprint')?.assembly
   if (!entrance) return
-  entrance.start()
+  entrance.start({ duration })
+  syncSelectionHighlights()
   // 静态场景可能已休眠很久，新动画不能把空闲时间算成第一帧的播放时长。
   weatherClock.getDelta()
   waterReflection?.invalidate()
@@ -1090,6 +1161,7 @@ function finishEntrance() {
   const entrance = worldRuntime?.getInstance('editor:active-blueprint')?.assembly
   if (!entrance?.active) return
   entrance.finish()
+  syncSelectionHighlights()
   waterReflection?.invalidate()
   markShadowsDirty()
   markNeedsRender()
@@ -1214,13 +1286,13 @@ function handlePlacementPointerLeave() {
   placementPointer = null
   placementDraft = null
   placementUpdate++
-  placementPreview?.hide()
+  if (!placementCommitting) placementPreview?.hide()
   clearPlanPreview()
 }
 
 function handlePlacementPointerDown(event: PointerEvent) {
   if (!props.active || !workbenchActive) return
-  if (props.inputLocked) { event.preventDefault(); event.stopImmediatePropagation(); return }
+  if (props.inputLocked || sceneStore.isCommitting) return
   activePointerId = event.pointerId
   if (!placement.request && (!planDrawing.value || event.button !== 0)) return
   // 在OrbitControls收到事件前接管放置点击，避免点击预览时相机同时拖动。
@@ -1231,7 +1303,7 @@ function handlePlacementPointerDown(event: PointerEvent) {
 
 function handlePlacementPointerUp(event: PointerEvent) {
   if (!props.active || !workbenchActive) return
-  if (props.inputLocked) { event.stopImmediatePropagation(); return }
+  if (props.inputLocked || sceneStore.isCommitting) return
   if (!placement.request && (!planDrawing.value || event.button !== 0)) return
   event.stopImmediatePropagation()
   if (event.pointerId === activePointerId) activePointerId = null
@@ -1305,9 +1377,13 @@ async function commitPlacement() {
   placementCommitting = true
   keepPlacementView = true
   hasFramedScene = true
-  placementPreview?.hide()
+  if (animationsAllowed()) {
+    placementPreview?.animateCommit(placementDuration)
+    weatherClock.getDelta()
+  }
   try {
-    if (await sceneStore.applyPatch(createPatch(sceneStore.document.revision, draft.operations, 'user', false, `添加${request.label}`))) {
+    if (await sceneStore.applyPatch(createPatch(sceneStore.document.revision, draft.operations, 'user', false, `添加${request.label}`),
+      undefined, { kind: 'place', ids: draft.selectionIds, pivot: draft.anchor })) {
       placement.cancel()
       selectionStore.setSelection(draft.selectionIds)
     } else {
@@ -1316,6 +1392,7 @@ async function commitPlacement() {
   } finally {
     placementCommitting = false
     keepPlacementView = false
+    syncSelectionHighlights()
     if (placement.request) refreshPlacement()
   }
 }
@@ -1338,6 +1415,7 @@ function handlePointerDown(event: PointerEvent) {
 function handlePointerUp(event: PointerEvent) {
   if (!props.active || !workbenchActive) return
   if (event.pointerId === activePointerId) activePointerId = null
+  if (props.inputLocked || sceneStore.isCommitting) return
   if (planDrawing.value || placement.request) return
   if (roaming.active || flightCamera) return
   if (renderPanel.showEdges) return
@@ -1421,7 +1499,7 @@ function handleDoubleClick(event: MouseEvent) {
 function handleContextMenu(event: MouseEvent) {
   if (!props.active || !workbenchActive) return
   event.preventDefault()
-  if (props.inputLocked) return
+  if (props.inputLocked || sceneStore.isCommitting) return
   finishEntrance()
   if (roaming.active || flightCamera) return
   if (placement.request || planEditor.tool !== 'select' || (viewMode.value === 'editor' && renderPanel.showEdges)) {
@@ -1481,6 +1559,8 @@ function syncSelectionHighlights() {
     roaming.active || flightCamera
     || viewMode.value === 'presentation'
     || renderPanel.showEdges
+    || placementCommitting || sceneStore.editPreview?.motion || rotation?.active
+    || worldRuntime?.getInstance('editor:active-blueprint')?.assembly?.active
     || !scene
     || !sceneGroup
     || !sceneStore.reconstructed
@@ -1489,19 +1569,43 @@ function syncSelectionHighlights() {
     return
   }
 
-  const mapping = sceneStore.reconstructed.componentMapping
   sceneGroup.updateMatrixWorld(true)
-  for (const selectedId of selectionStore.selectedIds) {
-    const renderedIds = new Set(getRenderedElementIds(selectedId, mapping))
-    const box = collectElementBounds(renderedIds)
+  const remaining = new Set(selectionStore.selectedIds)
+  const selections: { id: string; parts: string[] }[] = []
+  for (const [id, group] of Object.entries(sceneStore.document?.blueprint.editor?.groups ?? {})) {
+    if (!isItemGroup(group) || !remaining.size) continue
+    const parts = group.elements.filter(elementId => remaining.delete(elementId))
+    if (parts.length) selections.push({ id, parts })
+  }
+  for (const id of remaining) selections.push({ id, parts: [id] })
+
+  for (const { id, parts } of selections) {
+    const box = collectElementBounds(renderedIds(parts))
     if (box.isEmpty()) continue
-    const helper = new THREE.Box3Helper(box, 0x35d7ff)
-    const material = helper.material as THREE.LineBasicMaterial
-    helper.name = `Selection:${selectedId}`
-    material.depthTest = false
-    material.transparent = true
-    material.opacity = 0.95
-    helper.renderOrder = 999
+    if (!selectionStyle) {
+      const cube = new THREE.BoxGeometry(2, 2, 2)
+      const edges = new THREE.EdgesGeometry(cube)
+      const geometry = new LineSegmentsGeometry().fromEdgesGeometry(edges)
+      cube.dispose()
+      edges.dispose()
+      const resolution = renderer?.getSize(new THREE.Vector2())
+      const material = { color: 0xffffff, transparent: true, depthWrite: false, toneMapped: false, fog: false, resolution }
+      selectionStyle = {
+        geometry,
+        glow: new LineMaterial({ ...material, linewidth: 4.8, opacity: .13 }),
+        stroke: new LineMaterial({ ...material, linewidth: 1.3, opacity: .72 }),
+      }
+    }
+    const { geometry, glow, stroke } = selectionStyle
+    const helper = new THREE.Group()
+    helper.name = `Selection:${id}`
+    box.getCenter(helper.position)
+    box.getSize(helper.scale).multiplyScalar(.5).addScalar(.015)
+    const halo = new LineSegments2(geometry, glow)
+    const line = new LineSegments2(geometry, stroke)
+    halo.renderOrder = 998
+    line.renderOrder = 999
+    helper.add(halo, line)
     selectionHelpers.push(helper)
     scene.add(helper)
   }
@@ -1516,7 +1620,7 @@ function collectElementBounds(elementIds: Set<string>): THREE.Box3 {
     if (object instanceof THREE.InstancedMesh) {
       const ids = object.userData.instanceElementIds as Array<string | undefined> | undefined
       if (!ids) return
-      object.geometry.computeBoundingBox()
+      if (!object.geometry.boundingBox) object.geometry.computeBoundingBox()
       const geometryBounds = object.geometry.boundingBox
       if (!geometryBounds) return
       ids.forEach((elementId, index) => {
@@ -1530,7 +1634,7 @@ function collectElementBounds(elementIds: Set<string>): THREE.Box3 {
     if (!(object instanceof THREE.Mesh)) return
     const elementId = object.userData.elementId
     if (typeof elementId !== 'string' || !elementIds.has(elementId)) return
-    object.geometry.computeBoundingBox()
+    if (!object.geometry.boundingBox) object.geometry.computeBoundingBox()
     if (object.geometry.boundingBox) {
       bounds.union(object.geometry.boundingBox.clone().applyMatrix4(object.matrixWorld))
     }
@@ -1539,12 +1643,7 @@ function collectElementBounds(elementIds: Set<string>): THREE.Box3 {
 }
 
 function clearSelectionHelpers() {
-  for (const helper of selectionHelpers) {
-    scene?.remove(helper)
-    helper.geometry.dispose()
-    const materials = Array.isArray(helper.material) ? helper.material : [helper.material]
-    materials.forEach(material => material.dispose())
-  }
+  for (const helper of selectionHelpers) helper.removeFromParent()
   selectionHelpers = []
 }
 
@@ -2326,6 +2425,10 @@ function cleanup() {
   renderer?.domElement.removeEventListener('dblclick', handleDoubleClick)
   renderer?.domElement.removeEventListener('contextmenu', handleContextMenu)
   clearSelectionHelpers()
+  selectionStyle?.geometry.dispose()
+  selectionStyle?.glow.dispose()
+  selectionStyle?.stroke.dispose()
+  selectionStyle = undefined
   clearComponentTransformControl()
   clearEdges()
   if (worldRuntime) worldRuntime.dispose()

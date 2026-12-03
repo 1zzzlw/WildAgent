@@ -135,7 +135,7 @@ try {
     if (hex.value !== '#8E64BB') throw Error('无效色值没有回退')
   })()`)
   await click('.appearance-panel .reset')
-  assert.equal(await p.evaluate('document.documentElement.dataset.theme'), 'dark')
+  await p.wait('document.documentElement.dataset.theme === "dark"')
   await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' })
   await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' })
   await p.wait(`!(${shown(appearancePanel)}) && document.activeElement.matches('${appearance}')`)
@@ -147,25 +147,43 @@ try {
   assert.ok(writes > 0)
 
   const sessionOption = '.session-select:not([aria-current="true"])'
-  await canvas('s.sceneStore.document.dirty=true')
-  await click(sessionPicker)
+  await click('button[aria-label="2D 平面图"]')
+  await canvas(`const {createPatch} = await import('/src/wild/scenePatch.ts');
+    return s.sceneStore.applyPatch(createPatch(s.sceneStore.document.revision,
+      [{op:'add_element',element:{id:'draft-reload-probe',type:'primitive',shape:'box',position:[0,s.planEditor.baseY,0],dimensions:[1,1,1]}}],
+      'user',false,'本地草稿回归'))`)
+  assert.ok(await p.evaluate(shown('[data-plan-id="draft-reload-probe"]')))
+  if (!await p.evaluate(shown(sessionList))) await click(sessionPicker)
   await p.wait(shown(sessionList))
   assert.equal(await p.evaluate('document.querySelector(".dock-header h1").textContent.trim()'), '会话列表')
   assert.ok(!await p.evaluate(shown('.scene-tree')))
   assert.equal(await p.evaluate('document.querySelector(".session-list-panel").closest("[role=dialog]") === null'), true)
-  for (const saving of [false, true]) {
-    allowSave = saving
-    await p.wait(shown('.session-save-notice'))
-    if (!saving) await screenshot('session')
-    await click(sessionOption)
-    if (!saving) {
-      await p.wait('!!document.querySelector(".el-message--error")')
-      assert.equal(await canvas('return s.sceneStore.document.dirty'), true)
-      assert.equal(await p.evaluate('document.querySelector(".document-name").textContent'), sessions[0].name)
-    }
-  }
+  allowSave = false
+  await p.wait(shown('.session-save-notice'))
+  await screenshot('session')
+  const writesBeforeSwitch = writes
+  await click(sessionOption)
   await p.wait('document.querySelector(".document-name").textContent==="切换目标"')
   await p.wait('document.querySelector(".session-active .session-name")?.textContent === "切换目标"')
+  assert.equal(writes, writesBeforeSwitch)
+  await click(sessionOption)
+  await p.wait('document.querySelector(".save-state")?.textContent === "本地草稿"')
+  await p.evaluate('window.beforeDraftReload = true')
+  await p.send('Page.reload')
+  await p.wait('!window.beforeDraftReload && document.querySelector(".save-state")?.textContent === "本地草稿"')
+  await downloadProbe()
+  assert.equal(await canvas('return s.sceneStore.document.blueprint.geometry.elements.some(item=>item.id==="draft-reload-probe")'), true)
+  await click('button[aria-label="保存到服务器"]')
+  await p.wait('!!document.querySelector(".el-message--error")')
+  assert.equal(await canvas('return s.sceneStore.document.dirty'), true)
+  allowSave = true
+  await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 's', code: 'KeyS', modifiers: 2 })
+  await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 's', code: 'KeyS', modifiers: 2 })
+  await p.wait('document.querySelector(".save-state")?.textContent === "已保存"')
+  if (!await p.evaluate(shown(sessionList))) await click(sessionPicker)
+  await p.wait(shown(sessionList))
+  await click(sessionOption)
+  await p.wait('document.querySelector(".document-name").textContent==="切换目标"')
   await click('button[aria-label="场景树"]')
   await p.wait(`!(${shown(sessionList)})`)
   await p.wait('!document.querySelector(".el-message")')
@@ -174,7 +192,7 @@ try {
   await screenshot('export')
   await click(glb)
   await p.wait('window.lastExport?.endsWith(".glb")', 60000)
-  console.log('PASS theme, save, guarded session switch and GLB export')
+  console.log('PASS theme, local draft recovery, manual save and GLB export')
 
   await click('button[aria-label="隐藏侧栏"]')
   assert.equal(await p.evaluate(shown('.editor-dock')), false)

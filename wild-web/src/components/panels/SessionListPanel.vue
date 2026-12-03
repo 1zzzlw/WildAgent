@@ -1,7 +1,7 @@
 <template>
   <div class="session-list-panel">
     <p v-if="scene.document?.dirty" class="session-save-notice" role="status">
-      <el-icon><WarningFilled /></el-icon>当前场景有未保存的修改。保存成功后才会切换会话。
+      <el-icon><WarningFilled /></el-icon>当前修改保留在此浏览器，点击「保存」可更新服务器蓝图。
     </p>
     <div class="session-picker-tools">
       <el-input v-model="searchQuery" placeholder="搜索会话名称或 ID"
@@ -168,6 +168,7 @@ async function deleteSession(sessionId: string) {
     return
   }
   const wasCurrentSession = sessionId === agentStore.currentSessionId
+  void workspace.discardLocalDraft(sessionId)
   agentStore.removeSession(sessionId)
   if (wasCurrentSession) {
     scene.document = null

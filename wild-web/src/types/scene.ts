@@ -18,9 +18,20 @@ export interface SceneDocument {
   id: string
   name: string
   revision: number
+  savedRevision?: number
   blueprint: Blueprint
   dirty: boolean
   savedAt?: number
+}
+
+export type EditMotion =
+  | { kind: 'place'; ids: string[]; pivot?: [number, number, number] }
+  | { kind: 'rotate'; ids: string[]; pivot?: [number, number, number] }
+
+export interface SceneEditPreview {
+  blueprint: Blueprint
+  motion?: EditMotion
+  startedAt: number
 }
 
 /**

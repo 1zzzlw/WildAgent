@@ -36,10 +36,9 @@ import 'element-plus/es/components/popover/style/css'
 import { useAuthStore, type UsageKind } from '../../stores/authStore'
 import { useSceneStore } from '../../stores/sceneStore'
 import { useAgentStore } from '../../stores/agentStore'
-import { useWorkspaceStore } from '../../stores/workspaceStore'
 import { apiRequest } from '../../services/adminApi'
 defineProps<{ compact?: boolean }>()
-const auth = useAuthStore(), scene = useSceneStore(), agent = useAgentStore(), workspace = useWorkspaceStore()
+const auth = useAuthStore(), scene = useSceneStore(), agent = useAgentStore()
 const locking = ref(false), refreshing = ref(false)
 const current = computed(() => agent.sessions.find(item => item.session_id === agent.currentSessionId))
 const labels: Array<{ kind: UsageKind; label: string; shortLabel: string }> = [
@@ -68,7 +67,6 @@ async function toggleLock() {
   if (!target?.filename || locking.value) return
   locking.value = true
   try {
-    if (!scene.isLocked && scene.document?.dirty && !await workspace.saveScene()) return
     const result = await apiRequest<{ locked: boolean }>(`/api/admin/blueprints/${target.filename.split('/').map(encodeURIComponent).join('/')}`, 'PATCH', { locked: !scene.isLocked })
     target.locked = result.locked
     ElMessage.success(result.locked ? '蓝图已锁定' : '蓝图已解锁')

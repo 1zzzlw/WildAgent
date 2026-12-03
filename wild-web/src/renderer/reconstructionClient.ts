@@ -44,7 +44,8 @@ export async function reconstructScene(
   // Pinia/Vue 会把 Blueprint 及其嵌套对象转换为 Proxy；Proxy 不能通过
   // Worker.postMessage 的结构化克隆。WILD 本身是 JSON 格式，因此在 Worker
   // 边界生成 JSON 快照；解析留在 Worker，避免主线程解析后再结构化克隆整棵对象树。
-  const blueprintJson = JSON.stringify(blueprint)
+  // 编辑器的会话版本、分组和楼层不参与几何编译。保存后重开同一份几何仍可命中缓存。
+  const blueprintJson = JSON.stringify({ ...blueprint, editor: undefined })
   const cached = cache.get(blueprintJson)
   if (cached) {
     cache.delete(blueprintJson)

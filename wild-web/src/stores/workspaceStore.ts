@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { h, ref, watch } from 'vue'
+import { h, ref, toRaw, watch } from 'vue'
 import { ElMessage, ElMessageBox, ElOption, ElRadio, ElRadioGroup, ElSelect } from 'element-plus'
 import 'element-plus/es/components/radio/style/css'
 import 'element-plus/es/components/radio-group/style/css'
@@ -9,18 +9,47 @@ import { useSceneStore } from './sceneStore'
 import { useHistoryStore } from './historyStore'
 import { useSelectionStore } from './selectionStore'
 import { deepClone } from '../utils/common'
-import type { SessionInfo } from '../types/agent'
 import type { Blueprint } from '../types/blueprint'
 import { playUISound } from '../utils/uiSound'
 import { useAuthStore } from './authStore'
 import { listBuildingCategories } from '../services/buildingCategories'
+import { readLocalSceneDraft, removeLocalSceneDraft, writeLocalSceneDraft } from './localSceneDrafts'
 
 export const useWorkspaceStore = defineStore('workspace', () => {
   const isSaving = ref(false)
   const isImporting = ref(false)
   let sessionLoad: AbortController | null = null
-  let pendingImport: { documentId: string; categoryId?: number; baseRevision?: number } | undefined
+  let pendingImport: { documentId: string; categoryId?: number } | undefined
   watch(() => useAuthStore().user?.id, cancelSessionLoad)
+
+  function draftKey(sessionId: string) {
+    return JSON.stringify([useAuthStore().user?.id, sessionId])
+  }
+
+  function discardLocalDraft(sessionId: string) {
+    return removeLocalSceneDraft(draftKey(sessionId))
+  }
+
+  let warnedAboutLocalStorage = false
+  function cacheActiveDraft() {
+    const doc = useSceneStore().document
+    const agent = useAgentStore()
+    if (!doc?.dirty || !useAuthStore().canEdit) return
+    if (!agent.currentSessionId) agent.switchToSession(agent.createSession(doc.name))
+    const { name, revision, savedRevision, savedAt } = doc
+    void writeLocalSceneDraft(draftKey(agent.currentSessionId), {
+      blueprint: toRaw(doc.blueprint), name, revision, savedRevision, savedAt,
+      importCategoryId: pendingImport?.documentId === doc.id ? pendingImport.categoryId : undefined,
+    }).then(persisted => {
+      if (!persisted && !warnedAboutLocalStorage) {
+        warnedAboutLocalStorage = true
+        ElMessage.warning('浏览器无法持久缓存草稿，关闭页面前请手动保存')
+      }
+    })
+  }
+
+  watch([() => useSceneStore().document?.id, () => useSceneStore().document?.revision,
+    () => useSceneStore().document?.dirty, () => useSceneStore().document?.savedRevision], cacheActiveDraft)
 
   function cancelSessionLoad() {
     sessionLoad?.abort()
@@ -34,7 +63,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   async function openSession(sessionId: string): Promise<boolean> {
     const scene = useSceneStore()
     if (isImporting.value || isSaving.value || scene.isCommitting) return false
-    if (scene.document?.dirty && !await saveScene()) return false
+    cacheActiveDraft()
     cancelSessionLoad()
     const controller = new AbortController()
     sessionLoad = controller
@@ -51,7 +80,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       if (turns && current()) agent.mergeTurnsForSession(sessionId, turns)
     })
     try {
-      const blueprint = await agentBridge.loadSessionBlueprint(sessionId, controller.signal)
+      const draft = await readLocalSceneDraft(draftKey(sessionId))
+      if (!current()) return false
+      const blueprint = draft?.blueprint ?? await agentBridge.loadSessionBlueprint(sessionId, controller.signal)
       if (!current()) return false
       const info = agent.sessions.find(item => item.session_id === sessionId)
       if (!blueprint && info?.status !== 'draft') {
@@ -64,9 +95,20 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       useSelectionStore().clearSelection()
       const source = blueprint as unknown as Blueprint | null
       const empty = source ? undefined : scene.createEmptyDocument()
-      await scene.loadBlueprint(source || empty!.blueprint, info?.name || empty?.name)
+      const loading = scene.loadBlueprint(source || empty!.blueprint, draft?.name || info?.name || empty?.name,
+        draft?.revision, Boolean(source && !draft))
+      const doc = scene.document!
+      if (draft) {
+        doc.savedRevision = draft.savedRevision
+        doc.savedAt = draft.savedAt
+        pendingImport = draft.importCategoryId !== undefined
+          ? { documentId: doc.id, categoryId: draft.importCategoryId } : undefined
+        doc.dirty = true
+      } else if (source) {
+        doc.savedAt = info?.updated_at
+      }
+      await loading
       if (!current()) return false
-      scene.markSaved()
       return true
     } finally {
       if (current()) scene.isLoading = false
@@ -87,13 +129,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const serverScenes = await agentBridge.fetchSessionList()
     if (!auth.user || auth.user.id !== restoringAccountId) return
     if (!refreshOnly && agentStore.currentSessionId !== restoringSessionId) return
-    if (serverScenes === null) {
-      // 后端暂不可用时，从 localStorage 恢复草稿会话
-      if (!refreshOnly) restoreFromLocalDrafts()
-      return
-    }
-
-    const serverSessions = serverScenes.map((scene, index) => {
+    if (serverScenes === null && refreshOnly) return
+    const serverSessions = (serverScenes ?? []).map((scene, index) => {
       const filename = scene.filename || ''
       const basename = filename.split(/[\\/]/).pop()?.replace(/\.wild$/, '') || ''
       const match = basename.match(/^(session_\d+)/)
@@ -117,55 +154,31 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     agentStore.replaceSessions(serverSessions)
     if (refreshOnly) return
 
-    if (serverSessions.length === 0) {
+    if (agentStore.sessions.length === 0) {
       await newScene()
       return
     }
 
     // 优先恢复上次使用的会话（localStorage），否则恢复最近更新的
-    const lastId = loadLastSessionFromLocal()
-    const targetId = lastId && serverSessions.find(s => s.session_id === lastId)
+    const lastId = agentStore.getLastSessionId()
+    const targetId = lastId && agentStore.sessions.some(s => s.session_id === lastId)
       ? lastId
-      : serverSessions[0].session_id
+      : agentStore.sessions[0].session_id
 
     await openSession(targetId)
   }
 
-  function restoreFromLocalDrafts() {
-    const agentStore = useAgentStore()
-    const drafts = loadDraftSessionsFromLocal()
-    if (drafts.length > 0) {
-      agentStore.replaceSessions(drafts)
-      agentStore.switchToSession(drafts[0].session_id)
-    } else {
-      const newId = agentStore.createSession()
-      agentStore.switchToSession(newId)
-    }
-    const sceneStore = useSceneStore()
-    const doc = sceneStore.createEmptyDocument()
-    sceneStore.loadBlueprint(doc.blueprint, doc.name)
-  }
-
-  function loadLastSessionFromLocal(): string | null {
-    try { return localStorage.getItem('wild_last_session') } catch { return null }
-  }
-
-  function loadDraftSessionsFromLocal(): SessionInfo[] {
-    try {
-      const raw = localStorage.getItem('wild_draft_sessions')
-      return raw ? JSON.parse(raw) : []
-    } catch { return [] }
-  }
-
-  async function saveScene(baseRevision?: number): Promise<boolean> {
+  async function saveScene(): Promise<boolean> {
     if (!useAuthStore().canEdit) return false
     const scene = useSceneStore()
     if (scene.isLocked) { ElMessage.warning('蓝图已锁定，请先由管理员解锁'); return false }
     const agent = useAgentStore()
     const doc = scene.document
-    if (!doc || isSaving.value || scene.isCommitting) return false
+    if (!doc || isSaving.value || scene.isCommitting || scene.isLoading) return false
     if (!agent.currentSessionId) agent.switchToSession(agent.createSession(doc.name))
     const sessionId = agent.currentSessionId
+    const accountId = useAuthStore().user?.id
+    const key = draftKey(sessionId)
     const revision = doc.revision
     const blueprint = deepClone(doc.blueprint)
     const imported = pendingImport?.documentId === doc.id ? pendingImport : undefined
@@ -174,13 +187,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     try {
       const saved = await agentBridge.syncBlueprintToBackend(
         blueprint as unknown as Record<string, unknown>, {
-          sessionId, revision, baseRevision: baseRevision ?? imported?.baseRevision ?? revision,
+          sessionId, revision, baseRevision: doc.savedRevision ?? 0,
           operationId: crypto.randomUUID(), label: imported ? '导入蓝图' : '保存蓝图', categoryId: imported?.categoryId,
         },
       )
+      if (useAuthStore().user?.id !== accountId) return false
       if (!saved) {
         if (scene.document === doc) doc.dirty = true
-        ElMessage.error('保存失败，当前草稿已保留，请检查连接后重试')
         playUISound('error')
         return false
       }
@@ -194,7 +207,15 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         if (pendingImport === imported) pendingImport = undefined
       }
       // 保存期间可能继续编辑或切换文档，只清除与本次快照一致的未保存状态。
-      if (scene.document === doc && doc.revision === revision && agent.currentSessionId === sessionId) scene.markSaved()
+      if (scene.document === doc && agent.currentSessionId === sessionId) {
+        if (doc.revision === revision) {
+          scene.markSaved()
+          await removeLocalSceneDraft(key)
+        } else {
+          doc.savedRevision = revision
+          doc.savedAt = Date.now()
+        }
+      }
       const errors = issues.filter(issue => issue.level === 'error').length
       ElMessage.success(errors ? `草稿已保存到服务器，仍有 ${errors} 项校验问题` : '已保存到服务器')
       playUISound('save')
@@ -206,21 +227,23 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   async function newScene(): Promise<boolean> {
     if (!useAuthStore().canEdit) return false
-    cancelSessionLoad()
     const scene = useSceneStore()
-    if (scene.document?.dirty && !await saveScene()) return false
+    if (isSaving.value || isImporting.value || scene.isCommitting) return false
+    cacheActiveDraft()
+    cancelSessionLoad()
     const agent = useAgentStore()
     agent.switchToSession(agent.createSession())
     useHistoryStore().clear()
     useSelectionStore().clearSelection()
     const empty = scene.createEmptyDocument()
-    await scene.loadBlueprint(empty.blueprint, empty.name)
+    await scene.loadBlueprint(empty.blueprint, empty.name, undefined, false)
     return true
   }
 
   async function importFile(file: File): Promise<boolean> {
     if (!useAuthStore().canEdit) return false
-    if (isImporting.value || isSaving.value) return false
+    if (isImporting.value || isSaving.value || useSceneStore().isCommitting) return false
+    cacheActiveDraft()
     cancelSessionLoad()
     isImporting.value = true
     try {
@@ -231,7 +254,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         throw new Error('文件缺少 meta 或 geometry 对象')
       }
       const scene = useSceneStore()
-      if (scene.document?.dirty && !await saveScene()) return false
       const [candidates, categories] = await Promise.all([
         agentBridge.findBlueprintImportCandidates(file.name, blueprint), listBuildingCategories(),
       ])
@@ -267,7 +289,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
               value: item.filename, disabled: item.locked,
             }))) : null,
             candidates.length ? h('p', { style: { marginTop: '12px', fontSize: '12px' } }, mode.value === 'replace'
-              ? '覆盖将替换蓝图内容，保留原会话、聊天记录和创建时间。'
+              ? '导入将替换此会话的本地草稿。点击保存后，更新服务器蓝图。'
               : available ? '另存会创建一份新蓝图，原蓝图保持不变。' : '已有蓝图均已锁定，可以另存为新会话。') : null,
             h('label', { style: { display: 'grid', gap: '6px', marginTop: '14px' } }, [
               '建筑分类',
@@ -312,15 +334,17 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       useHistoryStore().clear()
       useSelectionStore().clearSelection()
       // 渲染蓝图文件
-      const loading = scene.loadBlueprint(blueprint, file.name, baseRevision === undefined ? undefined : baseRevision + 1)
+      const loading = scene.loadBlueprint(blueprint, file.name,
+        baseRevision === undefined ? undefined : baseRevision + 1, false)
       const imported = scene.document
       if (imported) {
+        imported.savedRevision = baseRevision
+        pendingImport = { documentId: imported.id, categoryId: categoryId.value }
         imported.dirty = true
-        pendingImport = { documentId: imported.id, categoryId: categoryId.value, baseRevision }
       }
       await loading
       if (scene.document !== imported || agent.currentSessionId !== sessionId) return false
-      const saved = await saveScene(baseRevision)
+      cacheActiveDraft()
       if (target) {
         const [messages, turns] = await Promise.all([
           agentBridge.fetchSessionMessages(sessionId), agentBridge.fetchSessionTurns(sessionId),
@@ -328,7 +352,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         if (messages) agent.mergeMessagesForSession(sessionId, messages)
         if (turns) agent.mergeTurnsForSession(sessionId, turns)
       }
-      return saved
+      return true
     } catch (error) {
       ElMessage.error(`导入失败：${error instanceof Error ? error.message : String(error)}`)
       return false
@@ -337,5 +361,5 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
-  return { isSaving, isImporting, saveScene, newScene, importFile, openSession, restoreSessions }
+  return { isSaving, isImporting, saveScene, newScene, importFile, openSession, restoreSessions, discardLocalDraft }
 })

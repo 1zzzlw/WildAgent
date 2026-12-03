@@ -20,13 +20,13 @@
       <button v-if="auth.canEdit" aria-label="新建场景" title="新建场景" :disabled="busy" @click="newScene"><el-icon>
           <DocumentAdd />
         </el-icon><span>新建</span></button>
-      <button v-if="auth.canEdit" aria-label="打开 WILD" title="打开 WILD，导入后自动保存到服务器" :disabled="busy" @click="fileInput?.click()"><el-icon>
+      <button v-if="auth.canEdit" aria-label="打开 WILD" title="导入 WILD 到本地草稿" :disabled="busy" @click="fileInput?.click()"><el-icon>
           <FolderOpened />
         </el-icon><span>打开</span></button>
       <button v-if="editor.view === '2d' && auth.canEdit" type="button" aria-label="导入平面图" title="导入 DXF 平面图" :disabled="busy || !scene.canModifyManually" @click="showPlanImport = true">
         <el-icon><Upload /></el-icon><span>导入平面图</span>
       </button>
-      <button v-if="auth.canEdit" class="save-button" aria-label="保存到服务器" title="保存到服务器 · Ctrl+S" :disabled="!scene.document || busy || scene.isLocked"
+      <button v-if="auth.canEdit" class="save-button" aria-label="保存到服务器" title="保存到服务器 · Ctrl+S" :disabled="!scene.document || busy || scene.isLocked || scene.isLoading"
         aria-keyshortcuts="Control+s Meta+s" :aria-busy="workspace.isSaving"
         @click="workspace.saveScene()"><el-icon>
           <Upload />
@@ -117,9 +117,9 @@ const canExportPlan = computed(() => editor.view === '2d' && !!scene.document &&
 const saveState = computed(() => {
   if (workspace.isImporting) return '导入中…'
   if (scene.isLoading) return '读取会话中…'
-  if (workspace.isSaving || scene.isCommitting) return '保存中…'
+  if (workspace.isSaving) return '保存中…'
   if (scene.isLocked) return '已锁定'
-  if (scene.document?.dirty) return '未保存'
+  if (scene.document?.dirty || scene.isCommitting) return '本地草稿'
   return scene.document?.savedAt ? '已保存' : '本地预览'
 })
 function showView(view: PlanView) {
@@ -187,7 +187,7 @@ async function restore(redo: boolean) {
 }
 async function logout() {
   if (scene.document?.dirty) {
-    try { await ElMessageBox.confirm('当前修改尚未保存，退出后将丢失。确认退出？', '退出登录', { type: 'warning' }) }
+    try { await ElMessageBox.confirm('当前修改是此浏览器的本地草稿，尚未保存到服务器。确认退出？', '退出登录', { type: 'warning' }) }
     catch { return }
   }
   try {

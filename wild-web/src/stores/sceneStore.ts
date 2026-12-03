@@ -17,7 +17,7 @@
  */
 import { defineStore } from 'pinia'
 import { ref, shallowRef, computed, toRaw, watch } from 'vue'
-import type { SceneDocument, ReconstructedEntity } from '../types/scene'
+import type { EditMotion, SceneDocument, ReconstructedEntity, SceneEditPreview } from '../types/scene'
 import type { Blueprint } from '../types/blueprint'
 import type { ScenePatch, ValidationIssue } from '../types/scenePatch'
 import { applyPatchToBlueprint } from '../wild/scenePatch'
@@ -33,7 +33,6 @@ import { clearTextureLoadRecords } from '../renderer/textureLoadMonitor'
 import { useAuthStore } from './authStore'
 import { useAgentStore } from './agentStore'
 import { ElMessage } from 'element-plus'
-import { agentBridge } from '../agent/agentBridge'
 
 export function compactSceneName(name: string): string {
   const firstClause = String(name).trim().replace(/\s+/g, ' ').split(/[：:，,；;。]/, 1)[0]?.trim() || '未命名建筑'
@@ -45,6 +44,7 @@ export const useSceneStore = defineStore('scene', () => {
   const document = ref<SceneDocument | null>(null)
   // 重建结果整体替换；几何数组和材质参数不参与深层响应式编辑。
   const reconstructed = shallowRef<ReconstructedEntity | null>(null)
+  const editPreview = shallowRef<SceneEditPreview | null>(null)
   const validationIssues = ref<ValidationIssue[]>([])
   const isReconstructing = ref(false)
   const isLoading = ref(false)
@@ -89,7 +89,7 @@ export const useSceneStore = defineStore('scene', () => {
   // 加载蓝图文件，导入文件
   // revision 参数可选：AI 生成/会话内刷新时传入当前 revision 以保持版本连续性，
   // 否则回退到蓝图 editor 元数据中的记录（无则从 1 开始），保证后续 patch base_revision 匹配。
-  async function loadBlueprint(bp: Blueprint, name?: string, revision?: number): Promise<boolean> {
+  async function loadBlueprint(bp: Blueprint, name?: string, revision?: number, persisted = true): Promise<boolean> {
     cancelReconstruction()
     const normalizedBlueprint = upgradePlacedCatalogMirrors(normalizeBlueprintInput(bp) as Blueprint)
     const sceneName = compactSceneName(normalizedBlueprint.meta?.name || name || '未命名建筑')
@@ -101,6 +101,7 @@ export const useSceneStore = defineStore('scene', () => {
       id: `scene_${Date.now()}_${++nextDocumentId}`,
       name: sceneName,
       revision: revision ?? editorRevision ?? 1,
+      savedRevision: persisted ? revision ?? editorRevision ?? 1 : undefined,
       blueprint: normalizedBlueprint,
       dirty: false
     }
@@ -110,7 +111,7 @@ export const useSceneStore = defineStore('scene', () => {
     return await reconstruct()
   }
 
-  async function applyPatch(patch: ScenePatch, historyGroup?: string): Promise<boolean> {
+  async function applyPatch(patch: ScenePatch, historyGroup?: string, motion?: EditMotion): Promise<boolean> {
     if (!canModify.value) {
       if (isLocked.value) ElMessage.warning('蓝图已锁定，请先由管理员解锁')
       return false
@@ -138,16 +139,22 @@ export const useSceneStore = defineStore('scene', () => {
         applyPatchToBlueprint(document.value.blueprint, patch)
       ) as Blueprint
 
-      // 校验
-      validate(newBlueprint)
-      if (!await persistEdit(newBlueprint, patch.patch_id, patch.summary || '修改场景')) return false
-      if (document.value !== targetDocument) return false
+      const metadataOnly = patch.operations.every(operation => operation.op === 'set_editor_meta')
+      const ids = patch.operations.flatMap(operation => {
+        if (operation.op === 'add_element') return [operation.element.id]
+        if (operation.op === 'add_component') return [operation.component.id]
+        return []
+      })
+      const accountId = useAuthStore().user?.id
+      editPreview.value = { blueprint: newBlueprint,
+        motion: motion ?? (ids.length && patch.source === 'user' ? { kind: 'place', ids } : undefined), startedAt: performance.now() }
+      const entity = metadataOnly && reconstructed.value ? reconstructed.value : await prepareEdit(newBlueprint)
+      if (!entity || document.value !== targetDocument || useAuthStore().user?.id !== accountId) return false
       // 草稿已有错误也允许继续修改；重建问题保留在诊断中，不撤销用户编辑。
       document.value.blueprint = newBlueprint
       reconcileSelection()
       document.value.revision++
-      document.value.dirty = false
-      document.value.savedAt = Date.now()
+      document.value.dirty = true
 
       useHistoryStore().push({
         label: patch.summary || '修改场景',
@@ -157,12 +164,14 @@ export const useSceneStore = defineStore('scene', () => {
         timestamp: Date.now(),
         group: historyGroup,
       })
-      await reconstruct()
+      reconstructed.value = entity
+      if (!metadataOnly) validationIssues.value = [...(entity.validationIssues || [])]
       return true
     } catch (error) {
       console.error('应用 patch 失败', error)
       return false
     } finally {
+      editPreview.value = null
       isCommitting.value = false
     }
   }
@@ -173,38 +182,33 @@ export const useSceneStore = defineStore('scene', () => {
     if (!document.value) return false
     const normalizedBlueprint = upgradePlacedCatalogMirrors(normalizeBlueprintInput(deepClone(bp)) as Blueprint)
     const targetDocument = document.value
-    validate(normalizedBlueprint)
-
     isCommitting.value = true
+    const accountId = useAuthStore().user?.id
+    editPreview.value = { blueprint: normalizedBlueprint, startedAt: performance.now() }
     try {
-      if (!await persistEdit(normalizedBlueprint, crypto.randomUUID(), '撤销或重做编辑')) return false
-      if (document.value !== targetDocument) return false
+      const entity = await prepareEdit(normalizedBlueprint)
+      if (!entity || document.value !== targetDocument || useAuthStore().user?.id !== accountId) return false
       document.value.blueprint = normalizedBlueprint
       reconcileSelection()
       document.value.revision++
-      document.value.dirty = false
-      document.value.savedAt = Date.now()
-      await reconstruct()
+      document.value.dirty = true
+      reconstructed.value = entity
+      validationIssues.value = [...(entity.validationIssues || [])]
       return true
-    } finally { isCommitting.value = false }
+    } finally {
+      editPreview.value = null
+      isCommitting.value = false
+    }
   }
 
-  async function persistEdit(blueprint: Blueprint, operationId: string, label: string): Promise<boolean> {
-    const agent = useAgentStore()
-    if (!document.value) return false
-    const targetDocument = document.value
-    if (!agent.currentSessionId) agent.switchToSession(agent.createSession(document.value.name))
-    const sessionId = agent.currentSessionId
-    const saved = await agentBridge.syncBlueprintToBackend(blueprint as unknown as Record<string, unknown>, {
-      sessionId, revision: document.value.revision + 1, baseRevision: document.value.revision, operationId, label,
-    })
-    if (saved) {
-      agent.updateSessionInfo(sessionId, blueprint.meta.name || targetDocument.name,
-        (blueprint.geometry.elements?.length || 0) + (blueprint.geometry.components?.length || 0),
-        blueprint.geometry.components?.length || 0)
-      agent.setSessionSaved(sessionId)
+  async function prepareEdit(blueprint: Blueprint): Promise<ReconstructedEntity | undefined> {
+    clearTextureLoadRecords()
+    try {
+      return await reconstructScene(blueprint)
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) console.error('编辑重建失败', error)
+      return undefined
     }
-    return saved
   }
 
   async function reconstruct(): Promise<boolean> {
@@ -256,6 +260,7 @@ export const useSceneStore = defineStore('scene', () => {
 
   function markSaved() {
     if (document.value) {
+      document.value.savedRevision = document.value.revision
       document.value.dirty = false
       document.value.savedAt = Date.now()
     }
@@ -265,6 +270,7 @@ export const useSceneStore = defineStore('scene', () => {
     document,
     relationIndex,
     reconstructed,
+    editPreview,
     validationIssues,
     isReconstructing,
     isLoading,

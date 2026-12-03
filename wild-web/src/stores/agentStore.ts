@@ -789,14 +789,17 @@ export const useAgentStore = defineStore('agent', () => {
     const info = sessions.value.find(s => s.session_id === sessionId)
     if (info) {
       info.status = 'saved'
+      saveDraftSessions(sessions.value)
     }
   }
 
   /** 用服务器场景文件摘要整体替换会话列表（保留本地草稿）。 */
   function replaceSessions(serverSessions: SessionInfo[]) {
     // 保留本地草稿（未同步到服务端的会话）
-    const localDrafts = sessions.value.filter(s => s.status === 'draft' && !serverSessions.find(ss => ss.session_id === s.session_id))
-    sessions.value = [...serverSessions, ...localDrafts]
+    const localDrafts = new Map([...loadDraftSessions(), ...sessions.value.filter(session => session.status === 'draft')]
+      .map(session => [session.session_id, session]))
+    for (const session of serverSessions) localDrafts.delete(session.session_id)
+    sessions.value = [...serverSessions, ...localDrafts.values()]
     saveDraftSessions(sessions.value)
   }
 
@@ -1012,6 +1015,7 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   return {
+    getLastSessionId: loadLastSession,
     // 会话列表
     sessions,
     currentSessionId,
