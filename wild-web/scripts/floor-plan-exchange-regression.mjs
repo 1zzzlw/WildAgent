@@ -9,11 +9,13 @@ try {
   const {
     exportFloorPlanPdf, exportFloorPlanDxf, parseFloorPlanDxf, createDxfImportOperations,
   } = await server.ssrLoadModule('/src/wild/floorPlanExchange.ts')
-  const { createPlanOpening, createPlanWall, getFloorPlan, getFloorPlanLevels } = await server.ssrLoadModule('/src/wild/floorPlan.ts')
+  const { createPlanLevelElevations, createPlanOpening, createPlanWall, getFloorPlan, getFloorPlanLevels,
+    suggestNextPlanElevation } = await server.ssrLoadModule('/src/wild/floorPlan.ts')
+  const { applyPatchToBlueprint } = await server.ssrLoadModule('/src/wild/scenePatch.ts')
   const { createGeometryTranslationOperations } = await server.ssrLoadModule('/src/wild/componentDrag.ts')
   const { compileBlueprintComponents } = await server.ssrLoadModule('../wild-core/src/compiler/index.ts')
-  const { reconstructEntity } = await server.ssrLoadModule('../wild-core/src/primitive/index.ts')
-  const empty = { meta: { version: '1.1', type: 'building', name: '平面图交换' }, geometry: { elements: [], components: [] } }
+  const { parseBlueprint, reconstructEntity } = await server.ssrLoadModule('../wild-core/src/primitive/index.ts')
+  const empty = { meta: { version: '1.1', type: 'building', name: '平面图交换' }, materials: {}, geometry: { elements: [], components: [] } }
   const source = {
     ...empty,
     geometry: {
@@ -66,6 +68,28 @@ try {
   assert.ok(upperDxf.layers.includes('WINDOW') && !upperDxf.layers.includes('DOOR'))
   const slabOnly = { ...empty, geometry: { elements: [slab('first', 0), slab('second', 3)] } }
   assert.deepEqual(getFloorPlanLevels(slabOnly).map(level => level.elevation), [0, 3])
+
+  assert.equal(suggestNextPlanElevation(empty, 2.8), 2.8)
+  const existingSlab = { ...empty, geometry: { elements: [
+    createPlanWall('base-wall', [0, 0], [6, 0], 0, 3.2, .2), slab('upper-slab', 3.26),
+  ] } }
+  assert.equal(suggestNextPlanElevation(existingSlab, 2.8), 3.26)
+  const addFloor = (blueprint, elevation) => applyPatchToBlueprint(blueprint, { operations: [
+    { op: 'set_editor_meta', changes: { levelElevations: createPlanLevelElevations(blueprint, elevation) } },
+  ] })
+  const promoted = addFloor(existingSlab, 3.26)
+  assert.deepEqual(getFloorPlanLevels(promoted).filter(level => level.storey).map(level => level.elevation), [0, 3.26])
+  assert.deepEqual(getFloorPlan(promoted, 3.26).floors.map(floor => floor.id), ['upper-slab'])
+  assert.throws(() => addFloor(promoted, 3.3), /已有楼层/)
+  const upperOnly = addFloor(empty, 3.05)
+  const reloaded = parseBlueprint(JSON.stringify(upperOnly))
+  assert.deepEqual(getFloorPlanLevels(reloaded).map(level => level.elevation), [0, 3.05])
+  assert.deepEqual(getFloorPlan(reloaded, 3.05).walls, [])
+  reloaded.geometry.elements.push(createPlanWall('upper-wall', [0, 0], [6, 0], 3.05, 2.8, .2))
+  assert.deepEqual(getFloorPlanLevels(reloaded).map(level => level.elevation), [0, 3.05])
+  assert.deepEqual(getFloorPlan(reloaded, 0).walls, [])
+  assert.deepEqual(getFloorPlan(reloaded, 3.05).walls.map(wall => wall.id), ['upper-wall'])
+  assert.deepEqual(createPlanLevelElevations(reloaded, -2.6), [-2.6, 0, 3.05])
 
   const pdf = await exportFloorPlanPdf(source, 0).text()
   assert.ok(pdf.startsWith('%PDF-1.4'))

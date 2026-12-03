@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 
-from ..dsl import PI, box, cyl, sweep
+from ..dsl import PI, box, cyl, ring_profile, sphere, sweep
 from .registry import item
 
 
@@ -84,4 +84,63 @@ def build_ceiling_light() -> list[dict]:
 def build_recessed_light() -> list[dict]:
     parts: list[dict] = [cyl("ring", 0.115, 0.022, (0, 0.011, 0), "metal", segments=24)]
     parts.append(cyl("lens", 0.095, 0.01, (0, 0.0, 0), "glass", segments=24))
+    return parts
+
+
+BRASS = {
+    "baseColor": [0.58, 0.33, 0.10], "surfaceFamily": "metal", "surfacePattern": "brushed",
+    "roughness": 0.31, "metallic": 0.81, "albedo": 1, "lightingCondition": "D65_noon",
+}
+OPAL = {
+    "baseColor": [0.93, 0.84, 0.66], "roughness": 0.34, "metallic": 0, "albedo": 1,
+    "lightingCondition": "D65_noon", "emissive": [0.48, 0.29, 0.13], "emissiveIntensity": 0.34,
+}
+DARK_STONE = {
+    "baseColor": [0.118, 0.125, 0.12], "surfaceFamily": "mineral", "surfacePattern": "quartz",
+    "roughness": 0.41, "metallic": 0, "albedo": 1, "lightingCondition": "D65_noon",
+}
+
+
+@item(
+    "opal_globe_table_lamp", "乳白球罩台灯", "lighting",
+    tags=("台灯", "灯具", "乳白", "黄铜", "lamp"),
+    extra_materials={"brass": BRASS, "opal": OPAL, "black_stone": DARK_STONE},
+)
+def build_opal_globe_table_lamp() -> list[dict]:
+    return [
+        cyl("stone_base", 0.112, 0.039, (0, 0.0195, 0), "black_stone", radius_top=0.106, segments=48),
+        cyl("foot_ring", 0.087, 0.015, (0, 0.043, 0), "brass", radius_top=0.077, segments=48),
+        cyl("stem", 0.015, 0.228, (0, 0.16, 0), "brass", radius_top=0.012, segments=32),
+        cyl("socket", 0.052, 0.049, (0, 0.292, 0), "brass", radius_top=0.061, segments=48),
+        sphere("opal_globe", 0.124, (0, 0.423, 0), "opal", segments=40),
+        cyl("switch", 0.011, 0.011, (0.069, 0.044, 0.035), "brass", segments=20),
+    ]
+
+
+@item(
+    "arc_floor_lamp", "弧臂落地灯", "lighting",
+    tags=("落地灯", "灯具", "弧臂", "黄铜", "lamp"),
+    extra_materials={"brass": BRASS, "opal": OPAL, "black_stone": DARK_STONE},
+)
+def build_arc_floor_lamp() -> list[dict]:
+    parts = [
+        cyl("stone_base", 0.225, 0.052, (-0.48, 0.026, 0), "black_stone", radius_top=0.213, segments=64),
+        cyl("collar", 0.035, 0.057, (-0.48, 0.075, 0), "brass", segments=40),
+    ]
+    arm = [(-0.48, 0.086, 0), (-0.48, 0.88, 0)]
+    for index in range(25):
+        angle = PI * index / 24
+        arm.append((-0.48 + 0.48 * (1 - math.cos(angle)), 1.31 + 0.56 * math.sin(angle), 0))
+    parts.append(sweep("arched_tube", ring_profile(0.016, 24), arm, "brass"))
+    # 壳体和内侧扩散片分开，罩口留有金属卷边与暗缝。
+    parts.extend([
+        {
+            "id": "shade", "type": "solid", "kind": "revolve", "position": [0.48, 1.12, 0],
+            "angle": 2 * PI, "segments": 64, "smoothAngle": 0.55, "material": "brass",
+            "section": {"outer": [[0.191, 0], [0.193, 0.010], [0.181, 0.053], [0.153, 0.114],
+                                  [0.108, 0.165], [0.053, 0.199], [0.018, 0.204], [0.018, 0.191],
+                                  [0.050, 0.186], [0.099, 0.154], [0.142, 0.104], [0.170, 0.049], [0.182, 0]]},
+        },
+        cyl("diffuser", 0.179, 0.019, (0.48, 1.145, 0), "opal", radius_top=0.174, segments=64),
+    ])
     return parts

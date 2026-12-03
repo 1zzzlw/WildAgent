@@ -1,0 +1,321 @@
+{
+ "meta": {
+  "version": "1.0",
+  "type": "asset",
+  "name": "烟灰玻璃茶几"
+ },
+ "geometry": {
+  "elements": [
+   {
+    "type": "primitive",
+    "id": "glass_top",
+    "shape": "box",
+    "dimensions": [
+     1.17,
+     0.018,
+     0.62
+    ],
+    "position": [
+     0.0,
+     0.371,
+     0.0
+    ],
+    "material": "smoked_glass",
+    "bevel": 0.006
+   },
+   {
+    "type": "primitive",
+    "id": "lower_shelf",
+    "shape": "box",
+    "dimensions": [
+     0.932,
+     0.031,
+     0.464
+    ],
+    "position": [
+     0.0,
+     0.113,
+     0.0
+    ],
+    "material": "wood",
+    "bevel": 0.009
+   },
+   {
+    "type": "primitive",
+    "id": "floor_rail_0",
+    "shape": "box",
+    "dimensions": [
+     0.031,
+     0.028,
+     0.512
+    ],
+    "position": [
+     -0.487,
+     0.014,
+     0.0
+    ],
+    "material": "black_steel",
+    "bevel": 0.003
+   },
+   {
+    "type": "primitive",
+    "id": "top_rail_0",
+    "shape": "box",
+    "dimensions": [
+     0.031,
+     0.028,
+     0.512
+    ],
+    "position": [
+     -0.487,
+     0.349,
+     0.0
+    ],
+    "material": "black_steel",
+    "bevel": 0.003
+   },
+   {
+    "type": "primitive",
+    "id": "post_0_0",
+    "shape": "box",
+    "dimensions": [
+     0.027,
+     0.323,
+     0.027
+    ],
+    "position": [
+     -0.487,
+     0.184,
+     -0.238
+    ],
+    "material": "black_steel",
+    "bevel": 0.004
+   },
+   {
+    "type": "primitive",
+    "id": "post_0_1",
+    "shape": "box",
+    "dimensions": [
+     0.027,
+     0.323,
+     0.027
+    ],
+    "position": [
+     -0.487,
+     0.184,
+     0.238
+    ],
+    "material": "black_steel",
+    "bevel": 0.004
+   },
+   {
+    "type": "primitive",
+    "id": "floor_rail_1",
+    "shape": "box",
+    "dimensions": [
+     0.031,
+     0.028,
+     0.512
+    ],
+    "position": [
+     0.487,
+     0.014,
+     0.0
+    ],
+    "material": "black_steel",
+    "bevel": 0.003
+   },
+   {
+    "type": "primitive",
+    "id": "top_rail_1",
+    "shape": "box",
+    "dimensions": [
+     0.031,
+     0.028,
+     0.512
+    ],
+    "position": [
+     0.487,
+     0.349,
+     0.0
+    ],
+    "material": "black_steel",
+    "bevel": 0.003
+   },
+   {
+    "type": "primitive",
+    "id": "post_1_0",
+    "shape": "box",
+    "dimensions": [
+     0.027,
+     0.323,
+     0.027
+    ],
+    "position": [
+     0.487,
+     0.184,
+     -0.238
+    ],
+    "material": "black_steel",
+    "bevel": 0.004
+   },
+   {
+    "type": "primitive",
+    "id": "post_1_1",
+    "shape": "box",
+    "dimensions": [
+     0.027,
+     0.323,
+     0.027
+    ],
+    "position": [
+     0.487,
+     0.184,
+     0.238
+    ],
+    "material": "black_steel",
+    "bevel": 0.004
+   }
+  ]
+ },
+ "materials": {
+  "wood": {
+   "baseColor": [
+    0.42,
+    0.26,
+    0.14
+   ],
+   "roughness": 0.62,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "metal": {
+   "baseColor": [
+    0.16,
+    0.17,
+    0.18
+   ],
+   "roughness": 0.32,
+   "metallic": 0.8,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "glass": {
+   "baseColor": [
+    0.72,
+    0.88,
+    0.96
+   ],
+   "roughness": 0.08,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "materialClass": "glass",
+   "transmission": 0.92,
+   "ior": 1.5,
+   "thickness": 0.012,
+   "lightingCondition": "D65_noon"
+  },
+  "stone": {
+   "baseColor": [
+    0.62,
+    0.6,
+    0.57
+   ],
+   "roughness": 0.78,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "fabric": {
+   "baseColor": [
+    0.46,
+    0.44,
+    0.42
+   ],
+   "roughness": 0.92,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "accent": {
+   "baseColor": [
+    0.42,
+    0.2,
+    0.09
+   ],
+   "roughness": 0.5,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "foliage": {
+   "baseColor": [
+    0.2,
+    0.34,
+    0.16
+   ],
+   "roughness": 0.86,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "screen": {
+   "baseColor": [
+    0.045,
+    0.048,
+    0.055
+   ],
+   "roughness": 0.16,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "emissive": [
+    0.02,
+    0.025,
+    0.03
+   ],
+   "emissiveIntensity": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "porcelain": {
+   "baseColor": [
+    0.9,
+    0.9,
+    0.88
+   ],
+   "roughness": 0.18,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "smoked_glass": {
+   "baseColor": [
+    0.44,
+    0.39,
+    0.34
+   ],
+   "materialClass": "glass",
+   "surfaceFamily": "glass",
+   "transmission": 0.89,
+   "ior": 1.51,
+   "thickness": 0.017,
+   "roughness": 0.09,
+   "metallic": 0,
+   "albedo": 1,
+   "lightingCondition": "D65_noon"
+  },
+  "black_steel": {
+   "baseColor": [
+    0.055,
+    0.062,
+    0.07
+   ],
+   "surfaceFamily": "metal",
+   "roughness": 0.38,
+   "metallic": 0.53,
+   "albedo": 1,
+   "lightingCondition": "D65_noon"
+  }
+ },
+ "behaviors": {}
+}

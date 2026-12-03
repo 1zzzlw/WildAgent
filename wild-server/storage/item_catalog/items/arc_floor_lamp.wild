@@ -1,0 +1,528 @@
+{
+ "meta": {
+  "version": "1.0",
+  "type": "asset",
+  "name": "弧臂落地灯"
+ },
+ "geometry": {
+  "elements": [
+   {
+    "type": "primitive",
+    "id": "stone_base",
+    "shape": "cylinder",
+    "height": 0.052,
+    "segments": 64,
+    "position": [
+     -0.464,
+     0.026,
+     0.0
+    ],
+    "material": "black_stone",
+    "radiusBottom": 0.225,
+    "radiusTop": 0.213
+   },
+   {
+    "type": "primitive",
+    "id": "collar",
+    "shape": "cylinder",
+    "height": 0.057,
+    "segments": 40,
+    "position": [
+     -0.464,
+     0.075,
+     0.0
+    ],
+    "material": "brass",
+    "radius": 0.035
+   },
+   {
+    "type": "primitive",
+    "id": "arched_tube",
+    "shape": "profile_sweep",
+    "profile": [
+     [
+      0.016,
+      0.0
+     ],
+     [
+      0.0155,
+      0.0041
+     ],
+     [
+      0.0139,
+      0.008
+     ],
+     [
+      0.0113,
+      0.0113
+     ],
+     [
+      0.008,
+      0.0139
+     ],
+     [
+      0.0041,
+      0.0155
+     ],
+     [
+      0.0,
+      0.016
+     ],
+     [
+      -0.0041,
+      0.0155
+     ],
+     [
+      -0.008,
+      0.0139
+     ],
+     [
+      -0.0113,
+      0.0113
+     ],
+     [
+      -0.0139,
+      0.008
+     ],
+     [
+      -0.0155,
+      0.0041
+     ],
+     [
+      -0.016,
+      0.0
+     ],
+     [
+      -0.0155,
+      -0.0041
+     ],
+     [
+      -0.0139,
+      -0.008
+     ],
+     [
+      -0.0113,
+      -0.0113
+     ],
+     [
+      -0.008,
+      -0.0139
+     ],
+     [
+      -0.0041,
+      -0.0155
+     ],
+     [
+      -0.0,
+      -0.016
+     ],
+     [
+      0.0041,
+      -0.0155
+     ],
+     [
+      0.008,
+      -0.0139
+     ],
+     [
+      0.0113,
+      -0.0113
+     ],
+     [
+      0.0139,
+      -0.008
+     ],
+     [
+      0.0155,
+      -0.0041
+     ]
+    ],
+    "path": [
+     [
+      -0.48,
+      0.086,
+      0.0
+     ],
+     [
+      -0.48,
+      0.88,
+      0.0
+     ],
+     [
+      -0.48,
+      1.31,
+      0.0
+     ],
+     [
+      -0.4759,
+      1.3831,
+      0.0
+     ],
+     [
+      -0.4636,
+      1.4549,
+      0.0
+     ],
+     [
+      -0.4435,
+      1.5243,
+      0.0
+     ],
+     [
+      -0.4157,
+      1.59,
+      0.0
+     ],
+     [
+      -0.3808,
+      1.6509,
+      0.0
+     ],
+     [
+      -0.3394,
+      1.706,
+      0.0
+     ],
+     [
+      -0.2922,
+      1.7543,
+      0.0
+     ],
+     [
+      -0.24,
+      1.795,
+      0.0
+     ],
+     [
+      -0.1837,
+      1.8274,
+      0.0
+     ],
+     [
+      -0.1242,
+      1.8509,
+      0.0
+     ],
+     [
+      -0.0627,
+      1.8652,
+      0.0
+     ],
+     [
+      -0.0,
+      1.87,
+      0.0
+     ],
+     [
+      0.0627,
+      1.8652,
+      0.0
+     ],
+     [
+      0.1242,
+      1.8509,
+      0.0
+     ],
+     [
+      0.1837,
+      1.8274,
+      0.0
+     ],
+     [
+      0.24,
+      1.795,
+      0.0
+     ],
+     [
+      0.2922,
+      1.7543,
+      0.0
+     ],
+     [
+      0.3394,
+      1.706,
+      0.0
+     ],
+     [
+      0.3808,
+      1.6509,
+      0.0
+     ],
+     [
+      0.4157,
+      1.59,
+      0.0
+     ],
+     [
+      0.4435,
+      1.5243,
+      0.0
+     ],
+     [
+      0.4636,
+      1.4549,
+      0.0
+     ],
+     [
+      0.4759,
+      1.3831,
+      0.0
+     ],
+     [
+      0.48,
+      1.31,
+      0.0
+     ]
+    ],
+    "closedProfile": true,
+    "caps": true,
+    "material": "brass",
+    "position": [
+     0.016,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "id": "shade",
+    "type": "solid",
+    "kind": "revolve",
+    "position": [
+     0.496,
+     1.12,
+     0.0
+    ],
+    "angle": 6.283185307179586,
+    "segments": 64,
+    "smoothAngle": 0.55,
+    "material": "brass",
+    "section": {
+     "outer": [
+      [
+       0.191,
+       0
+      ],
+      [
+       0.193,
+       0.01
+      ],
+      [
+       0.181,
+       0.053
+      ],
+      [
+       0.153,
+       0.114
+      ],
+      [
+       0.108,
+       0.165
+      ],
+      [
+       0.053,
+       0.199
+      ],
+      [
+       0.018,
+       0.204
+      ],
+      [
+       0.018,
+       0.191
+      ],
+      [
+       0.05,
+       0.186
+      ],
+      [
+       0.099,
+       0.154
+      ],
+      [
+       0.142,
+       0.104
+      ],
+      [
+       0.17,
+       0.049
+      ],
+      [
+       0.182,
+       0
+      ]
+     ]
+    }
+   },
+   {
+    "type": "primitive",
+    "id": "diffuser",
+    "shape": "cylinder",
+    "height": 0.019,
+    "segments": 64,
+    "position": [
+     0.496,
+     1.145,
+     0.0
+    ],
+    "material": "opal",
+    "radiusBottom": 0.179,
+    "radiusTop": 0.174
+   }
+  ]
+ },
+ "materials": {
+  "wood": {
+   "baseColor": [
+    0.42,
+    0.26,
+    0.14
+   ],
+   "roughness": 0.62,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "metal": {
+   "baseColor": [
+    0.16,
+    0.17,
+    0.18
+   ],
+   "roughness": 0.32,
+   "metallic": 0.8,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "glass": {
+   "baseColor": [
+    0.72,
+    0.88,
+    0.96
+   ],
+   "roughness": 0.08,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "materialClass": "glass",
+   "transmission": 0.92,
+   "ior": 1.5,
+   "thickness": 0.012,
+   "lightingCondition": "D65_noon"
+  },
+  "stone": {
+   "baseColor": [
+    0.62,
+    0.6,
+    0.57
+   ],
+   "roughness": 0.78,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "fabric": {
+   "baseColor": [
+    0.46,
+    0.44,
+    0.42
+   ],
+   "roughness": 0.92,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "accent": {
+   "baseColor": [
+    0.42,
+    0.2,
+    0.09
+   ],
+   "roughness": 0.5,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "foliage": {
+   "baseColor": [
+    0.2,
+    0.34,
+    0.16
+   ],
+   "roughness": 0.86,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "screen": {
+   "baseColor": [
+    0.045,
+    0.048,
+    0.055
+   ],
+   "roughness": 0.16,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "emissive": [
+    0.02,
+    0.025,
+    0.03
+   ],
+   "emissiveIntensity": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "porcelain": {
+   "baseColor": [
+    0.9,
+    0.9,
+    0.88
+   ],
+   "roughness": 0.18,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "brass": {
+   "baseColor": [
+    0.58,
+    0.33,
+    0.1
+   ],
+   "surfaceFamily": "metal",
+   "surfacePattern": "brushed",
+   "roughness": 0.31,
+   "metallic": 0.81,
+   "albedo": 1,
+   "lightingCondition": "D65_noon"
+  },
+  "opal": {
+   "baseColor": [
+    0.93,
+    0.84,
+    0.66
+   ],
+   "roughness": 0.34,
+   "metallic": 0,
+   "albedo": 1,
+   "lightingCondition": "D65_noon",
+   "emissive": [
+    0.48,
+    0.29,
+    0.13
+   ],
+   "emissiveIntensity": 0.34
+  },
+  "black_stone": {
+   "baseColor": [
+    0.118,
+    0.125,
+    0.12
+   ],
+   "surfaceFamily": "mineral",
+   "surfacePattern": "quartz",
+   "roughness": 0.41,
+   "metallic": 0,
+   "albedo": 1,
+   "lightingCondition": "D65_noon"
+  }
+ },
+ "behaviors": {}
+}

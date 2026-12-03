@@ -1,7 +1,7 @@
 {
  "version": "1.0",
  "generator": "scripts/item_catalog/build.py",
- "count": 118,
+ "count": 128,
  "items": [
   {
    "id": "ac_outdoor",
@@ -71,6 +71,25 @@
    "parts": 14,
    "file": "items/alarm_keypad.wild",
    "sourceItem": "alarm-keypad"
+  },
+  {
+   "id": "arc_floor_lamp",
+   "name": "弧臂落地灯",
+   "category": "lighting",
+   "tags": [
+    "落地灯",
+    "灯具",
+    "弧臂",
+    "黄铜",
+    "lamp"
+   ],
+   "footprint": [
+    1.378,
+    1.87,
+    0.45
+   ],
+   "parts": 5,
+   "file": "items/arc_floor_lamp.wild"
   },
   {
    "id": "armchair",
@@ -258,6 +277,26 @@
    "sourceItem": "bench"
   },
   {
+   "id": "bentwood_chair",
+   "name": "曲木餐椅",
+   "category": "furniture",
+   "tags": [
+    "椅子",
+    "餐椅",
+    "曲木",
+    "胡桃木",
+    "chair",
+    "dining"
+   ],
+   "footprint": [
+    0.486,
+    0.857,
+    0.515
+   ],
+   "parts": 9,
+   "file": "items/bentwood_chair.wild"
+  },
+  {
    "id": "bistro_table",
    "name": "圆餐桌",
    "category": "furniture",
@@ -393,6 +432,25 @@
    "parts": 226,
    "file": "items/cactus.wild",
    "sourceItem": "cactus"
+  },
+  {
+   "id": "cantilever_chair",
+   "name": "悬臂皮面椅",
+   "category": "furniture",
+   "tags": [
+    "椅子",
+    "悬臂椅",
+    "皮面",
+    "chair",
+    "cantilever"
+   ],
+   "footprint": [
+    0.474,
+    0.871,
+    0.515
+   ],
+   "parts": 10,
+   "file": "items/cantilever_chair.wild"
   },
   {
    "id": "car_hatchback",
@@ -1385,6 +1443,45 @@
    "sourceItem": "laundry-bag"
   },
   {
+   "id": "leather_frame_sofa",
+   "name": "木框皮面沙发",
+   "category": "furniture",
+   "tags": [
+    "沙发",
+    "双人沙发",
+    "胡桃木",
+    "皮面",
+    "sofa"
+   ],
+   "footprint": [
+    1.872,
+    0.817,
+    0.792
+   ],
+   "parts": 14,
+   "file": "items/leather_frame_sofa.wild"
+  },
+  {
+   "id": "linen_sectional_sofa",
+   "name": "亚麻转角沙发",
+   "category": "furniture",
+   "tags": [
+    "沙发",
+    "转角沙发",
+    "贵妃位",
+    "亚麻",
+    "sofa",
+    "sectional"
+   ],
+   "footprint": [
+    2.762,
+    0.857,
+    1.758
+   ],
+   "parts": 18,
+   "file": "items/linen_sectional_sofa.wild"
+  },
+  {
    "id": "long_dining_table",
    "name": "大餐桌",
    "category": "furniture",
@@ -1501,6 +1598,26 @@
    "sourceItem": "round-mirror"
   },
   {
+   "id": "oak_platform_bed",
+   "name": "橡木悬浮床",
+   "category": "furniture",
+   "tags": [
+    "床",
+    "双人床",
+    "地台床",
+    "橡木",
+    "bed",
+    "platform"
+   ],
+   "footprint": [
+    1.88,
+    0.911,
+    2.162
+   ],
+   "parts": 33,
+   "file": "items/oak_platform_bed.wild"
+  },
+  {
    "id": "office_chair",
    "name": "办公椅",
    "category": "furniture",
@@ -1546,6 +1663,25 @@
    "parts": 9,
    "file": "items/office_table.wild",
    "sourceItem": "office-table"
+  },
+  {
+   "id": "opal_globe_table_lamp",
+   "name": "乳白球罩台灯",
+   "category": "lighting",
+   "tags": [
+    "台灯",
+    "灯具",
+    "乳白",
+    "黄铜",
+    "lamp"
+   ],
+   "footprint": [
+    0.248,
+    0.547,
+    0.248
+   ],
+   "parts": 6,
+   "file": "items/opal_globe_table_lamp.wild"
   },
   {
    "id": "oven",
@@ -2144,6 +2280,25 @@
    "sourceItem": "smoke-detector"
   },
   {
+   "id": "smoked_glass_coffee_table",
+   "name": "烟灰玻璃茶几",
+   "category": "furniture",
+   "tags": [
+    "茶几",
+    "桌子",
+    "玻璃",
+    "coffee",
+    "table"
+   ],
+   "footprint": [
+    1.17,
+    0.38,
+    0.62
+   ],
+   "parts": 10,
+   "file": "items/smoked_glass_coffee_table.wild"
+  },
+  {
    "id": "sofa_three",
    "name": "三人沙发",
    "category": "furniture",
@@ -2515,6 +2670,26 @@
    "sourceItem": "trash-bin"
   },
   {
+   "id": "travertine_dining_table",
+   "name": "洞石椭圆餐桌",
+   "category": "furniture",
+   "tags": [
+    "餐桌",
+    "桌子",
+    "洞石",
+    "椭圆",
+    "table",
+    "dining"
+   ],
+   "footprint": [
+    2.2,
+    0.76,
+    0.98
+   ],
+   "parts": 45,
+   "file": "items/travertine_dining_table.wild"
+  },
+  {
    "id": "treadmill",
    "name": "跑步机",
    "category": "appliance",
@@ -2719,6 +2894,26 @@
    "parts": 9,
    "file": "items/wine_bottles.wild",
    "sourceItem": "wine-bottle"
+  },
+  {
+   "id": "wingback_bed",
+   "name": "翼背软包床",
+   "category": "furniture",
+   "tags": [
+    "床",
+    "双人床",
+    "翼背",
+    "软包",
+    "bed",
+    "wingback"
+   ],
+   "footprint": [
+    2.03,
+    1.2,
+    2.198
+   ],
+   "parts": 23,
+   "file": "items/wingback_bed.wild"
   }
  ]
 }

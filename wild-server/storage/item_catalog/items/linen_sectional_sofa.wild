@@ -1,0 +1,506 @@
+{
+ "meta": {
+  "version": "1.0",
+  "type": "asset",
+  "name": "亚麻转角沙发"
+ },
+ "geometry": {
+  "elements": [
+   {
+    "type": "primitive",
+    "id": "plinth_0",
+    "shape": "box",
+    "dimensions": [
+     0.756,
+     0.071,
+     0.83
+    ],
+    "position": [
+     -0.87,
+     0.0355,
+     -0.361
+    ],
+    "material": "wood",
+    "bevel": 0.013
+   },
+   {
+    "type": "primitive",
+    "id": "base_0",
+    "shape": "box",
+    "dimensions": [
+     0.865,
+     0.24,
+     0.98
+    ],
+    "position": [
+     -0.87,
+     0.185,
+     -0.361
+    ],
+    "material": "linen_body",
+    "bevel": 0.056
+   },
+   {
+    "type": "primitive",
+    "id": "seat_0",
+    "shape": "box",
+    "dimensions": [
+     0.85,
+     0.14,
+     0.84
+    ],
+    "position": [
+     -0.87,
+     0.374,
+     -0.312
+    ],
+    "material": "linen_seat",
+    "bevel": 0.062
+   },
+   {
+    "type": "primitive",
+    "id": "back_0",
+    "shape": "box",
+    "dimensions": [
+     0.862,
+     0.57,
+     0.175
+    ],
+    "position": [
+     -0.87,
+     0.531,
+     -0.769
+    ],
+    "material": "linen_body",
+    "rotation": [
+     -0.08,
+     0.0,
+     0.0
+    ],
+    "bevel": 0.065
+   },
+   {
+    "type": "primitive",
+    "id": "back_pad_0",
+    "shape": "box",
+    "dimensions": [
+     0.83,
+     0.415,
+     0.161
+    ],
+    "position": [
+     -0.87,
+     0.607,
+     -0.631
+    ],
+    "material": "linen_seat",
+    "rotation": [
+     -0.17,
+     0.0,
+     0.0
+    ],
+    "bevel": 0.073
+   },
+   {
+    "type": "primitive",
+    "id": "plinth_1",
+    "shape": "box",
+    "dimensions": [
+     0.756,
+     0.071,
+     0.83
+    ],
+    "position": [
+     0.0,
+     0.0355,
+     -0.361
+    ],
+    "material": "wood",
+    "bevel": 0.013
+   },
+   {
+    "type": "primitive",
+    "id": "base_1",
+    "shape": "box",
+    "dimensions": [
+     0.865,
+     0.24,
+     0.98
+    ],
+    "position": [
+     0.0,
+     0.185,
+     -0.361
+    ],
+    "material": "linen_body",
+    "bevel": 0.056
+   },
+   {
+    "type": "primitive",
+    "id": "seat_1",
+    "shape": "box",
+    "dimensions": [
+     0.85,
+     0.14,
+     0.84
+    ],
+    "position": [
+     0.0,
+     0.374,
+     -0.312
+    ],
+    "material": "linen_seat",
+    "bevel": 0.062
+   },
+   {
+    "type": "primitive",
+    "id": "back_1",
+    "shape": "box",
+    "dimensions": [
+     0.862,
+     0.57,
+     0.175
+    ],
+    "position": [
+     0.0,
+     0.531,
+     -0.769
+    ],
+    "material": "linen_body",
+    "rotation": [
+     -0.08,
+     0.0,
+     0.0
+    ],
+    "bevel": 0.065
+   },
+   {
+    "type": "primitive",
+    "id": "back_pad_1",
+    "shape": "box",
+    "dimensions": [
+     0.83,
+     0.415,
+     0.161
+    ],
+    "position": [
+     0.0,
+     0.607,
+     -0.631
+    ],
+    "material": "linen_seat",
+    "rotation": [
+     -0.17,
+     0.0,
+     0.0
+    ],
+    "bevel": 0.073
+   },
+   {
+    "type": "primitive",
+    "id": "plinth_2",
+    "shape": "box",
+    "dimensions": [
+     0.756,
+     0.071,
+     1.58
+    ],
+    "position": [
+     0.87,
+     0.0355,
+     0.014
+    ],
+    "material": "wood",
+    "bevel": 0.013
+   },
+   {
+    "type": "primitive",
+    "id": "base_2",
+    "shape": "box",
+    "dimensions": [
+     0.865,
+     0.24,
+     1.73
+    ],
+    "position": [
+     0.87,
+     0.185,
+     0.014
+    ],
+    "material": "linen_body",
+    "bevel": 0.056
+   },
+   {
+    "type": "primitive",
+    "id": "seat_2",
+    "shape": "box",
+    "dimensions": [
+     0.85,
+     0.14,
+     1.59
+    ],
+    "position": [
+     0.87,
+     0.374,
+     0.063
+    ],
+    "material": "linen_seat",
+    "bevel": 0.062
+   },
+   {
+    "type": "primitive",
+    "id": "back_2",
+    "shape": "box",
+    "dimensions": [
+     0.862,
+     0.57,
+     0.175
+    ],
+    "position": [
+     0.87,
+     0.531,
+     -0.769
+    ],
+    "material": "linen_body",
+    "rotation": [
+     -0.08,
+     0.0,
+     0.0
+    ],
+    "bevel": 0.065
+   },
+   {
+    "type": "primitive",
+    "id": "back_pad_2",
+    "shape": "box",
+    "dimensions": [
+     0.83,
+     0.415,
+     0.161
+    ],
+    "position": [
+     0.87,
+     0.607,
+     -0.631
+    ],
+    "material": "linen_seat",
+    "rotation": [
+     -0.17,
+     0.0,
+     0.0
+    ],
+    "bevel": 0.073
+   },
+   {
+    "type": "primitive",
+    "id": "arm_0",
+    "shape": "box",
+    "dimensions": [
+     0.205,
+     0.38,
+     0.86
+    ],
+    "position": [
+     -1.278,
+     0.423,
+     -0.408
+    ],
+    "material": "linen_body",
+    "bevel": 0.069
+   },
+   {
+    "type": "primitive",
+    "id": "arm_1",
+    "shape": "box",
+    "dimensions": [
+     0.205,
+     0.38,
+     0.86
+    ],
+    "position": [
+     1.278,
+     0.423,
+     -0.408
+    ],
+    "material": "linen_body",
+    "bevel": 0.069
+   },
+   {
+    "type": "primitive",
+    "id": "pillow",
+    "shape": "box",
+    "dimensions": [
+     0.385,
+     0.38,
+     0.132
+    ],
+    "position": [
+     -0.98,
+     0.622,
+     -0.52
+    ],
+    "material": "olive_pillow",
+    "rotation": [
+     -0.23,
+     -0.18,
+     0.17
+    ],
+    "bevel": 0.062
+   }
+  ]
+ },
+ "materials": {
+  "wood": {
+   "baseColor": [
+    0.42,
+    0.26,
+    0.14
+   ],
+   "roughness": 0.62,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "metal": {
+   "baseColor": [
+    0.16,
+    0.17,
+    0.18
+   ],
+   "roughness": 0.32,
+   "metallic": 0.8,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "glass": {
+   "baseColor": [
+    0.72,
+    0.88,
+    0.96
+   ],
+   "roughness": 0.08,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "materialClass": "glass",
+   "transmission": 0.92,
+   "ior": 1.5,
+   "thickness": 0.012,
+   "lightingCondition": "D65_noon"
+  },
+  "stone": {
+   "baseColor": [
+    0.62,
+    0.6,
+    0.57
+   ],
+   "roughness": 0.78,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "fabric": {
+   "baseColor": [
+    0.46,
+    0.44,
+    0.42
+   ],
+   "roughness": 0.92,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "accent": {
+   "baseColor": [
+    0.42,
+    0.2,
+    0.09
+   ],
+   "roughness": 0.5,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "foliage": {
+   "baseColor": [
+    0.2,
+    0.34,
+    0.16
+   ],
+   "roughness": 0.86,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "screen": {
+   "baseColor": [
+    0.045,
+    0.048,
+    0.055
+   ],
+   "roughness": 0.16,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "emissive": [
+    0.02,
+    0.025,
+    0.03
+   ],
+   "emissiveIntensity": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "porcelain": {
+   "baseColor": [
+    0.9,
+    0.9,
+    0.88
+   ],
+   "roughness": 0.18,
+   "metallic": 0.0,
+   "albedo": 1.0,
+   "lightingCondition": "D65_noon"
+  },
+  "linen_body": {
+   "baseColor": [
+    0.56,
+    0.47,
+    0.36
+   ],
+   "materialClass": "fabric",
+   "surfacePattern": "linen",
+   "roughness": 0.87,
+   "metallic": 0,
+   "albedo": 1,
+   "lightingCondition": "D65_noon",
+   "sheen": 0.31
+  },
+  "linen_seat": {
+   "baseColor": [
+    0.72,
+    0.64,
+    0.52
+   ],
+   "materialClass": "fabric",
+   "surfacePattern": "linen",
+   "roughness": 0.89,
+   "metallic": 0,
+   "albedo": 1,
+   "lightingCondition": "D65_noon",
+   "sheen": 0.29
+  },
+  "olive_pillow": {
+   "baseColor": [
+    0.28,
+    0.32,
+    0.17
+   ],
+   "materialClass": "fabric",
+   "surfacePattern": "linen",
+   "roughness": 0.88,
+   "metallic": 0,
+   "albedo": 1,
+   "lightingCondition": "D65_noon",
+   "sheen": 0.25
+  }
+ },
+ "behaviors": {}
+}

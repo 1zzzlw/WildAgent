@@ -8,7 +8,8 @@ import type { SceneOperation } from '../types/scenePatch'
 import { generateId } from '../utils/common'
 import { createBlockPlacement } from '../wild/blockPlacement'
 import { createGeometryTranslationOperations } from '../wild/componentDrag'
-import { getFloorPlan, getFloorPlanLevels, planDistance, planRectangle, projectToPlanSegment, type FloorPlan, type PlanPoint } from '../wild/floorPlan'
+import { createPlanLevelElevations, getFloorPlan, getFloorPlanLevels, planDistance, planRectangle, projectToPlanSegment,
+  suggestNextPlanElevation, type FloorPlan, type PlanPoint } from '../wild/floorPlan'
 import { createPatch } from '../wild/scenePatch'
 import { arcFromThreePoints, buildToolOperations, makeWallToolDraft, pointToolOutline, type ToolGeometryContext } from '../wild/buildingToolGeometry'
 import { buildingTool, type PlanTool } from '../wild/buildingTools'
@@ -61,12 +62,26 @@ export const usePlanEditorStore = defineStore('planEditor', () => {
     },
   })
   const showUnderlay = ref(true)
+  const showBelowLevel = ref(true)
   const derivedLevels = computed(() => scene.document ? getFloorPlanLevels(scene.document.blueprint) : [])
   const activeLevel = computed(() => derivedLevels.value.find(level => level.elevation === baseY.value)
     ?? { elevation: baseY.value, label: `${baseY.value.toFixed(2)} m`, storey: false })
   const levels = computed(() => derivedLevels.value.includes(activeLevel.value) ? derivedLevels.value
     : [...derivedLevels.value, activeLevel.value].sort((a, b) => a.elevation - b.elevation))
   const plan = computed(() => scene.document ? getFloorPlan(scene.document.blueprint, baseY.value, levels.value) : EMPTY_PLAN)
+  const belowLevel = computed(() => levels.value.filter(level => level.storey && level.elevation < baseY.value).at(-1))
+  const belowOutlines = computed(() => {
+    const blueprint = scene.document?.blueprint
+    if (view.value !== '2d' || !showBelowLevel.value || !blueprint || !belowLevel.value) return []
+    const lower = getFloorPlan(blueprint, belowLevel.value.elevation, levels.value)
+    const walls = new Set(plan.value.walls.map(wall => wall.id))
+    return [
+      ...lower.walls.filter(wall => !walls.has(wall.id)).map(wall => ({ points: wall.path, closed: false })),
+      ...lower.floors.map(floor => ({ points: floor.points, closed: true })),
+    ]
+  })
+  const suggestedElevation = computed(() => scene.document
+    ? suggestNextPlanElevation(scene.document.blueprint, wallHeight.value) : wallHeight.value)
   const canFinish = computed(() => activeTool.value.mode === 'polygon' && points.value.length >= 3)
   let gesture = 0
 
@@ -104,12 +119,27 @@ export const usePlanEditorStore = defineStore('planEditor', () => {
     baseY.value = next
   }
 
+  async function addLevel(elevation: number): Promise<boolean> {
+    if (!scene.document || !scene.canModifyManually) return false
+    const levelElevations = createPlanLevelElevations(scene.document.blueprint, elevation)
+    const applied = await commit([{ op: 'set_editor_meta', changes: { levelElevations } }], '新增楼层')
+    if (applied) setElevation(Number(elevation.toFixed(4)))
+    return applied
+  }
+
   watch(() => scene.document?.id, () => {
     cancelDraft()
     underlays.clear()
     showUnderlay.value = true
+    showBelowLevel.value = true
     const heights = derivedLevels.value.filter(level => level.storey).map(level => level.elevation)
     baseY.value = heights.find(value => value >= -0.3) ?? heights.at(-1) ?? 0
+  }, { flush: 'sync' })
+  watch(derivedLevels, (next, previous) => {
+    const current = baseY.value
+    if (!previous.some(level => level.elevation === current) || next.some(level => level.elevation === current)) return
+    const storeys = next.filter(level => level.storey)
+    setElevation(storeys.filter(level => level.elevation < current).at(-1)?.elevation ?? storeys[0]?.elevation ?? 0)
   }, { flush: 'sync' })
   watch(() => placement.request, request => {
     if (!request) return
@@ -129,21 +159,31 @@ export const usePlanEditorStore = defineStore('planEditor', () => {
         distance = candidate
       }
     }
+    function considerOutlines(outlines: PlanUnderlay['paths']) {
+      for (const outline of outlines) {
+        for (let index = 0; index < outline.points.length; index++) {
+          const point = outline.points[index]!
+          const next = outline.points[index + 1] || (outline.closed ? outline.points[0] : undefined)
+          consider(point)
+          if (next) consider(projectToPlanSegment(input.point, point, next))
+        }
+      }
+    }
     for (const wall of plan.value.walls) {
       consider(wall.start)
       consider(wall.end)
     }
     for (const point of points.value) consider(point)
     if (closest) return closest
-    if (showUnderlay.value) {
-      for (const path of underlay.value?.paths ?? []) {
-        for (let index = 0; index < path.points.length; index++) {
-          const point = path.points[index]!
-          const next = path.points[index + 1] || (path.closed ? path.points[0] : undefined)
-          consider(point)
-          if (next) consider(projectToPlanSegment(input.point, point, next))
-        }
+    if (showUnderlay.value) considerOutlines(underlay.value?.paths ?? [])
+    if (closest) return closest
+    if (activeTool.value.walls || tool.value === 'floor') {
+      for (const outline of belowOutlines.value) {
+        const corners = outline.closed ? outline.points : [outline.points[0]!, outline.points.at(-1)!]
+        for (const corner of corners) consider(corner)
       }
+      if (closest) return closest
+      considerOutlines(belowOutlines.value)
     }
     return closest || input.point.map(coordinate => Math.round(coordinate / GRID_STEP) / (1 / GRID_STEP)) as PlanPoint
   }
@@ -301,7 +341,8 @@ export const usePlanEditorStore = defineStore('planEditor', () => {
   }
 
   return { view, tool, activeTool, canFinish, baseY, wallHeight, wallThickness, points, plan, levels, activeLevel, underlay, showUnderlay,
-    preview, click, finish, cancelDraft, activate, setView, setElevation, moveSelection, commit }
+    belowLevel, showBelowLevel, belowOutlines, suggestedElevation,
+    preview, click, finish, cancelDraft, activate, setView, setElevation, addLevel, moveSelection, commit }
 })
 
 function operationSelection(operations: SceneOperation[]): string[] {

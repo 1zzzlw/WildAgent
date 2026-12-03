@@ -94,6 +94,16 @@ try {
   check(placedBed.materials[quilt?.material]?.surfacePattern === 'linen', '放置后保留织物材质');
   check(api.expandItemSelection(placedBed, ['bed_probe_quilt']).length === bed.geometry.elements.length, '选中床品仍可整体编辑家具');
 
+  for (const [id, partId] of [['bentwood_chair', 'curved_back'], ['travertine_dining_table', 'stone_top']]) {
+    const item = JSON.parse(await readFile(new URL(`../../wild-server/storage/item_catalog/items/${id}.wild`, import.meta.url), 'utf8'));
+    const part = item.geometry.elements.find(element => element.id === partId);
+    delete part.position;
+    const draft = api.createBlockPlacement({ kind: 'item', id: 'solid_probe', label: item.meta.name,
+      asset: { itemId: id, parts: item.geometry.elements, materials: item.materials, assets: {} } }, blueprint, [4, 1, 5]);
+    const placedPart = draft.operations.find(operation => operation.element?.id === `solid_probe_${partId}`)?.element;
+    check(placedPart?.position?.join(',') === '4,1,5', `${id} 的放样实体应从默认原点随物品一起平移`);
+  }
+
   if (!failures) console.log('✓ 物品放置、引用、材质、整体选择/移动/旋转/删除回归通过');
 } finally {
   await rm(output, { recursive: true, force: true });

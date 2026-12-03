@@ -12,6 +12,7 @@ const selectedItems = process.argv.filter(argument => argument.startsWith('--ite
 const selectedTools = process.argv.filter(argument => argument.startsWith('--tool=')).map(argument => argument.slice(7))
 const server = await createServer({
   root, logLevel: 'error', server: { host: '127.0.0.1', port: 0, ws: false, watch: null },
+  cacheDir: 'node_modules/.vite-building-tool-thumbnails',
   optimizeDeps: { entries: ['scripts/building-tool-thumbnail-scene.mjs'] },
   plugins: [{ name: 'building-tool-thumbnail-page', configureServer(vite) {
     vite.middlewares.use(endpoint, async (_request, response, next) => {
@@ -45,7 +46,8 @@ try {
       assert.ok(!selectedTools.length || Object.keys(previews).length === new Set(selectedTools).size, '建模工具中没有找到指定 ID')
       await writePreviews(previews, new URL('../public/building-tools/previews/', import.meta.url))
       if (process.env.TOOL_THUMBNAIL_CONTACT_SHEET) {
-        await page.resize(950, 780)
+        if (selectedTools.length) await page.evaluate(`window.renderBuildingToolThumbnails(${JSON.stringify(selectedTools)}, 320)`)
+        await page.resize(selectedTools.length ? 1000 : 950, selectedTools.length ? Math.ceil(selectedTools.length / 3) * 335 + 24 : 780)
         await page.evaluate('Promise.all([...document.images].map(img => img.decode())).then(() => true)')
         await page.screenshot(process.env.TOOL_THUMBNAIL_CONTACT_SHEET)
       }
@@ -71,8 +73,9 @@ try {
       await page.screenshot(output)
     }
     if (process.env.WILD_CATALOG_CONTACT_SHEET) {
-      const ids = ['double_bed', 'bunk_bed', 'sofa_three', 'armchair', 'dining_chair', 'kitchen_cabinet', 'ac_outdoor', 'toilet', 'car_sedan']
-      await renderAssets(ids, 320, 1000, 1050, process.env.WILD_CATALOG_CONTACT_SHEET)
+      const ids = selectedItems.length ? selectedItems
+        : ['double_bed', 'bunk_bed', 'sofa_three', 'armchair', 'dining_chair', 'kitchen_cabinet', 'ac_outdoor', 'toilet', 'car_sedan']
+      await renderAssets(ids, 320, 1000, Math.ceil(ids.length / 3) * 335 + 24, process.env.WILD_CATALOG_CONTACT_SHEET)
       console.log(`已渲染 ${ids.length} 个近景物品样本`)
     }
     const { items: catalogItems } = JSON.parse(await readFile(new URL('manifest.json', catalog), 'utf8'))

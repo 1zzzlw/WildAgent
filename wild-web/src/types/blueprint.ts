@@ -169,6 +169,8 @@ export interface EditorMetadata {
   /** 场景版本号，随 save/load 持久化，供 AI 生成/加载后保持 revision 连续性 */
   revision?: number
   groups?: Record<string, EditorGroup>
+  /** 手动登记的楼层标高（世界 Y，米），包括尚未绘制构件的楼层。 */
+  levelElevations?: number[]
   view?: EditorView
   agent?: AgentMetadata
 }

@@ -16,7 +16,7 @@ const ui = useUIStore()
 const auth = useAuthStore()
 const shortcuts = computed(() => [
   ...(auth.canEdit ? [['Ctrl / ⌘ + S', '保存到服务器'], ['Ctrl / ⌘ + Z', '撤销'], ['Ctrl / ⌘ + Shift + Z / Y', '重做']] : []),
-  ['Ctrl / ⌘ + B', '收起或展开左侧面板'], [auth.canEdit ? 'Alt + 1–8' : 'Alt + 1 / 4 / 8', '切换左侧功能'], ['F', '聚焦选中，无选中时查看全景'], ['Shift + F', '渲染界面全屏'], ['Esc / 编辑画布右键', '退出当前工具或全屏'], ['Ctrl + 单击', '多选构件'], ['展示模式右键单击门窗', '操作支持交互的门窗'],
+  ['Ctrl / ⌘ + B', '收起或展开左侧面板'], [auth.canEdit ? 'Alt + 1–8' : 'Alt + 1 / 4 / 8', '切换左侧功能'], ['F', '聚焦选中，无选中时查看全景'], ['Shift + F', '渲染界面全屏'], ['Esc', '退出当前工具或全屏'], ['Ctrl + 单击', '多选构件'], ['绘制或放置时右键', '取消当前工具'], ['3D 空闲时右键', '操作支持交互的门窗和灯具'],
 ])
 </script>
 <style scoped>

@@ -104,7 +104,7 @@
               <el-input-number :model-value="componentOptionalNumber('leafDepth')" :min="0.005" :step="0.005"
                 @change="(value: number | undefined) => handleComponentNumberChange('leafDepth', value)" />
             </div>
-            <div class="property-row">
+            <div v-if="!selectedComponent.leaves" class="property-row">
               <label>帘片分节</label>
               <el-input-number :model-value="componentOptionalNumber('leafRows')" :min="1" :max="8" :step="1"
                 placeholder="自动"
@@ -157,7 +157,7 @@
                 active-text="开" inactive-text="关" @change="handleInteractionEnabled" />
             </div>
             <template v-if="componentInteraction">
-              <div class="property-row">
+              <div v-if="selectedComponent.type !== 'door' || selectedComponent.leaves?.length !== 2" class="property-row">
                 <label>开合方式</label>
                 <el-select :model-value="componentInteraction.mode"
                   @change="(value: string) => handleInteractionChange('mode', value)">
@@ -166,7 +166,7 @@
                   <el-option v-if="selectedComponent.type === 'door'" label="向上卷帘" value="lift" />
                 </el-select>
               </div>
-              <div v-if="selectedComponent.type === 'door' && componentInteraction.mode !== 'lift'" class="property-row">
+              <div v-if="selectedComponent.type === 'door' && selectedComponent.leaves?.length !== 2 && componentInteraction.mode !== 'lift'" class="property-row">
                 <label>开启方向</label>
                 <el-select :model-value="componentInteraction.hingeSide || 'left'"
                   @change="(value: string) => handleInteractionChange('hingeSide', value)">
@@ -1122,7 +1122,35 @@ function clearComponentField(key: string) {
 
 function handleComponentNumberChange(key: string, value: number | undefined) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return
-  void applyComponentChanges({ [key]: value }, `修改${selectedComponent.value?.id}.${key}`)
+  const component = selectedComponent.value
+  const changes: Record<string, unknown> = { [key]: value }
+  if (component?.type === 'door' && component.leaves && ['width', 'height', 'frameWidth', 'leafDepth'].includes(key)) {
+    const frame = component.frameWidth ?? .08
+    const nextFrame = key === 'frameWidth' ? value : frame
+    const nextWidth = key === 'width' ? value : component.width
+    const nextHeight = key === 'height' ? value : component.height
+    const factors = [
+      (nextWidth - 2 * nextFrame) / (component.width - 2 * frame),
+      (nextHeight - nextFrame) / (component.height - frame),
+      key === 'leafDepth' ? value / (component.leafDepth ?? .04) : 1,
+    ]
+    if (factors.some(factor => !Number.isFinite(factor) || factor <= 0)) {
+      ElMessage.error('门框尺寸必须留出门扇空间')
+      return
+    }
+    changes.leaves = component.leaves.map(leaf => ({
+      parts: leaf.parts.map(part => ({
+        ...part,
+        position: (part.position ?? [0, 0, 0]).map((coordinate, axis) => coordinate * factors[axis]!),
+        scale: (part.scale ?? [1, 1, 1]).map((value, axis) => {
+          // 圆柱锁轴绕 X 转到门面法向，局部 Y/Z 分别对应门扇的厚度和高度。
+          const turned = part.shape === 'cylinder' && Math.abs(part.rotation?.[0] ?? 0) === Math.PI / 2
+          return value * factors[turned && axis !== 0 ? 3 - axis : axis]!
+        }),
+      })),
+    }))
+  }
+  void applyComponentChanges(changes, `修改${component?.id}.${key}`)
 }
 
 function handleComponentIntegerChange(key: string, value: number | undefined) {

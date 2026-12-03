@@ -15,9 +15,11 @@ const lines = new Set(['pipe', 'lineset', 'liquidLine'])
 function buildSample(tool, { label, mode }) {
   const elements = []
   if (mode === 'wall') {
-    const halfWidth = tool === 'niche' ? .62 : 1.3
-    const height = tool === 'niche' || tool === 'sill' ? 1.65 : 2.85
-    elements.push(createPlanWall('backdrop', [-halfWidth, 0], [halfWidth, 0], 0, height, .28))
+    const detailedDoor = tool.endsWith('Door')
+    const halfWidth = detailedDoor ? 1.04 : tool === 'niche' ? .62 : 1.3
+    const height = detailedDoor ? 2.54 : tool === 'niche' || tool === 'sill' ? 1.65 : 2.85
+    const start = detailedDoor ? halfWidth : -halfWidth
+    elements.push(createPlanWall('backdrop', [start, 0], [-start, 0], 0, height, .28))
   }
   if (tool === 'slabHole') {
     elements.push({ type: 'floor', id: 'backdrop', from: [-2.1, -.24, -1.5], to: [2.1, -.24, 1.5], thickness: .24 })
@@ -26,6 +28,8 @@ function buildSample(tool, { label, mode }) {
   const context = { blueprint: source, plan: getFloorPlan(source, 0), base: 0, wallHeight: 2.85, wallThickness: .22, upperLevel: 2.85, selection: [] }
   if (mode === 'wall') {
     const { operations } = makeWallToolDraft(tool, [0, .1], 'backdrop', undefined, tool, context)
+    const door = operations.find(operation => operation.op === 'add_component' && operation.component.type === 'door')?.component
+    if (door?.leaves) door.interaction = { mode: 'swing', openAngle: 33, initiallyOpen: true }
     return applyPatchToBlueprint(source, { operations })
   }
   const points = {
@@ -73,6 +77,8 @@ async function renderSamples(samples, size) {
         : tool === 'duct' || tool === 'pipe' ? new THREE.Vector3(2.1, .65, 1.6)
         : tool === 'bay_window' ? new THREE.Vector3(1.8, .82, 2 * sign)
         : tool === 'niche' ? new THREE.Vector3(-.34, .35, 2.6)
+        : blueprint.geometry.components?.some(component => component.type === 'door' && component.leaves)
+          ? new THREE.Vector3(1.12, .78, 2.5)
         : tool === 'slabHole' || definition.mode === 'polygon' ? new THREE.Vector3(1.45, 2.7, 2.25)
         : definition.mode === 'wall' ? new THREE.Vector3(.68, .52, 2.5 * sign)
         : new THREE.Vector3(1.45, 1.15, 2.5)

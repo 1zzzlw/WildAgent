@@ -1417,14 +1417,14 @@ function handleDoubleClick(event: MouseEvent) {
   syncComponentTransformControl()
 }
 
-/** 编辑模式下右键退出工具，展示模式下通过右键操作构件。 */
+/** 活动工具优先消费右键，空闲时由鼠标命中的构件接收交互。 */
 function handleContextMenu(event: MouseEvent) {
   if (!props.active || !workbenchActive) return
   event.preventDefault()
   if (props.inputLocked) return
   finishEntrance()
   if (roaming.active || flightCamera) return
-  if (viewMode.value === 'editor' || placement.request) {
+  if (placement.request || planEditor.tool !== 'select' || (viewMode.value === 'editor' && renderPanel.showEdges)) {
     emit('exit')
     return
   }
@@ -1463,7 +1463,8 @@ function handleContextMenu(event: MouseEvent) {
     }
   }
 
-  if (interactionObject) toggleRuntimeInteraction(interactionObject, markShadowsDirty)
+  if (interactionObject && toggleRuntimeInteraction(interactionObject, markShadowsDirty)) return
+  if (viewMode.value === 'editor') emit('exit')
 }
 
 function getIntersectionElementId(intersection: THREE.Intersection): string | null {

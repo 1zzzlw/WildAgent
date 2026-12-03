@@ -30,6 +30,9 @@
           <title>地板 · {{ floor.id }}</title>
         </path>
       </g>
+      <g v-if="editor.belowOutlines.length" class="below-reference" aria-hidden="true">
+        <path v-for="(line, index) in editor.belowOutlines" :key="index" :d="path(line.points, line.closed)" />
+      </g>
       <g class="plan-walls">
         <g v-for="wall in drawnWalls" :key="wall.id" :data-plan-id="wall.id"
           :transform="objectOffset(wall.id)" :class="{ selected: isHighlighted(wall.id), host: draft?.hostId === wall.id }">
@@ -63,24 +66,16 @@
       </g>
     </svg>
 
-    <label v-if="editor.levels.length > 1" class="level-control">
-      <span>楼层</span>
-      <select :value="editor.baseY" aria-label="平面图楼层" @change="changeElevation">
-        <optgroup label="建筑楼层">
-          <option v-for="level in storeys" :key="level.elevation" :value="level.elevation">{{ level.label }}</option>
-        </optgroup>
-        <optgroup v-if="otherLevels.length" label="其他标高">
-          <option v-for="level in otherLevels" :key="level.elevation" :value="level.elevation">{{ level.label }}</option>
-        </optgroup>
-      </select>
-    </label>
-    <div class="plan-controls" aria-label="平面视图工具">
-      <button type="button" aria-label="平移画布" title="平移画布，也可按住中键拖动" :aria-pressed="panMode" @click="panMode = !panMode"><Rank /></button>
-      <button type="button" aria-label="缩小平面图" title="缩小" @click="zoom(1 / 1.25)"><Minus /></button>
-      <button type="button" aria-label="放大平面图" title="放大" @click="zoom(1.25)"><Plus /></button>
-      <button type="button" aria-label="适应平面图" title="适应平面图" @click="fitToPlan"><Aim /></button>
-      <button v-if="editor.underlay" type="button" aria-label="显示 CAD 底图" title="切换 CAD 底图" :aria-pressed="editor.showUnderlay"
-        @click="editor.showUnderlay = !editor.showUnderlay"><View /></button>
+    <div class="plan-top-tools">
+      <PlanLevelPicker v-if="active && scene.document" />
+      <div class="plan-controls" role="group" aria-label="平面视图工具">
+        <button type="button" aria-label="平移画布" title="平移画布，也可按住中键拖动" :aria-pressed="panMode" @click="panMode = !panMode"><Rank /></button>
+        <button type="button" aria-label="缩小平面图" title="缩小" @click="zoom(1 / 1.25)"><Minus /></button>
+        <button type="button" aria-label="放大平面图" title="放大" @click="zoom(1.25)"><Plus /></button>
+        <button type="button" aria-label="适应平面图" title="适应平面图" @click="fitToPlan"><Aim /></button>
+        <button v-if="editor.underlay" type="button" aria-label="显示 CAD 底图" title="切换 CAD 底图" :aria-pressed="editor.showUnderlay"
+          @click="editor.showUnderlay = !editor.showUnderlay"><View /></button>
+      </div>
     </div>
 
     <div class="plan-footer">
@@ -106,6 +101,7 @@ import { useSelectionStore } from '../../stores/selectionStore'
 import type { Blueprint } from '../../types/blueprint'
 import { selectionAfterClickMany, type SelectionMode } from '../../wild/componentSelection'
 import { getFloorPlan, planDistance, type FloorPlan, type PlanPoint } from '../../wild/floorPlan'
+import PlanLevelPicker from './PlanLevelPicker.vue'
 
 type Opening = FloorPlan['openings'][number]
 type Gesture = {
@@ -121,8 +117,6 @@ type Gesture = {
 const props = withDefaults(defineProps<{ active: boolean; sidebarInset?: number; inputLocked?: boolean }>(), { sidebarInset: 0 })
 const emit = defineEmits<{ exit: [] }>()
 const editor = usePlanEditorStore()
-const storeys = computed(() => editor.levels.filter(level => level.storey))
-const otherLevels = computed(() => editor.levels.filter(level => !level.storey))
 const scene = useSceneStore()
 const selection = useSelectionStore()
 const placement = useBlockPlacementStore()
@@ -167,7 +161,7 @@ const placementOutlines = computed(() => {
   }
   const host = blueprint.geometry.elements.find(element => element.id === draft.value?.hostId)
   if (host) candidate.geometry.elements.push(host)
-  const plan = getFloorPlan(candidate, editor.baseY)
+  const plan = getFloorPlan(candidate, editor.baseY, editor.levels)
   return [...plan.floors.map(floor => path(floor.points, true)), ...plan.items.map(item => path(item.points, true)),
     ...plan.walls.filter(wall => wall.id !== host?.id).map(wall => path(wall.path)),
     ...plan.openings.map(opening => path([opening.start, opening.end]))]
@@ -219,6 +213,9 @@ const instruction = computed(() => {
   if (placement.request) return `点击放置${placement.request.label}`
   if (editor.canFinish) return `点击起点或按 Enter 完成${editor.activeTool.label}`
   if (editor.tool !== 'select') return `${editor.activeTool.instruction} · Esc 或右键取消`
+  if (!editor.plan.walls.length && !editor.plan.floors.length && !editor.plan.items.length && scene.canModifyManually) {
+    return `${editor.activeLevel.label} · 选择绘制工具开始建模`
+  }
   return `${editor.activeLevel.label} · 滚轮缩放 · 中键平移`
 })
 
@@ -383,10 +380,15 @@ function onWheel(event: WheelEvent) {
 }
 
 function fitToPlan() {
+  const outlines = [
+    ...editor.plan.walls.map(wall => wall.path),
+    ...editor.plan.floors.map(floor => floor.points),
+    ...editor.plan.items.map(item => item.points),
+    ...(editor.showUnderlay ? editor.underlay?.paths.map(line => line.points) ?? [] : []),
+  ]
   const min: PlanPoint = [Infinity, Infinity], max: PlanPoint = [-Infinity, -Infinity]
-  for (const group of [editor.plan.walls.map(wall => wall.path), editor.plan.floors.map(floor => floor.points),
-    editor.plan.items.map(item => item.points), editor.showUnderlay ? editor.underlay?.paths.map(line => line.points) || [] : []]) {
-    for (const points of group) for (const point of points) {
+  for (const points of outlines.length ? outlines : editor.belowOutlines.map(line => line.points)) {
+    for (const point of points) {
       min[0] = Math.min(min[0], point[0])
       min[1] = Math.min(min[1], point[1])
       max[0] = Math.max(max[0], point[0])
@@ -437,10 +439,6 @@ function exitPlan() {
   }
 }
 
-function changeElevation(event: Event) {
-  editor.setElevation(Number((event.target as HTMLSelectElement).value))
-}
-
 watch([() => editor.tool, () => placement.request, () => props.active], () => {
   cursor.value = null
   hovered.value = null
@@ -488,6 +486,8 @@ onUnmounted(() => { clearGesture(); observer?.disconnect() })
 .grid-major { stroke: color-mix(in srgb, var(--studio-text) 17%, transparent); }
 .underlay { pointer-events: none; }
 .underlay path { fill: none; stroke: var(--studio-muted); opacity: .55; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.below-reference { pointer-events: none; }
+.below-reference path { fill: none; stroke: var(--studio-accent); opacity: .47; stroke-width: 1.25px; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 .plan-floors path, .plan-items path { fill: color-mix(in srgb, var(--studio-accent) 8%, transparent); stroke: var(--studio-accent-border); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .plan-items path { fill: color-mix(in srgb, var(--studio-accent) 16%, var(--studio-surface)); stroke: var(--studio-accent); }
 .plan-walls path, .plan-openings path, .draft path { fill: none; }
@@ -504,21 +504,25 @@ onUnmounted(() => { clearGesture(); observer?.disconnect() })
 .draft .closed { fill: color-mix(in srgb, var(--draft-color) 10%, transparent); }
 .draft circle { fill: var(--studio-surface); stroke: var(--draft-color); stroke-width: 2px; vector-effect: non-scaling-stroke; }
 .draft text { fill: var(--draft-color); stroke: var(--studio-surface); stroke-width: 3px; paint-order: stroke; font-weight: 650; vector-effect: non-scaling-stroke; }
-.plan-controls, .plan-footer { position: absolute; right: 14px; display: flex; align-items: center; gap: 5px; }
-.plan-controls, .level-control { top: 10px; border: 1px solid var(--studio-border); border-radius: 9px; padding: 3px; background: var(--studio-glass-dense); }
+.plan-top-tools { position: absolute; inset: 10px 14px auto; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px; pointer-events: none; }
+.plan-top-tools > * { pointer-events: auto; }
+.plan-controls, .plan-footer { display: flex; align-items: center; gap: 5px; }
+.plan-controls { margin-left: auto; border: 1px solid var(--studio-border); border-radius: 9px; padding: 3px; background: var(--studio-glass-dense); }
 .plan-controls button, .plan-instructions button { display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: var(--studio-text); cursor: pointer; }
 .plan-controls button { width: 36px; height: 36px; }
 .plan-controls button svg { width: 17px; height: 17px; }
 .plan-controls button:hover, .plan-controls button[aria-pressed='true'], .plan-instructions button:hover { background: var(--studio-hover); color: var(--studio-accent); }
-.plan-controls button:focus-visible, .plan-instructions button:focus-visible, .level-control select:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: -2px; }
-.level-control { position: absolute; left: 14px; display: flex; align-items: center; gap: 6px; padding-left: 8px; font-size: 12px; }
-.level-control select { min-height: 36px; border: 0; border-radius: 5px; padding-inline: 6px; background: var(--studio-surface); color: var(--studio-text); }
-.plan-footer { left: 14px; bottom: 14px; justify-content: space-between; pointer-events: none; }
+.plan-controls button:focus-visible, .plan-instructions button:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: -2px; }
+.plan-footer { position: absolute; left: 14px; right: 14px; bottom: 14px; justify-content: space-between; pointer-events: none; }
 .plan-instructions, .scale-rule { padding: 6px 9px; border-radius: 6px; background: var(--studio-glass-dense); font-size: 12px; }
 .locked-instructions { visibility: hidden; }
 .plan-instructions button { margin-left: 5px; padding: 4px 7px; color: var(--studio-accent); background: var(--studio-hover); pointer-events: auto; }
 .error-text { color: var(--studio-danger); }
 .scale-rule { display: flex; align-items: center; gap: 6px; flex-shrink: 0; white-space: nowrap; }
 .scale-rule span { display: inline-block; height: 6px; border: solid var(--studio-text); border-width: 0 1px 2px; }
-@media (max-width: 760px) { .floor-plan { left: 0; } }
+@media (max-width: 760px) {
+  .floor-plan { left: 0; }
+  .plan-top-tools { justify-content: flex-end; }
+  .plan-controls { margin-left: 0; }
+}
 </style>

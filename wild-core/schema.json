@@ -2996,6 +2996,10 @@
         "material": {
           "type": "string"
         },
+        "bevel": {
+          "type": "number",
+          "minimum": 0
+        },
         "dimensions": {
           "type": "array",
           "minItems": 3,

@@ -1,6 +1,6 @@
 import { createWallCoordinateFrame } from 'wild-core/compiler'
 import { triangulatePolygon } from 'wild-core/primitive'
-import type { ArcCurve, ElevatorComponent, MaterialDef, Vec3, WallParams } from 'wild-core/types'
+import type { ArcCurve, DoorComponent, ElevatorComponent, MaterialDef, OpeningLeaf, Vec3, WallParams } from 'wild-core/types'
 import type { Blueprint, GeometryElement } from '../types/blueprint'
 import type { SceneOperation } from '../types/scenePatch'
 import { createBlockPlacement } from './blockPlacement'
@@ -64,6 +64,80 @@ const SURFACES = {
   rock: { name: '建模_景石', color: [.34, .345, .32], finish: { surfaceFamily: 'mineral', surfacePattern: 'travertine' } },
 } satisfies Record<string, ToolSurface>
 
+const DOOR_PRESETS: Partial<Record<PlanTool, {
+  width: number
+  height: number
+  details: Pick<DoorComponent, 'doorStyle' | 'leafRows' | 'frameWidth' | 'leafDepth'>
+  frame: ToolSurface
+  leaf: ToolSurface
+  panel: ToolSurface
+  hardware: ToolSurface
+}>> = {
+  walnutDoor: {
+    width: .94, height: 2.16, details: { doorStyle: 'single', leafRows: 2, frameWidth: .056, leafDepth: .045 },
+    frame: { name: '建模_深胡桃木门框', color: [.16, .065, .029], finish: { surfaceFamily: 'wood', roughness: .46 } },
+    leaf: { name: '建模_胡桃木门板', color: [.30, .135, .061], finish: { surfaceFamily: 'wood', roughness: .42 } },
+    panel: { name: '建模_拼花胡桃木门芯', color: [.39, .185, .076], finish: { surfaceFamily: 'wood', roughness: .49 } },
+    hardware: { name: '建模_门锁拉丝黄铜', color: [.55, .32, .10], finish: { surfaceFamily: 'metal', surfacePattern: 'brushed', metallic: .76, roughness: .32 } },
+  },
+  oakDoubleDoor: {
+    width: 1.64, height: 2.24, details: { doorStyle: 'double', leafRows: 3, frameWidth: .078, leafDepth: .045 },
+    frame: { name: '建模_暖橡木门框', color: [.36, .19, .078], finish: { surfaceFamily: 'wood', roughness: .51 } },
+    leaf: { name: '建模_浅橡木门板', color: [.58, .34, .15], finish: { surfaceFamily: 'wood', roughness: .47 } },
+    panel: { name: '建模_浅橡木门芯', color: [.71, .47, .24], finish: { surfaceFamily: 'wood', roughness: .51 } },
+    hardware: { name: '建模_门锁深色钢', color: [.105, .113, .12], finish: { surfaceFamily: 'metal', surfacePattern: 'brushed', metallic: .69, roughness: .36 } },
+  },
+}
+
+function buildPanelDoorLeaves(door: DoorComponent, reveal: string, panel: string, hardware: string): OpeningLeaf[] {
+  const count = door.doorStyle === 'double' ? 2 : 1
+  const frame = door.frameWidth ?? .08
+  const width = (door.width - 2 * frame) / count
+  const height = door.height - frame
+  const depth = door.leafDepth ?? .04
+  const rows = door.leafRows ?? 2
+  const rail = .091
+  const stile = .091
+  const bottom = .17
+  const top = .105
+  const panelHeight = (height - bottom - top - rail * (rows - 1)) / rows
+  const panelWidth = width - 2 * stile - .012
+  const box = (dimensions: Vec3, position: Vec3, bevel: number, material?: string): OpeningLeaf['parts'][number] => ({
+    shape: 'box', dimensions, position, bevel, material,
+  })
+  return Array.from({ length: count }, (_, index) => {
+    const parts: OpeningLeaf['parts'] = [
+      box([stile, height - .014, depth], [stile / 2 + .005, height / 2, 0], .006),
+      box([stile, height - .014, depth], [width - stile / 2 - .005, height / 2, 0], .006),
+      box([panelWidth + .005, bottom - .009, depth], [width / 2, bottom / 2 + .004, 0], .006),
+      box([panelWidth + .005, top - .009, depth], [width / 2, height - top / 2 - .004, 0], .006),
+    ]
+    for (let row = 0; row < rows; row++) {
+      const y = bottom + row * (panelHeight + rail)
+      parts.push(
+        box([panelWidth + .006, panelHeight + .008, depth * .47], [width / 2, y + panelHeight / 2, 0], .003, reveal),
+        box([panelWidth - .027, panelHeight - .026, depth * .82], [width / 2, y + panelHeight / 2, 0], .014, panel),
+      )
+      if (row < rows - 1) parts.push(box([panelWidth + .005, rail, depth], [width / 2, y + panelHeight + rail / 2, 0], .006))
+    }
+    const edge = stile / 2 + .005
+    const handleX = index === 0 ? width - edge : edge
+    const handleY = Math.min(1.04, height / 2)
+    const leverDirection = index === 0 ? -1 : 1
+    for (const side of [-1, 1]) {
+      parts.push(
+        box([.046, .182, .012], [handleX, handleY - .036, side * (depth / 2 + .006)], .006, hardware),
+        { shape: 'cylinder', radius: .013, height: .043, segments: 24,
+          position: [handleX, handleY, side * (depth / 2 + .028)], rotation: [Math.PI / 2, 0, 0], material: hardware },
+        box([.115, .022, .028], [handleX + leverDirection * .047, handleY, side * (depth / 2 + .049)], .010, hardware),
+        { shape: 'cylinder', radius: .009, height: .004, segments: 20,
+          position: [handleX, handleY - .076, side * (depth / 2 + .014)], rotation: [Math.PI / 2, 0, 0], material: reveal },
+      )
+    }
+    return { parts }
+  })
+}
+
 export function makeWallToolDraft(tool: PlanTool, point: PlanPoint, wallId: string, height: number | undefined, id: string, context: ToolGeometryContext) {
   const { blueprint, base } = context
   const wall = blueprint.geometry.elements.find(element => element.id === wallId && element.type === 'wall') as unknown as WallParams | undefined
@@ -86,18 +160,31 @@ export function makeWallToolDraft(tool: PlanTool, point: PlanPoint, wallId: stri
     }
     return wallDraft([...surfaceOperations(blueprint, tool === 'niche' ? SURFACES.niche : undefined), add(element)], along, bottom, component.width, component.height)
   }
-  if (tool !== 'door' && tool !== 'window' && tool !== 'bay_window' && tool !== 'sill' && tool !== 'balcony' && tool !== 'canopy') {
+  const doorPreset = DOOR_PRESETS[tool]
+  if (doorPreset && wall.curve) throw new Error('这类门需要无曲线段的直墙')
+  const type = doorPreset ? 'door' : tool === 'sill' ? 'canopy' : tool
+  if (type !== 'door' && type !== 'window' && type !== 'bay_window' && type !== 'balcony' && type !== 'canopy') {
     throw new Error('该构件不支持墙面放置')
   }
-  const type = tool === 'sill' ? 'canopy' : tool
   const { operations } = createBlockPlacement({ kind: 'component', label: type, type, id }, blueprint,
     world(point, height ?? base + (tool === 'sill' ? .9 : tool === 'balcony' ? 1 : Math.min(context.wallHeight - .17, 2.4))), wallId,
-    { useDefaultHeight: height === undefined, levelBase: base })
+    { useDefaultHeight: height === undefined, levelBase: base, width: doorPreset?.width, height: doorPreset?.height })
   const operation = operations[0]
   if (operation?.op !== 'add_component' || !('from' in operation.component) || !('width' in operation.component)) {
     throw new Error('无法生成此墙面构件')
   }
   const component = operation.component
+  if (doorPreset && component.type === 'door') {
+    Object.assign(component, doorPreset.details, {
+      leafDepth: Math.min(doorPreset.details.leafDepth ?? .045, wall.thickness),
+      frameMaterial: doorPreset.frame.name,
+      leafMaterial: doorPreset.leaf.name,
+    })
+    component.leaves = buildPanelDoorLeaves(component, doorPreset.frame.name, doorPreset.panel.name, doorPreset.hardware.name)
+    for (const surface of [doorPreset.frame, doorPreset.leaf, doorPreset.panel, doorPreset.hardware]) {
+      operations.push(...surfaceOperations(blueprint, surface))
+    }
+  }
   if (tool === 'sill' && component.type === 'canopy') {
     const localCenter = component.from[0] + component.width / 2
     component.width = Math.min(component.width, 1.5)

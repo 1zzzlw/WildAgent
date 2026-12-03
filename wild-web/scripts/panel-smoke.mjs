@@ -8,7 +8,7 @@
 // 现场编译，不需要为一条冒烟测试维护第二份构建配置。
 //
 // 用法：node scripts/panel-smoke.mjs
-import { rm, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
@@ -50,12 +50,17 @@ try {
   });
 
   const module = await server.ssrLoadModule(entryUrl);
-  const html = await module.render([{ id: 'double_bed', name: '双人床', source: 'builtin', category: 'furniture', footprint: [1.5, .7, 2.1] }]);
+  const { items } = JSON.parse(await readFile(new URL('../../wild-server/storage/item_catalog/manifest.json', import.meta.url), 'utf8'));
+  const html = await module.render(items);
 
   const expected = [
-    '绘制', '放置', '家具与物品', '墙体、楼板与屋顶', '专业构件与通用形体',
-    '直墙', '地板', '天花板', '双坡屋顶', '飘窗', '檐口', '灯泡', '台灯', '电梯',
+    '绘制', '放置组件', '家具与物品', '墙体', '地板、天花与屋顶', '专业构件与形体',
+    '直墙', '地板', '天花板', '双坡屋顶', '飘窗', '檐口', '灯泡', '台灯', '电梯', '胡桃木单扇门', '橡木双开门',
     '吊扇', '烟囱', '百叶格栅', '双人床', 'building-tools/items/double_bed.webp',
+    'data-item-type="bed"', 'data-item-type="chair"', 'data-item-type="sofa"', 'data-item-type="table"', 'data-item-type="storage"',
+    'building-tools/items/oak_platform_bed.webp', 'building-tools/items/bentwood_chair.webp',
+    'building-tools/items/travertine_dining_table.webp', 'building-tools/items/linen_sectional_sofa.webp',
+    'building-tools/items/opal_globe_table_lamp.webp',
   ];
   const missing = expected.filter(text => !html.includes(text));
   if (missing.length > 0) {
@@ -72,7 +77,7 @@ try {
   const tools = [...html.matchAll(/data-modeling-tool="([^"]+)"/g)].map(match => match[1]);
   const presets = [...html.matchAll(/data-modeling-preset="([^"]+)"/g)].map(match => match[1]);
   const options = [...tools, ...presets];
-  if (tools.length !== 42 || new Set(options).size !== options.length) {
+  if (tools.length !== 44 || new Set(options).size !== options.length) {
     console.error('✗ 建模面板存在重复或缺失的工具入口');
     failures += 1;
   }

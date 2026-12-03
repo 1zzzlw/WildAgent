@@ -6,8 +6,66 @@
 
 from __future__ import annotations
 
+from math import cos, sin
+
 from ..dsl import PI, box, cyl, legs4
 from .registry import item
+
+
+@item(
+    "travertine_dining_table", "洞石椭圆餐桌", "furniture",
+    tags=("餐桌", "桌子", "洞石", "椭圆", "table", "dining"),
+    extra_materials={
+        "travertine": {"baseColor": [0.71, 0.59, 0.43], "surfaceFamily": "mineral", "surfacePattern": "travertine",
+                       "roughness": 0.66, "metallic": 0, "albedo": 1, "lightingCondition": "D65_noon"},
+        "oak_base": {"baseColor": [0.42, 0.23, 0.10], "surfaceFamily": "wood", "roughness": 0.51,
+                     "metallic": 0, "albedo": 1, "lightingCondition": "D65_noon"},
+    },
+)
+def build_travertine_dining_table() -> list[dict]:
+    sections = []
+    for y, inset in ((0.696, 0.014), (0.709, 0), (0.752, 0), (0.76, 0.008)):
+        contour = []
+        for index in range(64):
+            angle = 2 * PI * index / 64
+            contour.append([round((1.10 - inset) * cos(angle), 5), round((0.49 - inset) * sin(angle), 5)])
+        sections.append({"height": y, "profile": {"outer": contour}})
+    parts = [{"id": "stone_top", "type": "solid", "kind": "loft", "sections": sections,
+              "smoothAngle": 0.22, "material": "travertine"}]
+    for support, x in enumerate((-0.48, 0.48)):
+        parts.append(cyl(f"core_{support}", 0.149, 0.698, (x, 0.349, 0), "oak_base", segments=48))
+        for index in range(20):
+            angle = 2 * PI * index / 20
+            parts.append(cyl(f"flute_{support}_{index}", 0.013, 0.678,
+                             (x + 0.147 * cos(angle), 0.349, 0.147 * sin(angle)), "oak_base", segments=12))
+        parts.append(cyl(f"glide_{support}", 0.154, 0.011, (x, 0.0055, 0), "metal", segments=40))
+    return parts
+
+
+@item(
+    "smoked_glass_coffee_table", "烟灰玻璃茶几", "furniture",
+    tags=("茶几", "桌子", "玻璃", "coffee", "table"),
+    extra_materials={
+        "smoked_glass": {"baseColor": [0.44, 0.39, 0.34], "materialClass": "glass", "surfaceFamily": "glass",
+                         "transmission": 0.89, "ior": 1.51, "thickness": 0.017, "roughness": 0.09,
+                         "metallic": 0, "albedo": 1, "lightingCondition": "D65_noon"},
+        "black_steel": {"baseColor": [0.055, 0.062, 0.070], "surfaceFamily": "metal", "roughness": 0.38,
+                        "metallic": 0.53, "albedo": 1, "lightingCondition": "D65_noon"},
+    },
+)
+def build_smoked_glass_coffee_table() -> list[dict]:
+    parts = [
+        box("glass_top", (1.17, 0.018, 0.62), (0, 0.371, 0), "smoked_glass", bevel=0.006),
+        box("lower_shelf", (0.932, 0.031, 0.464), (0, 0.113, 0), "wood", bevel=0.009),
+    ]
+    for side, x in enumerate((-0.487, 0.487)):
+        for rail, y in (("floor", 0.014), ("top", 0.349)):
+            parts.append(box(f"{rail}_rail_{side}", (0.031, 0.028, 0.512), (x, y, 0),
+                             "black_steel", bevel=0.003))
+        for post, z in enumerate((-0.238, 0.238)):
+            parts.append(box(f"post_{side}_{post}", (0.027, 0.323, 0.027), (x, 0.184, z),
+                             "black_steel", bevel=0.004))
+    return parts
 
 
 def _table(

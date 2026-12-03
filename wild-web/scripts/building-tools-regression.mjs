@@ -54,7 +54,20 @@ try {
     assert.doesNotThrow(() => parseBlueprint(JSON.stringify(blueprint)), tool)
     const entity = await reconstructWildEntity(blueprint)
     assert.deepEqual(entity.diagnostics.filter(issue => issue.level === 'error'), [], tool)
-    if (tool === 'opening') {
+    if (tool === 'walnutDoor' || tool === 'oakDoubleDoor') {
+      const door = blueprint.geometry.components[0]
+      const doubleDoor = tool === 'oakDoubleDoor'
+      assert.equal(door.parentWall, 'host-wall')
+      assert.equal(door.doorStyle, doubleDoor ? 'double' : 'single')
+      assert.equal(door.leafRows, doubleDoor ? 3 : 2)
+      assert.ok(blueprint.materials[door.frameMaterial] && blueprint.materials[door.leafMaterial])
+      assert.equal(hit(entity, 'host-wall', [3, 1, 1], [0, 0, -1]), Infinity)
+      assert.equal(door.leaves.length, doubleDoor ? 2 : 1)
+      const leafMeshes = entity.meshes.filter(mesh => mesh.elementId?.startsWith(`${tool}__leaf_`))
+      assert.ok(leafMeshes.some(mesh => mesh.interaction?.kind === 'opening' && mesh.interaction.groupId === tool))
+      assert.ok(leafMeshes.some(mesh => blueprint.materials[mesh.materialRef]?.metallic >= .65))
+      assert.throws(() => makeWallToolDraft(tool, [3, 0], 'host-wall', undefined, 'overlap', context(blueprint)), /重叠/)
+    } else if (tool === 'opening') {
       assert.equal(hit(entity, 'host-wall', [3, 1, 1], [0, 0, -1]), Infinity)
       assert.equal(hit(entity, 'host-wall', [3, mounted.height - .06, 1], [0, 0, -1]), Infinity)
       assert.ok(Number.isFinite(hit(entity, 'host-wall', [3.3, mounted.bottom + mounted.height - .03, 1], [0, 0, -1])))

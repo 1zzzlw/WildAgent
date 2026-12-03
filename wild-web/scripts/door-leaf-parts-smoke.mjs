@@ -33,7 +33,9 @@ try {
       parts:parts.map(m=>({id:m.name,relative:inverse.clone().multiply(m.matrixWorld).toArray()}))};`)
   const closed=await snapshot();assert.equal(closed.parts.length,4)
   await p.screenshot(out+'/03-修复后关闭.png')
-  // 用原生右键入口命中把手，覆盖拾取与组合构件的开合派发。
+  // 编辑视图的空闲右键也必须走拾取和门扇交互。
+  await p.evaluate("presentationTest.render.requestPreset({ type: 'view', value: 'editor' })")
+  await frame()
   const point=await view(`const h=s.sceneGroup.getObjectByName('entrance__leafpart_handle');const v=h.position.clone();h.parent.localToWorld(v);v.project(s.camera);return {x:(v.x*.5+.5)*1280,y:(-.5*v.y+.5)*960};`)
   await p.send('Input.dispatchMouseEvent',{type:'mousePressed',button:'right',buttons:2,clickCount:1,...point})
   await p.send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'right',buttons:0,clickCount:1,...point})

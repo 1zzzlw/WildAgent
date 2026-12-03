@@ -263,3 +263,155 @@ def build_stool() -> list[dict]:
     parts.append(cyl("top", 0.19, 0.06, (0, 0.75, 0), "wood", segments=24))
     parts.append(cyl("ring", 0.16, 0.02, (0, 0.26, 0), "metal", radius_top=0.17, segments=16))
     return parts
+
+
+@item(
+    "bentwood_chair", "曲木餐椅", "furniture",
+    tags=("椅子", "餐椅", "曲木", "胡桃木", "chair", "dining"),
+    extra_materials={
+        "walnut": {"baseColor": [0.35, 0.17, 0.077], "surfaceFamily": "wood",
+                   "roughness": 0.41, "metallic": 0, "albedo": 1, "lightingCondition": "D65_noon"},
+        "ply_edge": {"baseColor": [0.51, 0.30, 0.13], "surfaceFamily": "wood",
+                     "roughness": 0.53, "metallic": 0, "albedo": 1, "lightingCondition": "D65_noon"},
+        "seatcloth": {"baseColor": [0.23, 0.32, 0.25], "materialClass": "fabric", "surfacePattern": "linen",
+                      "roughness": 0.87, "metallic": 0, "albedo": 1, "lightingCondition": "D65_noon", "sheen": 0.28},
+    },
+)
+def build_bentwood_chair() -> list[dict]:
+    """弧形薄木靠背、锥形木腿和略退入座框的亚麻坐垫。"""
+    parts = [
+        box("seat_frame", (0.487, 0.041, 0.46), (0, 0.423, 0), "walnut", bevel=0.018),
+        box("seat_pad", (0.452, 0.054, 0.428), (0, 0.458, 0.005), "seatcloth", bevel=0.025),
+    ]
+    for index, sign in enumerate((-1, 1)):
+        for side, z in (("front", 0.17), ("rear", -0.166)):
+            parts.append(cyl(f"leg_{index}_{side}", 0.014, 0.418, (sign * 0.174, 0.209, z),
+                             "walnut", radius_top=0.024, segments=24))
+        parts.append(
+            box(f"back_upright_{index}", (0.038, 0.335, 0.041), (sign * 0.158, 0.579, -0.206),
+                "walnut", rot=(-0.25, 0, 0), bevel=0.007)
+        )
+
+    # 水平截面保留 18 mm 实厚，越靠上两翼越外展，边缘略向身体方向收拢。
+    sections = []
+    for y, half_width, z, bend, thickness in (
+        (0.672, 0.187, -0.238, 0.027, 0.012),
+        (0.684, 0.204, -0.240, 0.034, 0.020),
+        (0.737, 0.226, -0.253, 0.046, 0.020),
+        (0.791, 0.235, -0.264, 0.051, 0.020),
+        (0.841, 0.230, -0.275, 0.050, 0.020),
+        (0.857, 0.211, -0.277, 0.043, 0.012),
+    ):
+        front = []
+        rear = []
+        for index in range(17):
+            u = (index - 8) / 8
+            x = round(half_width * u, 5)
+            curve = z + bend * u**2
+            front.append([x, round(curve + thickness / 2, 5)])
+            rear.append([x, round(curve - thickness / 2, 5)])
+        sections.append({"height": y, "profile": {"outer": [*front, *reversed(rear)]}})
+    parts.append({"id": "curved_back", "type": "solid", "kind": "loft", "sections": sections,
+                  "smoothAngle": 0.30, "material": "ply_edge"})
+    return parts
+
+
+@item(
+    "cantilever_chair", "悬臂皮面椅", "furniture",
+    tags=("椅子", "悬臂椅", "皮面", "chair", "cantilever"),
+    extra_materials={
+        "steel_tube": {"baseColor": [0.52, 0.57, 0.60], "surfaceFamily": "metal", "surfacePattern": "brushed",
+                       "roughness": 0.26, "metallic": 0.86, "albedo": 1, "lightingCondition": "D65_noon"},
+        "cognac": {"baseColor": [0.43, 0.19, 0.088], "materialClass": "clearcoat", "clearcoat": 0.14,
+                   "clearcoatRoughness": 0.56, "roughness": 0.52, "metallic": 0, "albedo": 1,
+                   "lightingCondition": "D65_noon"},
+        "welt": {"baseColor": [0.24, 0.095, 0.045], "roughness": 0.68, "metallic": 0,
+                 "albedo": 1, "lightingCondition": "D65_noon"},
+    },
+)
+def build_cantilever_chair() -> list[dict]:
+    """两条连续弯钢管从底部支起坐面，皮垫边缘露出细滚边。"""
+    parts = []
+    path_yz = [
+        (0.022, -0.225), (0.022, 0.158), (0.028, 0.188), (0.046, 0.211),
+        (0.074, 0.225), (0.102, 0.229), (0.342, 0.208), (0.385, 0.196),
+        (0.405, 0.174), (0.414, 0.142), (0.414, -0.163),
+        (0.426, -0.196), (0.451, -0.215), (0.484, -0.223), (0.830, -0.275),
+    ]
+    for index, x in enumerate((-0.217, 0.217)):
+        parts.append(sweep(f"cantilever_{index}", ring_profile(0.014, 24),
+                           [(x, y, z) for y, z in path_yz], "steel_tube"))
+        for end, z in (("front", 0.147), ("rear", -0.187)):
+            parts.append(box(f"glide_{index}_{end}", (0.033, 0.012, 0.038), (x, 0.006, z), "screen", bevel=0.004))
+    parts.extend([
+        box("seat_welt", (0.470, 0.029, 0.432), (0, 0.432, -0.005), "welt", bevel=0.013),
+        box("seat_pad", (0.468, 0.064, 0.430), (0, 0.458, -0.005), "cognac", bevel=0.030),
+        box("back_welt", (0.475, 0.317, 0.047), (0, 0.709, -0.239), "welt", rot=(-0.15, 0, 0), bevel=0.021),
+        box("back_pad", (0.469, 0.311, 0.072), (0, 0.712, -0.214), "cognac", rot=(-0.15, 0, 0), bevel=0.034),
+    ])
+    return parts
+
+
+@item(
+    "linen_sectional_sofa", "亚麻转角沙发", "furniture",
+    tags=("沙发", "转角沙发", "贵妃位", "亚麻", "sofa", "sectional"),
+    extra_materials={
+        "linen_body": {"baseColor": [0.56, 0.47, 0.36], "materialClass": "fabric", "surfacePattern": "linen",
+                       "roughness": 0.87, "metallic": 0, "albedo": 1, "lightingCondition": "D65_noon", "sheen": 0.31},
+        "linen_seat": {"baseColor": [0.72, 0.64, 0.52], "materialClass": "fabric", "surfacePattern": "linen",
+                       "roughness": 0.89, "metallic": 0, "albedo": 1, "lightingCondition": "D65_noon", "sheen": 0.29},
+        "olive_pillow": {"baseColor": [0.28, 0.32, 0.17], "materialClass": "fabric", "surfacePattern": "linen",
+                         "roughness": 0.88, "metallic": 0, "albedo": 1, "lightingCondition": "D65_noon", "sheen": 0.25},
+    },
+)
+def build_linen_sectional_sofa() -> list[dict]:
+    parts = []
+    seat_center_z = -0.361
+    for index, (x, depth) in enumerate(((-0.87, 0.98), (0, 0.98), (0.87, 1.73))):
+        center_z = seat_center_z + (depth - 0.98) / 2
+        parts.extend([
+            box(f"plinth_{index}", (0.756, 0.071, depth - 0.15), (x, 0.0355, center_z), "wood", bevel=0.013),
+            box(f"base_{index}", (0.865, 0.24, depth), (x, 0.185, center_z), "linen_body", bevel=0.056),
+            box(f"seat_{index}", (0.85, 0.14, depth - 0.14), (x, 0.374, center_z + 0.049),
+                "linen_seat", bevel=0.062),
+            box(f"back_{index}", (0.862, 0.57, 0.175), (x, 0.531, seat_center_z - 0.408), "linen_body",
+                rot=(-0.08, 0, 0), bevel=0.065),
+            box(f"back_pad_{index}", (0.83, 0.415, 0.161), (x, 0.607, seat_center_z - 0.27), "linen_seat",
+                rot=(-0.17, 0, 0), bevel=0.073),
+        ])
+    for index, x in enumerate((-1.278, 1.278)):
+        parts.append(box(f"arm_{index}", (0.205, 0.38, 0.86), (x, 0.423, seat_center_z - 0.047), "linen_body", bevel=0.069))
+    parts.append(box("pillow", (0.385, 0.38, 0.132), (-0.98, 0.622, seat_center_z - 0.159),
+                     "olive_pillow", rot=(-0.23, -0.18, 0.17), bevel=0.062))
+    return parts
+
+
+@item(
+    "leather_frame_sofa", "木框皮面沙发", "furniture",
+    tags=("沙发", "双人沙发", "胡桃木", "皮面", "sofa"),
+    extra_materials={
+        "walnut_frame": {"baseColor": [0.25, 0.12, 0.056], "surfaceFamily": "wood", "roughness": 0.43,
+                         "metallic": 0, "albedo": 1, "lightingCondition": "D65_noon"},
+        "saddle": {"baseColor": [0.43, 0.216, 0.108], "materialClass": "clearcoat", "clearcoat": 0.13,
+                   "clearcoatRoughness": 0.52, "roughness": 0.54, "metallic": 0, "albedo": 1, "lightingCondition": "D65_noon"},
+        "welt": {"baseColor": [0.21, 0.087, 0.040], "roughness": 0.63, "metallic": 0, "albedo": 1,
+                 "lightingCondition": "D65_noon"},
+    },
+)
+def build_leather_frame_sofa() -> list[dict]:
+    parts = [
+        box("deck", (1.78, 0.068, 0.745), (0, 0.291, 0.005), "walnut_frame", bevel=0.012),
+        box("back_crossrail", (1.80, 0.094, 0.059), (0, 0.629, -0.336), "walnut_frame", bevel=0.012),
+    ]
+    for index, sign in enumerate((-1, 1)):
+        for end, z in (("front", 0.30), ("rear", -0.344)):
+            parts.append(box(f"leg_{index}_{end}", (0.063, 0.57, 0.063), (sign * 0.883, 0.285, z),
+                             "walnut_frame", bevel=0.008))
+        parts.extend([
+            box(f"arm_{index}", (0.106, 0.062, 0.792), (sign * 0.883, 0.572, -0.017), "walnut_frame", bevel=0.023),
+            box(f"seat_seam_{index}", (0.817, 0.023, 0.651), (sign * 0.416, 0.346, 0.034), "welt", bevel=0.011),
+            box(f"seat_{index}", (0.818, 0.142, 0.65), (sign * 0.416, 0.406, 0.035), "saddle", bevel=0.064),
+            box(f"back_{index}", (0.818, 0.412, 0.155), (sign * 0.416, 0.601, -0.263), "saddle",
+                rot=(-0.16, 0, 0), bevel=0.065),
+        ])
+    return parts

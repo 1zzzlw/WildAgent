@@ -94,8 +94,11 @@ export function getFloorPlanLevels(blueprint: Blueprint): PlanLevel[] {
   }
 
   const storeys: number[] = []
-  addDistinctElevations(storeys, structuralBases.length ? structuralBases : [...otherBases, ...slabTops])
+  const declared = blueprint.editor?.levelElevations
+  if (Array.isArray(declared)) addDistinctElevations(storeys, declared.filter(Number.isFinite))
+  addDistinctElevations(storeys, structuralBases.length || storeys.length ? structuralBases : [...otherBases, ...slabTops])
   if (!storeys.length) storeys.push(0)
+  storeys.sort((a, b) => a - b)
   const allLevels = [...storeys]
   addDistinctElevations(allLevels, slabTops)
   addDistinctElevations(allLevels, otherBases)
@@ -107,6 +110,39 @@ export function getFloorPlanLevels(blueprint: Blueprint): PlanLevel[] {
     const label = index === -1 ? `${elevation.toFixed(2)} m` : `${storeyName} · ${elevation.toFixed(2)} m`
     return { elevation, label, storey: index !== -1 }
   })
+}
+
+export function createPlanLevelElevations(blueprint: Blueprint, elevation: number): number[] {
+  if (!Number.isFinite(elevation)) throw new Error('请输入有效的楼层标高')
+  const y = Number(elevation.toFixed(4))
+  const storeys = getFloorPlanLevels(blueprint).filter(level => level.storey).map(level => level.elevation)
+  if (storeys.some(level => Math.abs(level - y) <= LEVEL_TOLERANCE + 1e-8)) {
+    throw new Error('该标高与已有楼层重合，请切换到已有楼层或输入其他标高')
+  }
+  return [...storeys, y].sort((a, b) => a - b)
+}
+
+export function suggestNextPlanElevation(blueprint: Blueprint, wallHeight: number): number {
+  const storeys = getFloorPlanLevels(blueprint).filter(level => level.storey)
+  const top = storeys.at(-1)?.elevation ?? 0
+  const lower = storeys.at(-2)?.elevation
+  const wallHeights: number[] = []
+  const slabTops: number[] = []
+  for (const element of blueprint.geometry.elements) {
+    if (element.type === 'wall' && isVec3(element.from) && isVec3(element.to)) {
+      const bottom = Math.min(element.from[1], element.to[1])
+      const height = Math.abs(element.from[1] - element.to[1])
+      if (Math.abs(bottom - top) <= LEVEL_TOLERANCE && height >= STOREY_WALL_HEIGHT) wallHeights.push(height)
+    } else if (element.type === 'floor' && isVec3(element.from)) {
+      slabTops.push(floorTop(element, element.from[1]))
+    }
+  }
+  wallHeights.sort((a, b) => a - b)
+  const rise = wallHeights[Math.floor((wallHeights.length - 1) / 2)]
+    ?? (lower !== undefined && top - lower >= STOREY_WALL_HEIGHT ? top - lower : wallHeight)
+  const target = top + (Number.isFinite(rise) && rise >= STOREY_WALL_HEIGHT ? rise : 2.8)
+  const slab = closestLevel(slabTops.map(elevation => ({ elevation, label: '', storey: false })), target)
+  return Number((slab?.elevation ?? target).toFixed(4))
 }
 
 function floorTop(element: GeometryElement, bottom: number): number {

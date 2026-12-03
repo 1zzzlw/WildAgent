@@ -35,6 +35,8 @@ def box(
     at: Sequence[float] = (0, 0, 0),
     material: str = "default",
     rot: Sequence[float] | None = None,
+    *,
+    bevel: float = 0,
 ) -> dict:
     """长方体。`size` = (宽 X, 高 Y, 深 Z)，`at` 是**几何中心**。"""
 
@@ -50,6 +52,8 @@ def box(
     rotation = _rot(rot)
     if rotation:
         element["rotation"] = rotation
+    if bevel > 0:
+        element["bevel"] = bevel
     return element
 
 
@@ -251,7 +255,12 @@ def bbox_of(parts: Sequence[dict]) -> tuple[list[float], list[float]]:
                 height = float(part.get("height") or 0)
             elif shape == "profile_sweep":
                 for point in part.get("path") or []:
-                    push(point)
+                    push_local(point, center, rotation, scale)
+                continue
+            elif shape == "surface":
+                for row in part["controlGrid"]:
+                    for point in row:
+                        push_local(point, center, rotation, scale)
                 continue
             else:
                 continue

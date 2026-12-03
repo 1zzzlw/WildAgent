@@ -223,6 +223,7 @@ function rewriteItemPart(
   const sourceId = part.id
   part.id = ids.get(sourceId) || sourceId
   rewriteReferences(part as Record<string, unknown>, ids, materials)
+  if (part.type === 'solid' && part.kind === 'boolean') return part
   const positioned = part as GeometryElement & { position?: Vec3; path?: Vec3[] }
   if (yaw) {
     const localRotation = new Euler(...(isVec3(part.rotation) ? part.rotation : [0, 0, 0] as Vec3))
@@ -230,10 +231,11 @@ function rewriteItemPart(
     part.rotation = [rotation.x, rotation.y, rotation.z]
   }
   const translate = (point: Vec3) => add(yaw ? new Vector3(...point).applyQuaternion(yaw).toArray() : point, offset)
-  if (isVec3(positioned.position)) {
-    positioned.position = translate(positioned.position)
-  } else if (Array.isArray(positioned.path) && positioned.path.every(isVec3)) {
+  if (positioned.type === 'primitive' && !isVec3(positioned.position)
+    && Array.isArray(positioned.path) && positioned.path.every(isVec3)) {
     positioned.path = positioned.path.map(translate)
+  } else {
+    positioned.position = translate(isVec3(positioned.position) ? positioned.position : [0, 0, 0])
   }
   return positioned
 }

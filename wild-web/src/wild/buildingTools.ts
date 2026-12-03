@@ -11,6 +11,8 @@ export const BUILDING_TOOLS = {
   floor: { label: '地板', mode: 'polygon', instruction: '沿地板轮廓点击' },
   exterior: { label: '外部区域', mode: 'polygon', instruction: '沿室外铺地区域点击' },
   door: { label: '门', mode: 'wall', instruction: '点击墙体放置门' },
+  walnutDoor: { label: '胡桃木单扇门', mode: 'wall', instruction: '点击墙体放置胡桃木单扇门' },
+  oakDoubleDoor: { label: '橡木双开门', mode: 'wall', instruction: '点击墙体放置橡木双开门' },
   window: { label: '窗', mode: 'wall', instruction: '点击墙体放置窗' },
   bay_window: { label: '飘窗', mode: 'wall', instruction: '点击墙体放置外凸窗' },
   opening: { label: '门窗洞', mode: 'wall', instruction: '点击直墙生成贯通拱形洞口' },
@@ -54,11 +56,13 @@ export function buildingTool(tool: PlanTool): ToolDefinition {
 }
 
 export const BUILDING_TOOL_GROUPS: { section: 'draw' | 'place'; title: string; tools: readonly PlanTool[]; collapsed?: boolean }[] = [
-  { section: 'draw', title: '墙体、楼板与屋顶', tools: ['select', 'wall', 'rectangle', 'arc', 'polygonWall', 'floor', 'ceiling', 'slabHole', 'roof'] },
+  { section: 'draw', title: '墙体', tools: ['select', 'wall', 'rectangle', 'arc', 'polygonWall'] },
+  { section: 'draw', title: '地板、天花与屋顶', tools: ['floor', 'ceiling', 'slabHole', 'roof'] },
   { section: 'draw', title: '梁、楼梯与栏杆', tools: ['beam', 'stair', 'railing', 'fence', 'ramp'], collapsed: true },
   { section: 'draw', title: '室外铺地与绿化', tools: ['exterior', 'terrace', 'lawn', 'planting', 'hedge'], collapsed: true },
   { section: 'draw', title: '管线', tools: ['duct', 'pipe', 'lineset', 'liquidLine'], collapsed: true },
-  { section: 'place', title: '门窗与贴墙构件', tools: ['door', 'window', 'bay_window', 'opening', 'sill', 'niche', 'balcony', 'canopy'] },
+  { section: 'place', title: '门', tools: ['door', 'walnutDoor', 'oakDoubleDoor'] },
+  { section: 'place', title: '窗与贴墙构件', tools: ['window', 'bay_window', 'opening', 'sill', 'niche', 'balcony', 'canopy'] },
   { section: 'place', title: '结构、机电与景观', tools: ['column', 'post', 'elevator', 'chimney', 'pipeCover', 'register', 'hvac', 'tree', 'rock'], collapsed: true },
   { section: 'place', title: '置物架与地柜', tools: ['shelf', 'cabinet'], collapsed: true },
 ]
