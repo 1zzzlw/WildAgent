@@ -20,7 +20,7 @@
       <button v-if="auth.canEdit" aria-label="新建场景" title="新建场景" :disabled="busy" @click="newScene"><el-icon>
           <DocumentAdd />
         </el-icon><span>新建</span></button>
-      <button v-if="auth.canEdit" aria-label="打开 WILD" title="导入 WILD 到本地草稿" :disabled="busy" @click="fileInput?.click()"><el-icon>
+      <button v-if="auth.canEdit" aria-label="打开 WILD" title="导入 WILD 并保存到服务器" :disabled="busy" @click="fileInput?.click()"><el-icon>
           <FolderOpened />
         </el-icon><span>打开</span></button>
       <button v-if="editor.view === '2d' && auth.canEdit" type="button" aria-label="导入平面图" title="导入 DXF 平面图" :disabled="busy || !scene.canModifyManually" @click="showPlanImport = true">

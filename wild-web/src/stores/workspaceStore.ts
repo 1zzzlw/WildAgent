@@ -241,7 +241,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   async function importFile(file: File): Promise<boolean> {
-    if (!useAuthStore().canEdit) return false
+    const auth = useAuthStore()
+    if (!auth.canEdit) return false
+    const accountId = auth.user?.id
     if (isImporting.value || isSaving.value || useSceneStore().isCommitting) return false
     cacheActiveDraft()
     cancelSessionLoad()
@@ -288,9 +290,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
               key: item.filename, label: `${item.filename}${item.locked ? '（已锁定）' : ''}`,
               value: item.filename, disabled: item.locked,
             }))) : null,
-            candidates.length ? h('p', { style: { marginTop: '12px', fontSize: '12px' } }, mode.value === 'replace'
-              ? '导入将替换此会话的本地草稿。点击保存后，更新服务器蓝图。'
-              : available ? '另存会创建一份新蓝图，原蓝图保持不变。' : '已有蓝图均已锁定，可以另存为新会话。') : null,
+            h('p', { style: { marginTop: '12px', fontSize: '12px' } }, mode.value === 'replace'
+              ? '确认后将覆盖服务器上的这份蓝图。'
+              : '确认后将保存为服务器上的新蓝图。'),
             h('label', { style: { display: 'grid', gap: '6px', marginTop: '14px' } }, [
               '建筑分类',
               h('select', {
@@ -308,7 +310,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
             ]),
           ]),
           showCancelButton: true,
-          confirmButtonText: '确认导入',
+          confirmButtonText: '导入并保存',
           cancelButtonText: '取消',
           closeOnClickModal: false,
         })
@@ -323,6 +325,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         if (!existing) throw new Error('无法读取待覆盖蓝图，原蓝图保持不变，请稍后重试')
         baseRevision = existing.editor?.revision ?? 1
       }
+      if (auth.user?.id !== accountId) return false
       const sessionId = target?.session_id || agent.createSession(blueprint.meta.name)
       const originalCreatedAt = agent.sessions.find(item => item.session_id === sessionId)?.created_at
       // 先绑定原会话和文件路径，保存及后续编辑都覆盖同一条数据库记录。
@@ -343,8 +346,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         imported.dirty = true
       }
       await loading
-      if (scene.document !== imported || agent.currentSessionId !== sessionId) return false
+      if (scene.document !== imported || agent.currentSessionId !== sessionId || auth.user?.id !== accountId) return false
       cacheActiveDraft()
+      const saved = await saveScene()
       if (target) {
         const [messages, turns] = await Promise.all([
           agentBridge.fetchSessionMessages(sessionId), agentBridge.fetchSessionTurns(sessionId),
@@ -352,7 +356,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         if (messages) agent.mergeMessagesForSession(sessionId, messages)
         if (turns) agent.mergeTurnsForSession(sessionId, turns)
       }
-      return true
+      return saved
     } catch (error) {
       ElMessage.error(`导入失败：${error instanceof Error ? error.message : String(error)}`)
       return false
