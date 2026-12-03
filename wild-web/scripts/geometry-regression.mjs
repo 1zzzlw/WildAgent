@@ -13,6 +13,23 @@ try {
   const { validateBlueprintSchema } = await server.ssrLoadModule('../wild-core/src/primitive/schema-validator.ts')
   const { parseBlueprint, reconstructEntity } = await server.ssrLoadModule('../wild-core/src/primitive/index.ts')
   const { compileBlueprintComponents } = await server.ssrLoadModule('../wild-core/src/compiler/index.ts')
+  const schemaCase = (elements, components = []) => ({
+    meta: { version: '1.1', type: 'building', name: 'Schema 联合校验' },
+    geometry: { elements, components },
+  })
+  const solid = { type: 'solid', id: 'cone', kind: 'cone', height: 1, radius: 0.5 }
+  const floor = { type: 'floor', id: 'slab', from: [0, 0, 0], to: [2, 0, 2], thickness: 0.2 }
+  assert.deepEqual(validateBlueprintSchema(schemaCase([solid, floor], [{ type: 'video_screen', id: 'screen' }])), [])
+  for (const invalid of [
+    schemaCase([{ ...solid, kind: 'unknown' }]),
+    schemaCase([{ ...solid, radius: undefined }]),
+    schemaCase([{ ...solid, type: 'unknown' }]),
+    schemaCase([{ ...floor, radius: 1 }]), // 未指定 shape，矩形和圆形分支同时命中。
+    schemaCase([], [{ type: 'door', id: 'missing-door-fields' }]),
+  ]) {
+    assert.match(validateBlueprintSchema(JSON.parse(JSON.stringify(invalid))).join(' '), /必须且只能匹配一种结构/)
+  }
+  results.push('strict geometry and solid tags, nested oneOf overlap, recipe fallback')
   const closedVolume = mesh => {
     const edges = new Map()
     let volume = 0

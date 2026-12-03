@@ -28,6 +28,8 @@ import { useUIStore } from '../../stores/uiStore'
 import { FlightCamera } from '../../renderer/flightCamera'
 import { useWorldPackageStore } from '../../stores/worldPackageStore'
 import { useRenderPanelStore } from '../../stores/renderPanelStore'
+import { performanceSession, recordAssembly } from '../../renderer/performanceSession'
+import { createThreeFrameProfiler } from '../../renderer/threeFrameProfiler'
 import { useAuthStore } from '../../stores/authStore'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -206,6 +208,8 @@ const fixtureLighting = new FixtureLightingRuntime()
 let waterReflection: WaterReflectionRuntime | null = null
 let renderSubmitMs = 0
 let continuousFrame = false
+let frameProfiler: ReturnType<typeof createThreeFrameProfiler> | undefined
+let lastStatsPublishAt = 0
 // 后期资源的构造/尺寸/采样数/释放由引擎运行时持有。
 let composer: EffectComposer | null = null
 let bloomPass: UnrealBloomPass | null = null
@@ -273,7 +277,7 @@ let trailingShadowDirtyTimer: ReturnType<typeof setTimeout> | null = null
 const SHADOW_DECAL_LUMA_RATIO = 0.162
 
 onMounted(() => {
-  document.addEventListener('visibilitychange', markNeedsRender)
+  document.addEventListener('visibilitychange', onRenderVisibilityChange)
   unsubscribeWorldLook = worldLookRuntime.subscribe(() => {
     // WILD 光影 profile 切换是离散动作，环境贴图必须立即重建。
     applyTimePreset(true)
@@ -317,7 +321,8 @@ onDeactivated(() => {
 })
 watch(() => props.active, active => active ? resumeViewport() : suspendViewport(), { flush: 'post' })
 onUnmounted(() => {
-  document.removeEventListener('visibilitychange', markNeedsRender)
+  document.removeEventListener('visibilitychange', onRenderVisibilityChange)
+  if (frameProfiler) renderPanel.performanceFrame = null
   unsubscribeWorldLook?.()
   unsubscribeWorldLook = null
   unsubscribeWorldEnvironment?.()
@@ -328,6 +333,15 @@ onUnmounted(() => {
   unsubscribeWorldEffects = null
   cleanup()
 })
+
+watch([performanceSession, () => sceneStore.document?.id, () => sceneStore.reconstructed], ([session]) => {
+  frameProfiler = session ? createThreeFrameProfiler() : undefined
+  renderPanel.performanceFrame = null
+  if (session) {
+    lastStatsPublishAt = -Infinity
+    if (!sceneStore.isReconstructing) markNeedsRender()
+  }
+}, { immediate: true })
 
 watch([
   () => sceneStore.reconstructed,
@@ -878,6 +892,7 @@ function suspendViewport() {
   if (animationFrameId !== null) cancelAnimationFrame(animationFrameId)
   animationFrameId = null
   continuousFrame = false
+  frameProfiler?.pause()
   weatherClock.stop()
   rotation?.finish()
 }
@@ -893,7 +908,12 @@ function scheduleRenderFrame() {
   animationFrameId = requestAnimationFrame(renderFrame)
 }
 
-function renderFrame() {
+function onRenderVisibilityChange() {
+  frameProfiler?.pause()
+  markNeedsRender()
+}
+
+function renderFrame(timestamp: number) {
   animationFrameId = null
   if (!renderLoopActive || document.hidden) return
   const delta = weatherClock.getDelta()
@@ -958,13 +978,23 @@ function renderFrame() {
       renderer.shadowMap.needsUpdate = true
       postProcessing?.reflections.invalidate()
     }
+    const workBeforeDraw = frameProfiler && {
+      water: waterReflection?.captureCount ?? 0,
+      mirrors: postProcessing?.reflections.captureCount ?? 0,
+      shadowPending: renderer.shadowMap.enabled && renderer.shadowMap.needsUpdate,
+    }
     waterReflection?.update(camera, false, visibleWaterLevel)
     if (postProcessing) postProcessing.render()
     else renderer.render(scene, camera)
     renderSubmitMs = performance.now() - renderStarted
     needsRender = false
-    publishRenderStats()
-  }
+    if (workBeforeDraw) frameProfiler?.record(timestamp, continuousFrame, {
+      waterCaptures: (waterReflection?.captureCount ?? 0) - workBeforeDraw.water,
+      mirrorCaptures: (postProcessing?.reflections.captureCount ?? 0) - workBeforeDraw.mirrors,
+      shadowRefreshed: workBeforeDraw.shadowPending && !renderer.shadowMap.needsUpdate,
+    })
+    publishRenderStats(renderer)
+  } else frameProfiler?.pause()
   continuousFrame = entranceAnimating || rotating || previewAnimating || mechanismAnimating || behaviorAnimating || characterRoaming?.needsFrame === true
     || flightCamera?.moving || controlsAnimating || weatherAnimating || effectsAnimating || needsRender
   if (continuousFrame) {
@@ -1044,7 +1074,20 @@ function updateScene() {
     return
   }
 
+  const profileSession = performanceSession.value
+  const assemblyStarted = profileSession ? performance.now() : 0
   worldRuntime?.updateInstance('editor:active-blueprint', entity)
+  if (profileSession && worldRuntime) {
+    const durationMs = performance.now() - assemblyStarted
+    const materials = new Set<THREE.Material>()
+    let batches = 0
+    for (const object of sceneGroup.children) {
+      if (!(object instanceof THREE.Mesh)) continue
+      batches++
+      for (const material of Array.isArray(object.material) ? object.material : [object.material]) materials.add(material)
+    }
+    recordAssembly(entity, profileSession, { durationMs, batches, materials: materials.size })
+  }
   fixtureLighting.setRoot(sceneGroup)
   waterReflection?.setRoot(sceneGroup)
   postProcessing?.reflections.setRoot(sceneGroup)
@@ -2272,14 +2315,22 @@ function updateGroundGrid(width = 0, depth = 0) {
   ensureGridVisible()
 }
 
-let lastStatsPublishAt = 0
 const STATS_PUBLISH_INTERVAL_MS = 500
 
 /** 渲染统计节流回写面板（~2Hz）：draw calls / 三角面只在真实渲染后有意义。 */
-function publishRenderStats() {
+function publishRenderStats(frameRenderer?: THREE.WebGLRenderer) {
   const now = performance.now()
   if (now - lastStatsPublishAt < STATS_PUBLISH_INTERVAL_MS) return
   lastStatsPublishAt = now
+  if (frameRenderer && frameProfiler) {
+    const targetPixelRatio = Math.min(window.devicePixelRatio || 1, QUALITY_PRESETS[qualityLevel.value].pixelRatio)
+    const shadowTarget = directionalLight?.shadow.map
+    renderPanel.performanceFrame = {
+      ...frameProfiler.snapshot(frameRenderer, targetPixelRatio),
+      postProcessing: postProcessing?.getPerformanceDetails() ?? null,
+      shadowTarget: shadowTarget ? { width: shadowTarget.width, height: shadowTarget.height } : null,
+    }
+  }
   const info = renderer?.info
   const pixelRatio = renderer?.getPixelRatio() || 1
   const bufferWidth = renderer?.domElement.width ?? 0

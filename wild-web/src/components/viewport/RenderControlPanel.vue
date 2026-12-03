@@ -67,6 +67,10 @@
         </div>
       </div>
 
+      <div class="rc-section">
+        <RenderPerformancePanel />
+      </div>
+
       <!-- 显示开关 -->
       <div class="rc-section">
         <div class="rc-section-title">显示</div>
@@ -126,6 +130,7 @@ import { computed } from 'vue'
 import { useRenderPanelStore } from '../../stores/renderPanelStore'
 import { useAuthStore } from '../../stores/authStore'
 import { useWorldPackageStore } from '../../stores/worldPackageStore'
+import RenderPerformancePanel from './RenderPerformancePanel.vue'
 
 /**
  * 渲染控制面板（毛玻璃、可收起）。

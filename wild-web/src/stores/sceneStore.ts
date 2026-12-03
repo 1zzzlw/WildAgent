@@ -30,6 +30,7 @@ import { useSelectionStore } from './selectionStore'
 import { buildGeometryRelationIndex } from 'wild-core/relationships'
 import { cancelPendingReconstruction, clearReconstructionCache, reconstructScene } from '../renderer/reconstructionClient'
 import { clearTextureLoadRecords } from '../renderer/textureLoadMonitor'
+import { getBlueprintTransfer, performanceSession, recordBlueprintTransfer } from '../renderer/performanceSession'
 import { useAuthStore } from './authStore'
 import { useAgentStore } from './agentStore'
 import { ElMessage } from 'element-plus'
@@ -92,6 +93,9 @@ export const useSceneStore = defineStore('scene', () => {
   async function loadBlueprint(bp: Blueprint, name?: string, revision?: number, persisted = true): Promise<boolean> {
     cancelReconstruction()
     const normalizedBlueprint = upgradePlacedCatalogMirrors(normalizeBlueprintInput(bp) as Blueprint)
+    const session = performanceSession.value
+    const transfer = session && getBlueprintTransfer(bp)
+    if (session && transfer) recordBlueprintTransfer(normalizedBlueprint, session, transfer)
     const sceneName = compactSceneName(normalizedBlueprint.meta?.name || name || '未命名建筑')
     normalizedBlueprint.meta = { ...normalizedBlueprint.meta, name: sceneName }
     const editorRevision = typeof normalizedBlueprint.editor?.revision === 'number'
@@ -211,14 +215,14 @@ export const useSceneStore = defineStore('scene', () => {
     }
   }
 
-  async function reconstruct(): Promise<boolean> {
+  async function reconstruct(bypassCache = false): Promise<boolean> {
     if (!document.value) return false
 
     const requestId = ++reconstructionRequest
     clearTextureLoadRecords()
     isReconstructing.value = true
     try {
-      const entity = await reconstructScene(toRaw(document.value.blueprint))
+      const entity = await reconstructScene(toRaw(document.value.blueprint), bypassCache)
       if (requestId !== reconstructionRequest) return false
       reconstructed.value = entity
       validationIssues.value = [...(entity.validationIssues || [])]

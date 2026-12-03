@@ -4,12 +4,15 @@ import type { Blueprint } from '../types/blueprint'
 import { reconstructWildEntity } from '../renderer/wildCoreAdapter'
 import { meshSignature } from '../renderer/meshSignature'
 import { ElementGeometryCache } from 'wild-core/primitive'
+import { createCompileProfiler } from 'wild-core/profiler'
+import type { ReconstructionProfile } from '../renderer/performanceSession'
 
 const geometryCache = new ElementGeometryCache()
 
 interface ReconstructionRequest {
   requestId: number
   blueprintJson: string
+  profile?: boolean
 }
 
 self.addEventListener('message', async (event: MessageEvent<ReconstructionRequest | { type: 'clear-cache' }>) => {
@@ -17,14 +20,24 @@ self.addEventListener('message', async (event: MessageEvent<ReconstructionReques
     geometryCache.clear()
     return
   }
-  const { requestId, blueprintJson } = event.data
+  const { requestId, blueprintJson, profile } = event.data
   try {
+    const profiler = profile ? createCompileProfiler() : undefined
+    const stopParsing = profiler?.observer.start('parse.validate')
     const blueprint = JSON.parse(blueprintJson) as Blueprint
-    const entity = await reconstructWildEntity(blueprint, geometryCache)
+    stopParsing?.()
+    const entity = await reconstructWildEntity(blueprint, geometryCache, profiler?.observer)
+    const compile = profiler?.finish(entity)
     // 几何不变的复用键需要逐个扫描顶点；在传输前计算，避免阻塞视口主线程。
     for (const mesh of entity.meshes) mesh.renderSignature = meshSignature(mesh)
     const transfers = collectTransferables(entity)
-    self.postMessage({ requestId, entity }, { transfer: transfers })
+    const performance: ReconstructionProfile | undefined = compile ? {
+      mode: 'worker',
+      compile,
+      workerInputBytes: new TextEncoder().encode(blueprintJson).byteLength,
+      workerOutputBytes: transfers.reduce((total, buffer) => total + buffer.byteLength, 0),
+    } : undefined
+    self.postMessage({ requestId, entity, performance }, { transfer: transfers })
   } catch (error) {
     self.postMessage({
       requestId,

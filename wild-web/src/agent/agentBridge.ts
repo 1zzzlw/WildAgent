@@ -45,6 +45,7 @@ import { ElMessage } from 'element-plus'
 import { compactSceneName, useSceneStore } from '../stores/sceneStore'
 import { useSelectionStore } from '../stores/selectionStore'
 import { useAuthStore } from '../stores/authStore'
+import { performanceSession, readHttpTransfer, recordBlueprintTransfer } from '../renderer/performanceSession'
 import { usePresenceStore } from '../extensions/presence/store'
 import { trackSessionActivity } from '../extensions/presence/activity'
 import { PRESENCE_VISITOR_NAME_CHANGED_EVENT } from '../extensions/presence/types'
@@ -1033,6 +1034,7 @@ export class AgentBridge {
 
   /** 从后端加载会话对应的蓝图 */
   async loadSessionBlueprint(sessionId: string, signal?: AbortSignal, filename?: string): Promise<Record<string, unknown> | null> {
+    const profileSession = performanceSession.value
     try {
       const baseUrl = this.httpBaseUrl
       const account = useAuthStore().user?.id || 'guest'
@@ -1058,7 +1060,9 @@ export class AgentBridge {
       const cacheKey = `${baseUrl}/${relPath}`
       const cached = this.blueprintCache.get(cacheKey)
       const path = relPath.split('/').map(encodeURIComponent).join('/')
-      const response = await fetch(`${baseUrl}/api/scenes/${path}`, {
+      const url = `${baseUrl}/api/scenes/${path}`
+      const startedAt = profileSession ? performance.now() : 0
+      const response = await fetch(url, {
         cache: 'no-store', signal,
         headers: cached ? { 'If-None-Match': cached.etag } : undefined,
       })
@@ -1066,7 +1070,14 @@ export class AgentBridge {
       if (response.status === 304 && cached) {
         this.blueprintCache.delete(cacheKey)
         this.blueprintCache.set(cacheKey, cached)
-        return JSON.parse(cached.text)
+        const blueprint = JSON.parse(cached.text)
+        if (profileSession && profileSession === performanceSession.value && blueprint && typeof blueprint === 'object') {
+          recordBlueprintTransfer(blueprint, profileSession, {
+            ...readHttpTransfer(url, response, startedAt),
+            rawBytes: new TextEncoder().encode(cached.text).byteLength,
+          })
+        }
+        return blueprint
       }
       if (!response.ok) {
         if ([401, 403, 404].includes(response.status)) this.blueprintCache.delete(cacheKey)
@@ -1075,6 +1086,9 @@ export class AgentBridge {
       const text = await response.text()
       if (signal?.aborted || (useAuthStore().user?.id || 'guest') !== account) return null
       const blueprint = JSON.parse(text)
+      if (profileSession && profileSession === performanceSession.value && blueprint && typeof blueprint === 'object') {
+        recordBlueprintTransfer(blueprint, profileSession, readHttpTransfer(url, response, startedAt))
+      }
       const etag = response.headers.get('ETag')
       this.blueprintCache.delete(cacheKey)
       // 仅保留三份近期蓝图；大文件仍正常加载，但不常驻文本缓存。

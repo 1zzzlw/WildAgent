@@ -4,6 +4,7 @@ import { ElMessage, ElMessageBox, ElOption, ElRadio, ElRadioGroup, ElSelect } fr
 import 'element-plus/es/components/radio/style/css'
 import 'element-plus/es/components/radio-group/style/css'
 import { agentBridge } from '../agent/agentBridge'
+import { performanceSession, recordBlueprintTransfer } from '../renderer/performanceSession'
 import { useAgentStore } from './agentStore'
 import { useSceneStore } from './sceneStore'
 import { useHistoryStore } from './historyStore'
@@ -249,12 +250,16 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     cancelSessionLoad()
     isImporting.value = true
     try {
+      const profileSession = performanceSession.value
       const blueprint = JSON.parse(await file.text()) as Blueprint
       // 检查文件结构，确保包含 meta 和 geometry
       if (!blueprint || !blueprint.meta || typeof blueprint.meta !== 'object' || Array.isArray(blueprint.meta)
         || !blueprint.geometry || typeof blueprint.geometry !== 'object' || Array.isArray(blueprint.geometry)) {
         throw new Error('文件缺少 meta 或 geometry 对象')
       }
+      if (profileSession) recordBlueprintTransfer(blueprint, profileSession, {
+        source: 'file', rawBytes: file.size, encodedBytes: null, transferBytes: null, encoding: null,
+      })
       const scene = useSceneStore()
       const [candidates, categories] = await Promise.all([
         agentBridge.findBlueprintImportCandidates(file.name, blueprint), listBuildingCategories(),

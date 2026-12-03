@@ -159,6 +159,25 @@ export class WorldPostProcessingRuntime {
     this.fxaa.enabled = enabled
   }
 
+  getPerformanceDetails() {
+    const { width, height, samples } = this.composer.renderTarget1
+    const enabledPasses = this.composer.passes.filter(pass => pass.enabled).map(pass => {
+      if (pass === this.gtao) return 'GTAO'
+      if (pass === this.ssao) return 'SSAO'
+      if (pass === this.bloom) return 'Bloom'
+      if (pass === this.fxaa) return 'FXAA'
+      if (pass === this.output) return '色彩输出'
+      return pass instanceof RenderPass ? '场景' : pass.constructor.name
+    })
+    const aoTarget = this.gtao?.enabled ? this.gtao.gtaoRenderTarget
+      : this.ssao.enabled ? this.ssao.normalRenderTarget : null
+    return {
+      target: { width, height, samples },
+      enabledPasses,
+      aoTarget: aoTarget ? { width: aoTarget.width, height: aoTarget.height } : null,
+    }
+  }
+
   render(): void {
     this.reflections.update(this.ssao.camera)
     this.visibility.render(this.renderer, this.ssao.scene, this.ssao.camera, () => this.composer.render())

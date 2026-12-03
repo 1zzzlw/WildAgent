@@ -8,7 +8,9 @@
  */
 
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
+import type { ThreeFrameProfile } from '../renderer/threeFrameProfiler'
+import type { WorldPostProcessingRuntime } from '../renderer/postProcessingRuntime'
 import { useAuthStore } from './authStore'
 import { CAMERA_ORDER, type CameraPresetId, type EnvironmentPresetId, type QualityLevel, type TimeOfDay, type ViewMode } from '../renderer/defaultWorldLook'
 
@@ -101,6 +103,10 @@ export const useRenderPanelStore = defineStore('renderPanel', () => {
 
   // ── 渲染统计（视口渲染循环写入，面板只读）──
   const stats = ref<RenderStats>(emptyStats())
+  const performanceFrame = shallowRef<(ThreeFrameProfile & {
+    postProcessing: ReturnType<WorldPostProcessingRuntime['getPerformanceDetails']> | null
+    shadowTarget: { width: number; height: number } | null
+  }) | null>(null)
 
   function requestResetView() {
     resetViewNonce.value += 1
@@ -138,6 +144,7 @@ export const useRenderPanelStore = defineStore('renderPanel', () => {
     requestNextCamera,
     requestPreset,
     stats,
+    performanceFrame,
     requestResetView,
     requestScreenshot,
     requestGlbExport,

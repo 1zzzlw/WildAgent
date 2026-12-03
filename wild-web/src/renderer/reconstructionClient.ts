@@ -1,10 +1,13 @@
 import type { Blueprint } from '../types/blueprint'
 import type { ReconstructedEntity } from '../types/scene'
 import { reconstructWildEntity } from './wildCoreAdapter'
+import { createCompileProfiler } from 'wild-core/profiler'
+import { performanceSession, recordReconstruction, type PerformanceSession, type ReconstructionProfile } from './performanceSession'
 
 interface PendingRequest {
   resolve: (entity: ReconstructedEntity) => void
   reject: (error: Error) => void
+  session: PerformanceSession | null
 }
 
 let worker: Worker | null = null
@@ -37,9 +40,15 @@ export function cancelPendingReconstruction(): void {
 /** 大场景在 Web Worker 中重建；测试或不支持 Worker 的环境自动使用同步 Core。 */
 export async function reconstructScene(
   blueprint: Blueprint,
+  bypassCache = false,
 ): Promise<ReconstructedEntity> {
+  const session = performanceSession.value
   if (typeof Worker === 'undefined') {
-    return reconstructWildEntity(blueprint)
+    if (!session) return reconstructWildEntity(blueprint)
+    const profiler = createCompileProfiler()
+    const entity = await reconstructWildEntity(blueprint, undefined, profiler.observer)
+    recordReconstruction(entity, session, { mode: 'main', compile: profiler.finish(entity) })
+    return entity
   }
   // Pinia/Vue 会把 Blueprint 及其嵌套对象转换为 Proxy；Proxy 不能通过
   // Worker.postMessage 的结构化克隆。WILD 本身是 JSON 格式，因此在 Worker
@@ -47,9 +56,10 @@ export async function reconstructScene(
   // 编辑器的会话版本、分组和楼层不参与几何编译。保存后重开同一份几何仍可命中缓存。
   const blueprintJson = JSON.stringify({ ...blueprint, editor: undefined })
   const cached = cache.get(blueprintJson)
-  if (cached) {
+  if (cached && !bypassCache) {
     cache.delete(blueprintJson)
     cache.set(blueprintJson, cached)
+    if (session) recordReconstruction(cached.entity, session, { mode: 'cache' })
     return cached.entity
   }
   const existing = inFlight.get(blueprintJson)
@@ -57,9 +67,9 @@ export async function reconstructScene(
   const activeWorker = getWorker()
   const requestId = nextRequestId++
   const result = new Promise<ReconstructedEntity>((resolve, reject) => {
-    pending.set(requestId, { resolve, reject })
+    pending.set(requestId, { resolve, reject, session })
     try {
-      activeWorker.postMessage({ requestId, blueprintJson })
+      activeWorker.postMessage({ requestId, blueprintJson, profile: Boolean(session) })
     } catch (error) {
       // postMessage 是同步抛错；及时清理请求，避免 pending 永久残留。
       pending.delete(requestId)
@@ -89,6 +99,11 @@ function remember(blueprintJson: string, entity: ReconstructedEntity): void {
     }
   }
   if (bytes > MAX_CACHE_BYTES) return
+  const previous = cache.get(blueprintJson)
+  if (previous) {
+    cacheBytes -= previous.bytes
+    cache.delete(blueprintJson)
+  }
   cache.set(blueprintJson, { entity, bytes })
   cacheBytes += bytes
   while (cache.size > MAX_CACHE_ENTRIES || cacheBytes > MAX_CACHE_BYTES) {
@@ -106,12 +121,16 @@ function getWorker(): Worker {
     requestId: number
     entity?: ReconstructedEntity
     error?: string
+    performance?: ReconstructionProfile
   }>) => {
     const request = pending.get(event.data.requestId)
     if (!request) return
     pending.delete(event.data.requestId)
-    if (event.data.entity) request.resolve(event.data.entity)
-    else request.reject(new Error(event.data.error || '场景重建 Worker 返回空结果'))
+    const { entity, performance } = event.data
+    if (entity) {
+      if (request.session && performance) recordReconstruction(entity, request.session, performance)
+      request.resolve(entity)
+    } else request.reject(new Error(event.data.error || '场景重建 Worker 返回空结果'))
   })
   activeWorker.addEventListener('error', event => {
     if (worker !== activeWorker) return

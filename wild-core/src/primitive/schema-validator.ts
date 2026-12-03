@@ -2,6 +2,14 @@ import wildSchema from '../../schema.json';
 
 type JsonSchema = Record<string, any>;
 
+interface OneOfDiscriminator {
+  field: string;
+  branches: Map<string, JsonSchema>;
+}
+
+const schemaReferences = new Map<string, JsonSchema>();
+const oneOfDiscriminators = new WeakMap<JsonSchema, OneOfDiscriminator | null>();
+
 export function validateBlueprintSchema(value: unknown): string[] {
   return validate(value, wildSchema as JsonSchema, '$');
 }
@@ -19,19 +27,7 @@ function validate(value: unknown, inputSchema: JsonSchema, path: string): string
     if (rule) errors.push(...validate(value, rule, path));
   }
 
-  if (schema.oneOf) {
-    const candidates = (schema.oneOf as JsonSchema[]).map(candidate => validate(value, candidate, path));
-    const matchCount = candidates.filter(candidateErrors => candidateErrors.length === 0).length;
-    if (matchCount !== 1) {
-      const reasons = [...candidates]
-        .sort((a, b) => a.length - b.length)
-        .map(candidateErrors => candidateErrors[0])
-        .filter(Boolean)
-        .slice(0, 2)
-        .join('；');
-      errors.push(`${path} 必须且只能匹配一种结构${reasons ? `（${reasons}）` : ''}`);
-    }
-  }
+  if (schema.oneOf) validateOneOf(value, schema, path, errors);
 
   if (schema.const !== undefined && value !== schema.const) {
     errors.push(`${path} 必须为 ${JSON.stringify(schema.const)}`);
@@ -104,7 +100,75 @@ function validate(value: unknown, inputSchema: JsonSchema, path: string): string
   return errors;
 }
 
+function validateOneOf(value: unknown, schema: JsonSchema, path: string, errors: string[]): void {
+  const selected = selectBranch(value, schema);
+  const selectedErrors = selected && validate(value, selected, path);
+  if (selectedErrors?.length === 0) return;
+
+  // 失败输入仍走完整 oneOf，以保留诊断内容与候选错误顺序。
+  const candidates = (schema.oneOf as JsonSchema[]).map(candidate =>
+    candidate === selected && selectedErrors ? selectedErrors : validate(value, candidate, path),
+  );
+  const matchCount = candidates.filter(candidateErrors => candidateErrors.length === 0).length;
+  if (matchCount === 1) return;
+  const reasons = candidates
+    .sort((a, b) => a.length - b.length)
+    .map(candidateErrors => candidateErrors[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join('；');
+  errors.push(`${path} 必须且只能匹配一种结构${reasons ? `（${reasons}）` : ''}`);
+}
+
+function selectBranch(value: unknown, schema: JsonSchema): JsonSchema | undefined {
+  if (!isObject(value)) return;
+  let discriminator = oneOfDiscriminators.get(schema);
+  if (discriminator === undefined) {
+    discriminator = indexOneOf(schema.oneOf);
+    oneOfDiscriminators.set(schema, discriminator);
+  }
+  if (!discriminator || !Object.prototype.propertyIsEnumerable.call(value, discriminator.field)) return;
+  return discriminator.branches.get(value[discriminator.field]);
+}
+
+function indexOneOf(candidates: JsonSchema[]): OneOfDiscriminator | null {
+  for (const field of ['type', 'kind']) {
+    const branches = new Map<string, JsonSchema>();
+    let disjoint = true;
+    for (const candidate of candidates) {
+      const tags = getRequiredTags(candidate, field);
+      if (!tags || tags.some(tag => branches.has(tag))) {
+        disjoint = false;
+        break;
+      }
+      for (const tag of tags) branches.set(tag, candidate);
+    }
+    if (disjoint) return { field, branches };
+  }
+  return null;
+}
+
+/** 只有每条有效路径都要求固定标签，才能跳过其他候选。solid 等嵌套联合也从 schema 读取。 */
+function getRequiredTags(input: JsonSchema, field: string, ancestors: JsonSchema[] = []): string[] | null {
+  const schema = input.$ref ? resolveReference(input.$ref) : input;
+  const property = schema.properties?.[field];
+  if (schema.type === 'object' && schema.required?.includes(field)
+    && !property?.$ref && typeof property?.const === 'string') {
+    return [property.const];
+  }
+  if (!schema.oneOf?.length || ancestors.includes(schema)) return null;
+  const tags = [];
+  for (const branch of schema.oneOf as JsonSchema[]) {
+    const branchTags = getRequiredTags(branch, field, [...ancestors, schema]);
+    if (!branchTags) return null;
+    tags.push(...branchTags);
+  }
+  return tags;
+}
+
 function resolveReference(reference: string): JsonSchema {
+  const cached = schemaReferences.get(reference);
+  if (cached) return cached;
   if (!reference.startsWith('#/')) {
     throw new Error(`Unsupported schema reference: ${reference}`);
   }
@@ -115,6 +179,7 @@ function resolveReference(reference: string): JsonSchema {
   let value: any = wildSchema;
   for (const segment of segments) value = value?.[segment];
   if (!value) throw new Error(`Schema reference not found: ${reference}`);
+  schemaReferences.set(reference, value as JsonSchema);
   return value as JsonSchema;
 }
 
