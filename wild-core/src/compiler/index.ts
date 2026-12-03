@@ -1,4 +1,5 @@
 import type { Blueprint, ComponentSpec, GeometryElement } from '../../types'
+import type { CompileObserver } from '../profiler'
 import {
   getComponentCapabilities,
   getComponentCompiler,
@@ -22,6 +23,25 @@ import { applyComponentMaterialDefaults, COMPONENT_MATERIAL } from './componentM
  * 被编译和渲染，失败信息通过结构化诊断返回。
  */
 export function compileBlueprintComponents(
+  source: Blueprint,
+  observer?: CompileObserver,
+): ComponentCompilationResult {
+  if (!observer) return expandBlueprintComponents(source)
+  const stop = observer.start('components.expand')
+  try {
+    const result = expandBlueprintComponents(source)
+    observer.expansion({
+      sourceElements: source.geometry.elements?.length ?? 0,
+      sourceComponents: source.geometry.components?.length ?? 0,
+      expandedElements: result.blueprint.geometry.elements?.length ?? 0,
+    })
+    return result
+  } finally {
+    stop()
+  }
+}
+
+function expandBlueprintComponents(
   source: Blueprint,
 ): ComponentCompilationResult {
   if ((source.geometry.components || []).length === 0) {

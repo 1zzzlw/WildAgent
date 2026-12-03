@@ -22,6 +22,7 @@ import {
 } from 'wild-core/compiler'
 import { buildReconstructionDiagnostics } from './reconstructionDiagnostics'
 import { validateBlueprint } from '../wild/sceneValidator'
+import type { CompileObserver } from 'wild-core/profiler'
 
 // 导入 wild-core 的函数
 // 注意：wild-core 使用的是包内 types.ts 的类型定义
@@ -39,10 +40,10 @@ import {
  * @returns Blueprint 对象
  * @throws 如果 JSON 格式错误或版本不支持
  */
-export function parseWildBlueprint(jsonText: string): Blueprint {
+export function parseWildBlueprint(jsonText: string, observer?: CompileObserver): Blueprint {
   try {
     // wild-core 的 parseBlueprint 会校验 JSON 格式和版本
-    const coreBlueprint = coreParseBlueprint(jsonText)
+    const coreBlueprint = coreParseBlueprint(jsonText, observer)
 
     // 类型转换：wild-core 使用的类型和我们的前端类型略有差异
     // 但结构是兼容的，可以直接使用
@@ -64,12 +65,20 @@ export function parseWildBlueprint(jsonText: string): Blueprint {
  * @param blueprint - 已解析的 Blueprint
  * @returns Promise<ReconstructedEntity> 重建后的实体数据
  */
-export async function reconstructWildEntity(blueprint: Blueprint, geometryCache?: ElementGeometryCache): Promise<ReconstructedEntity> {
+export async function reconstructWildEntity(
+  blueprint: Blueprint, geometryCache?: ElementGeometryCache, observer?: CompileObserver,
+): Promise<ReconstructedEntity> {
   try {
     // 高级组合构件先展开为 Core 已支持的基础元素；源 Blueprint 保持不变。
-    const compilation = compileBlueprintComponents(blueprint as any)
-    const validationIssues = validateBlueprint(blueprint, compilation)
-    const coreEntity = await coreReconstructEntity(compilation.blueprint, geometryCache)
+    const compilation = compileBlueprintComponents(blueprint as any, observer)
+    const stopValidation = observer?.start('parse.validate')
+    let validationIssues: ReturnType<typeof validateBlueprint>
+    try {
+      validationIssues = validateBlueprint(blueprint, compilation)
+    } finally {
+      stopValidation?.()
+    }
+    const coreEntity = await coreReconstructEntity(compilation.blueprint, geometryCache, observer)
     const reconstruction = buildReconstructionDiagnostics(
       blueprint as unknown as Record<string, any>,
       coreEntity.meshes,

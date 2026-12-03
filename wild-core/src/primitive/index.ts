@@ -13,6 +13,7 @@ import { getElementBuilder } from './registry';
 import { buildPlantCover } from './geometry/plantCover';
 import { normalizeBlueprintInput } from './parser';
 import { ElementGeometryCache } from './geometryCache';
+import type { CompileObserver } from '../profiler';
 export { ElementGeometryCache } from './geometryCache';
 export { parseBlueprint, normalizeBlueprintInput } from './parser';
 export { resolveSpatialRelations } from './resolver';
@@ -233,7 +234,15 @@ function bakeProceduralColors(meshes: MeshData[], materialParams: MaterialParams
 }
 
 // ─── 主入口 ───────────────────────────────────────
-export async function reconstructEntity(bp: Blueprint, geometryCache?: ElementGeometryCache): Promise<ReconstructedEntity> {
+export function reconstructEntity(
+  bp: Blueprint, geometryCache?: ElementGeometryCache, observer?: CompileObserver,
+): Promise<ReconstructedEntity> {
+  if (!observer) return reconstructGeometry(bp, geometryCache);
+  const stop = observer.start('geometry');
+  return reconstructGeometry(bp, geometryCache).finally(stop);
+}
+
+async function reconstructGeometry(bp: Blueprint, geometryCache?: ElementGeometryCache): Promise<ReconstructedEntity> {
   bp = normalizeBlueprintInput(bp) as Blueprint;
   const diagnostics: EngineDiagnostic[] = [];
   // 1. 展开模板

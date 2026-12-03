@@ -6,9 +6,20 @@
  */
 
 import type { Blueprint } from './types';
+import type { CompileObserver } from '../profiler';
 import { validateBlueprintSchema } from './schema-validator';
 
-export function parseBlueprint(json: string): Blueprint {
+export function parseBlueprint(json: string, observer?: CompileObserver): Blueprint {
+  if (!observer) return parseBlueprintText(json);
+  const stop = observer.start('parse.validate');
+  try {
+    return parseBlueprintText(json);
+  } finally {
+    stop();
+  }
+}
+
+function parseBlueprintText(json: string): Blueprint {
   let obj: any;
   try {
     obj = JSON.parse(json);
