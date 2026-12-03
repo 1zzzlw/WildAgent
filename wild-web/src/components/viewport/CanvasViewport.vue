@@ -1,7 +1,9 @@
 <template>
   <div class="canvas-viewport" ref="containerRef">
     <!-- 展示3D视图的区域 -->
-    <canvas ref="canvasRef"></canvas>
+    <canvas ref="canvasRef" :class="{ 'box-selecting': boxSelection.active.value }"
+      @lostpointercapture="boxSelection.cancel" @wheel.capture="boxSelection.blockWheel"></canvas>
+    <div v-if="boxSelection.style.value" class="viewport-selection-box" :style="boxSelection.style.value" aria-hidden="true"></div>
     <div class="viewport-overlay">
       <div v-if="sceneStore.isLoading || sceneStore.isReconstructing" class="placement-hint" role="status" aria-live="polite">
         {{ sceneStore.isReconstructing ? '正在准备场景…' : '正在读取会话蓝图…' }}
@@ -118,6 +120,7 @@ import type { SceneEditPreview } from '../../types/scene'
 import { CharacterRoamingRuntime } from '../../extensions/characterRoaming/CharacterRoamingRuntime'
 import { useCharacterRoamingStore } from '../../extensions/characterRoaming/store'
 import type { PlanPoint } from '../../wild/floorPlan'
+import { useBoxSelection } from './useBoxSelection'
 
 const props = withDefaults(defineProps<{ active?: boolean; inputLocked?: boolean }>(), { active: true })
 const emit = defineEmits<{ exit: [] }>()
@@ -147,6 +150,7 @@ const worldPackageStore = useWorldPackageStore()
 const renderPanel = useRenderPanelStore()
 const auth = useAuthStore()
 const roaming = useCharacterRoamingStore()
+const boxSelection = useBoxSelection(selectInScreenBox)
 let flightCamera: FlightCamera | null = null
 let characterRoaming: CharacterRoamingRuntime | null = null
 let roamingControlState: { orbitEnabled: boolean; transformEnabled: boolean } | null = null
@@ -155,6 +159,9 @@ const timeOfDay = ref<TimeOfDay>('day')
 const viewMode = ref<ViewMode>('editor')
 const planDrawing = computed(() => props.active && planEditor.tool !== 'select' && !placement.request
   && viewMode.value === 'editor' && !renderPanel.showEdges && !roaming.active && !uiStore.flightCameraActive)
+const canBoxSelect = computed(() => props.active && !props.inputLocked && !sceneStore.isLoading
+  && !sceneStore.isReconstructing && !sceneStore.isCommitting && viewMode.value === 'editor'
+  && !renderPanel.showEdges && !roaming.active && !uiStore.flightCameraActive)
 const qualityLevel = ref<QualityLevel>('medium')
 const cameraPresetId = ref<CameraPresetId>('front')
 const environmentPresetId = ref<EnvironmentPresetId>('minimal')
@@ -373,6 +380,11 @@ watch(() => [...selectionStore.selectedIds], () => {
   syncComponentTransformControl()
 }, { flush: 'sync' })
 watch(() => sceneStore.canModifyManually, () => syncComponentTransformControl())
+watch(canBoxSelect, enabled => { if (!enabled) boxSelection.cancel() })
+watch(boxSelection.active, () => {
+  syncAutoRotate()
+  markNeedsRender()
+})
 watch(() => props.inputLocked, locked => {
   if (locked && !placementCommitting) {
     handlePointerCancel()
@@ -828,7 +840,8 @@ function handleResize() {
 }
 
 function syncAutoRotate() {
-  if (controls) controls.autoRotate = renderPanel.autoRotate && !props.inputLocked && !placement.request && !planDrawing.value
+  if (controls) controls.autoRotate = renderPanel.autoRotate && !props.inputLocked
+    && !placement.request && !planDrawing.value && !boxSelection.active.value
 }
 
 function resumeViewport() {
@@ -889,7 +902,7 @@ function renderFrame() {
   const characterAnimating = characterRoaming?.tick(delta) ?? false
   const avatarVisibilityChanged = avatarWasVisible !== (characterRoaming?.avatar.visible ?? false)
   const flightAnimating = flightCamera?.tick(delta) ?? false
-  const controlsAnimating = !roaming.active && !flightCamera && (controls?.update() ?? false)
+  const controlsAnimating = !roaming.active && !flightCamera && !boxSelection.active.value && (controls?.update() ?? false)
   if (flightAnimating) needsRender = true
   if (characterAnimating || mechanismAnimating || entranceAnimating || rotating || previewAnimating) needsRender = true
   // 锁鼠只代表相机仍需逐帧响应，不代表世界几何发生变化。
@@ -1293,6 +1306,13 @@ function handlePlacementPointerLeave() {
 function handlePlacementPointerDown(event: PointerEvent) {
   if (!props.active || !workbenchActive) return
   if (props.inputLocked || sceneStore.isCommitting) return
+  if (canBoxSelect.value && !transformControls?.dragging && boxSelection.start(event)) {
+    pointerDownPosition = null
+    lastPointerSelectionId = null
+    finishEntrance()
+    handlePlacementPointerLeave()
+    return
+  }
   activePointerId = event.pointerId
   if (!placement.request && (!planDrawing.value || event.button !== 0)) return
   // 在OrbitControls收到事件前接管放置点击，避免点击预览时相机同时拖动。
@@ -1470,6 +1490,7 @@ function handlePointerUp(event: PointerEvent) {
 }
 
 function handlePointerCancel(event?: PointerEvent) {
+  if (boxSelection.cancel(event) && event) return
   if (event && planDrawing.value) planEditor.cancelDraft()
   cancelComponentTransform()
   const canvas = renderer?.domElement
@@ -1488,7 +1509,7 @@ function handleDoubleClick(event: MouseEvent) {
   if (placement.request) return
   if (roaming.active || flightCamera) return
   if (viewMode.value === 'presentation' || renderPanel.showEdges
-    || event.button !== 0 || event.ctrlKey || event.metaKey
+    || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey
     || !lastPointerSelectionId
     || !selectionStore.selectedIds.includes(lastPointerSelectionId)) return
   componentTransformEnabled = true
@@ -1499,6 +1520,7 @@ function handleDoubleClick(event: MouseEvent) {
 function handleContextMenu(event: MouseEvent) {
   if (!props.active || !workbenchActive) return
   event.preventDefault()
+  if (boxSelection.cancel()) return
   if (props.inputLocked || sceneStore.isCommitting) return
   finishEntrance()
   if (roaming.active || flightCamera) return
@@ -1551,6 +1573,66 @@ function getIntersectionElementId(intersection: THREE.Intersection): string | nu
     return object.userData.instanceElementIds?.[intersection.instanceId] || null
   }
   return typeof object.userData.elementId === 'string' ? object.userData.elementId : null
+}
+
+function selectInScreenBox(rect: DOMRect) {
+  const viewport = canvasRef.value?.getBoundingClientRect()
+  const blueprint = sceneStore.document?.blueprint
+  const mapping = sceneStore.reconstructed?.componentMapping
+  const viewCamera = camera
+  if (!viewport?.width || !viewport.height || !blueprint || !mapping || !viewCamera || !sceneGroup) return
+
+  const left = 2 * (rect.left - viewport.left) / viewport.width - 1
+  const right = 2 * (rect.right - viewport.left) / viewport.width - 1
+  const top = 1 - 2 * (rect.top - viewport.top) / viewport.height
+  const bottom = 1 - 2 * (rect.bottom - viewport.top) / viewport.height
+  const corner = new THREE.Vector3()
+  const sectionBounds = new THREE.Box3()
+  const clipped = renderPanel.sectionEnabled
+  const ids = new Set<string>()
+  viewCamera.updateMatrixWorld()
+  sceneGroup.updateMatrixWorld(true)
+
+  const includes = (bounds: THREE.Box3, matrix: THREE.Matrix4) => {
+    if (bounds.isEmpty()) return false
+    if (clipped) {
+      sectionBounds.copy(bounds).applyMatrix4(matrix)
+      if (sectionBounds.min.y > sectionPlane.constant) return false
+      sectionBounds.max.y = Math.min(sectionBounds.max.y, sectionPlane.constant)
+      bounds = sectionBounds
+    }
+    for (const x of [bounds.min.x, bounds.max.x]) {
+      for (const y of [bounds.min.y, bounds.max.y]) {
+        for (const z of [bounds.min.z, bounds.max.z]) {
+          corner.set(x, y, z)
+          if (!clipped) corner.applyMatrix4(matrix)
+          corner.project(viewCamera)
+          if (corner.x < left || corner.x > right || corner.y < bottom || corner.y > top
+            || corner.z < -1 || corner.z > 1) return false
+        }
+      }
+    }
+    return true
+  }
+
+  sceneGroup.traverseVisible(object => {
+    if (!(object instanceof THREE.Mesh) || object.userData.visualOnly) return
+    if (!object.geometry.boundingBox) object.geometry.computeBoundingBox()
+    const bounds = object.geometry.boundingBox
+    if (!bounds) return
+    if (object instanceof THREE.InstancedMesh) {
+      const elements = object.userData.instanceElementIds as (string | undefined)[] | undefined
+      elements?.forEach((id, index) => {
+        if (!id) return
+        object.getMatrixAt(index, instanceMatrix)
+        instanceWorldMatrix.multiplyMatrices(object.matrixWorld, instanceMatrix)
+        if (includes(bounds, instanceWorldMatrix)) ids.add(resolveSelectableId(id, mapping))
+      })
+    } else if (typeof object.userData.elementId === 'string' && includes(bounds, object.matrixWorld)) {
+      ids.add(resolveSelectableId(object.userData.elementId, mapping))
+    }
+  })
+  selectionStore.setSelection(expandItemSelection(blueprint, [...ids]))
 }
 
 function syncSelectionHighlights() {

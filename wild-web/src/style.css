@@ -181,3 +181,15 @@ select {
   color: var(--studio-text);
   font: inherit;
 }
+
+.viewport-selection-box {
+  position: absolute;
+  box-sizing: border-box;
+  z-index: 2;
+  pointer-events: none;
+  border: 1px solid var(--studio-accent);
+  background: color-mix(in srgb, var(--studio-accent) 14%, transparent);
+  box-shadow: 0 0 7px var(--studio-accent-border);
+}
+
+canvas.box-selecting, .plan-canvas.box-selecting { cursor: crosshair; }

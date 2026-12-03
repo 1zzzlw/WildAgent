@@ -1,6 +1,7 @@
 <template>
   <section ref="surface" class="floor-plan" :style="{ '--plan-sidebar': `${sidebarInset}px` }" aria-label="2D 平面视图">
-    <svg ref="canvas" class="plan-canvas" :class="{ drawing, panning: panMode || gesture?.kind === 'pan' }"
+    <svg ref="canvas" class="plan-canvas"
+      :class="{ drawing, panning: !boxSelection.active.value && (panMode || gesture?.kind === 'pan'), 'box-selecting': boxSelection.active.value }"
       :viewBox="viewBox.join(' ')" tabindex="0" aria-label="平面绘图画布" @keydown="onKeydown" @contextmenu.prevent="exitPlan"
       @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp"
       @pointerleave="onPointerLeave" @pointercancel="cancelPointer" @lostpointercapture="cancelPointer" @wheel="onWheel">
@@ -65,6 +66,7 @@
           :font-size="13 / pixelsPerMeter">{{ draftMeasure }}</text>
       </g>
     </svg>
+    <div v-if="boxSelection.style.value" class="viewport-selection-box" :style="boxSelection.style.value" aria-hidden="true"></div>
 
     <div class="plan-top-tools">
       <PlanLevelPicker v-if="active && scene.document" />
@@ -103,6 +105,7 @@ import type { Blueprint } from '../../types/blueprint'
 import { selectionAfterClickMany, type SelectionMode } from '../../wild/componentSelection'
 import { getFloorPlan, planDistance, type FloorPlan, type PlanPoint } from '../../wild/floorPlan'
 import PlanLevelPicker from './PlanLevelPicker.vue'
+import { containsBox, useBoxSelection } from './useBoxSelection'
 
 type Opening = FloorPlan['openings'][number]
 type Gesture = {
@@ -137,6 +140,7 @@ const gesture = ref<Gesture | null>(null)
 const movement = ref<PlanPoint | null>(null)
 const panMode = ref(false)
 const hovered = ref<string | null>(null)
+const boxSelection = useBoxSelection(selectInScreenBox)
 let observer: ResizeObserver | undefined
 let needsFit = true
 
@@ -305,8 +309,26 @@ function changeSelection(target: string | null, mode: SelectionMode) {
   else if (mode === 'replace') selection.clearSelection()
 }
 
+function selectInScreenBox(rect: DOMRect) {
+  const ids = new Set<string>()
+  for (const shape of canvas.value?.querySelectorAll<SVGGraphicsElement>('[data-plan-id]') ?? []) {
+    const bounds = shape.getBoundingClientRect()
+    const id = shape.dataset.planId
+    if (id && (bounds.width || bounds.height) && containsBox(rect, bounds)) {
+      selectedIdsFor(id).forEach(selectedId => ids.add(selectedId))
+    }
+  }
+  selection.setSelection([...ids])
+}
+
 function onPointerDown(event: PointerEvent) {
   if (!props.active || gesture.value || (event.button !== 0 && event.button !== 1)) return
+  if (!props.inputLocked && !scene.isLoading && boxSelection.start(event)) {
+    canvas.value?.focus({ preventScroll: true })
+    cursor.value = null
+    hovered.value = null
+    return
+  }
   const point = toPlan(event.clientX, event.clientY)
   if (!point) return
   const kind = event.button === 1 || panMode.value ? 'pan' : drawing.value ? 'draw' : 'select'
@@ -361,6 +383,7 @@ function onPointerLeave() {
 }
 
 function cancelPointer(event: PointerEvent) {
+  if (boxSelection.cancel(event)) return
   if (gesture.value?.pointerId !== event.pointerId) return
   if (gesture.value.kind === 'draw') editor.cancelDraft()
   cursor.value = null
@@ -368,6 +391,7 @@ function cancelPointer(event: PointerEvent) {
 }
 
 function clearGesture() {
+  boxSelection.cancel()
   const id = gesture.value?.pointerId
   gesture.value = null
   movement.value = null
@@ -382,6 +406,7 @@ function zoom(factor: number, anchor = center.value) {
 }
 
 function onWheel(event: WheelEvent) {
+  if (boxSelection.active.value) { boxSelection.blockWheel(event); return }
   if (event.ctrlKey || event.metaKey || gesture.value) return
   event.preventDefault()
   const anchor = toPlan(event.clientX, event.clientY)
@@ -436,6 +461,7 @@ function onKeydown(event: KeyboardEvent) {
 
 function exitPlan() {
   if (!props.active || props.inputLocked) return
+  if (boxSelection.cancel()) return
   cursor.value = null
   if (gesture.value?.kind === 'draw') {
     editor.cancelDraft()
@@ -460,6 +486,7 @@ watch(() => props.inputLocked, locked => {
   hovered.value = null
   clearGesture()
 })
+watch(() => scene.isLoading, loading => { if (loading) boxSelection.cancel() })
 watch(() => scene.editPreview, (preview, previous) => {
   const edit = preview ?? previous
   const motion = edit?.motion

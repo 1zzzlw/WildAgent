@@ -76,6 +76,97 @@ try {
   const sessionPicker = '.editor-dock button[aria-label="会话列表"]'
   const sessionList = '.dock-content .session-list-panel'
   await p.wait('document.querySelector(".save-state")?.textContent.includes("已保存")')
+
+  const boxFixture = {
+    meta: { version: '1.0', type: 'building', name: '框选回归' },
+    geometry: {
+      elements: [
+        { id: 'ground', type: 'floor', from: [-8, -.2, -5], to: [8, 0, 5], thickness: .2, material: 'paint' },
+        ...[['part-a', -.9], ['part-b', .9], ['bench', -2.6], ['far', 4]].map(([id, x]) => ({
+          id, type: 'primitive', shape: 'box', dimensions: [.6, .8, .7], position: [x, .4, .8], material: 'paint',
+        })),
+      ],
+    },
+    materials: { paint: { baseColor: [.7, .45, .25], roughness: .65, metallic: 0, albedo: 1 } },
+    editor: { groups: { item: { kind: 'item', name: '组合物品', sourceItemId: 'test-item', elements: ['part-a', 'part-b'] } } },
+  }
+  assert.equal(await canvas(`return s.sceneStore.loadBlueprint(${JSON.stringify(boxFixture)})`), true)
+  await canvas(`s.finishEntrance();
+    s.controls.target.set(0, 0, 0);
+    s.camera.position.set(0, 9, 15);
+    s.controls.update();
+    s.camera.updateMatrixWorld();`)
+  const mouse = (type, point, modifiers = 0) => p.send('Input.dispatchMouseEvent', {
+    type, ...point, modifiers,
+    ...(type === 'mouseMoved' ? { buttons: modifiers ? 1 : 0 }
+      : { button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 }),
+  })
+  const marquee = '.viewport-selection-box'
+  const gesture = async (start, end, cancel = false) => {
+    // 右下往左上拖，途中松开 Alt 后仍应完成在 Alt 下发起的框选。
+    await mouse('mouseMoved', start)
+    assert.ok(await p.evaluate(`!!document.elementFromPoint(${start.x}, ${start.y})?.closest('.canvas-viewport canvas,.plan-canvas')`),
+      `框选起点被其他界面覆盖 ${JSON.stringify(start)}`)
+    await mouse('mousePressed', start, 1)
+    await mouse('mouseMoved', end, 1)
+    await p.wait(shown(marquee))
+    if (cancel) {
+      await p.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', modifiers: 1 })
+      await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', modifiers: 1 })
+      await p.wait(`!(${shown(marquee)})`)
+    }
+    await mouse('mouseReleased', end)
+    await p.wait(`!(${shown(marquee)})`)
+  }
+  const selected = () => canvas('return [...s.selectionStore.selectedIds].sort()')
+  const threeBounds = await canvas(`
+    const viewport = s.renderer.domElement.getBoundingClientRect();
+    const corners = [];
+    for (const id of ['part-a','bench']) {
+      const bounds = s.collectElementBounds(new Set([id]));
+      for (const x of [bounds.min.x,bounds.max.x]) for (const y of [bounds.min.y,bounds.max.y]) for (const z of [bounds.min.z,bounds.max.z]) {
+        const point = s.sceneBoundsCenter.clone().set(x,y,z).project(s.camera);
+        corners.push([viewport.left +(point.x+1)*viewport.width/2,viewport.top+(1-point.y)*viewport.height/2]);
+      }
+    }
+    return { start: { x:Math.max(...corners.map(point=>point[0]))+10, y:Math.max(...corners.map(point=>point[1]))+10 },
+      end: { x:Math.min(...corners.map(point=>point[0]))-10, y:Math.min(...corners.map(point=>point[1]))-10 } };
+  `)
+  const cameraBefore = await canvas('return s.camera.position.toArray()')
+  await gesture(threeBounds.start, threeBounds.end)
+  assert.deepEqual(await selected(), ['bench', 'part-a', 'part-b'])
+  assert.deepEqual(await canvas('return s.camera.position.toArray()'), cameraBefore)
+  const farPoint = await canvas(`
+    const bounds = s.collectElementBounds(new Set(['far']));
+    const point = bounds.getCenter(s.sceneBoundsCenter.clone()).project(s.camera);
+    const r = s.renderer.domElement.getBoundingClientRect();
+    return { x:r.left+(point.x+1)*r.width/2, y:r.top+(1-point.y)*r.height/2 };
+  `)
+  await mouse('mousePressed', farPoint)
+  await mouse('mouseReleased', farPoint)
+  assert.deepEqual(await selected(), ['far'])
+  await gesture(threeBounds.start, threeBounds.end, true)
+  assert.deepEqual(await selected(), ['far'])
+
+  await click('button[aria-label="2D 平面图"]')
+  await p.wait(shown('.plan-items [data-plan-id="part-a"]'))
+  const twoBounds = await p.evaluate(`(() => {
+    const bounds = ['part-a','bench'].map(id => document.querySelector('[data-plan-id="'+id+'"]').getBoundingClientRect());
+    return { start:{x:Math.max(...bounds.map(r=>r.right))+10,y:Math.max(...bounds.map(r=>r.bottom))+10},
+      end:{x:Math.min(...bounds.map(r=>r.left))-10,y:Math.min(...bounds.map(r=>r.top))-10} };
+  })()`)
+  await gesture(twoBounds.start, twoBounds.end)
+  assert.deepEqual(await selected(), ['bench', 'part-a', 'part-b'])
+  assert.equal(writes, 0)
+  await click('button[aria-label="快捷键帮助"]')
+  await p.wait('[...document.querySelectorAll(".shortcut-list dt")].some(item => item.textContent === "Alt + 左键拖动")')
+  await p.click('.el-dialog__headerbtn')
+  await p.wait('!document.querySelector(".shortcut-list")?.checkVisibility()')
+  await click('button[aria-label="3D 模型"]')
+  assert.equal(await p.evaluate('document.querySelector(".wild-editor").__vueParentComponent.setupState.workspace.openSession("layout-0")'), true)
+  await click('button[aria-label="场景树"]')
+  console.log('PASS Alt+left drag in 2D and 3D, grouped selection, cancellation and shortcuts help')
+
   await canvas("s.finishEntrance();s.applyTimePreset(true);s.renderPanel.requestPreset({type:'camera',value:'corner'})")
   await canvas("s.renderPanel.requestPreset({type:'environment',value:'desert'})")
   await canvas('await s.environmentRuntime.waitForPhotographicSky();s.environmentRuntime.flush()')
