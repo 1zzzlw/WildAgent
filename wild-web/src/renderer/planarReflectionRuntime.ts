@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import type { QualityLevel } from './defaultWorldLook'
+import { getWaterReflectionUniforms, WATER_REFLECTION_HEIGHT_TOLERANCE } from './waterSurfaceMaterial'
 
 const shader = {
   name: 'WildPlanarReflection',
@@ -99,8 +100,9 @@ export class PlanarReflectionRuntime {
 
   setQuality(quality: QualityLevel): void { this.quality = quality }
   invalidate(): void { this.dirty = true }
+  get hasSurfaces(): boolean { return this.mirrors.size > 0 }
 
-  update(camera: THREE.Camera): void {
+  update(camera: THREE.Camera, occluded: readonly THREE.Mesh[] = []): void {
     if (!this.mirrors.size) return
     const candidates: Array<{ mirror: Mirror; size: number }> = []
     const canReflect = camera instanceof THREE.PerspectiveCamera && !this.renderer.xr.isPresenting
@@ -110,12 +112,18 @@ export class PlanarReflectionRuntime {
       this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       this.frustum.setFromProjectionMatrix(this.viewProjection)
       for (const mirror of this.mirrors.values()) {
-        if (!visibleInScene(mirror.mesh, this.scene) || !mirror.mesh.layers.test(camera.layers)) continue
+        if (occluded.includes(mirror.mesh) || !visibleInScene(mirror.mesh, this.scene) || !mirror.mesh.layers.test(camera.layers)) continue
         mirror.mesh.updateWorldMatrix(true, false)
         if (!this.frustum.intersectsObject(mirror.mesh)) continue
         this.worldMatrix.multiplyMatrices(mirror.mesh.matrixWorld, mirror.localMatrix)
         this.origin.setFromMatrixPosition(this.worldMatrix)
         this.normal.set(0, 0, 1).applyNormalMatrix(this.normalMatrix.getNormalMatrix(this.worldMatrix))
+        if (mirror.material.userData.wildWaterSurface && this.normal.y > 1 - 1e-6) {
+          const water = getWaterReflectionUniforms(mirror.material)
+          // 保留水面尚未捕获、低画质或其他水位的通用反射。
+          if (water.strength.value > 0 && water.map.value
+            && Math.abs(this.origin.y - water.height.value) < WATER_REFLECTION_HEIGHT_TOLERANCE) continue
+        }
         const facing = this.normal.dot(this.toEye.subVectors(this.eye, this.origin))
         if (facing <= .001) continue
         const radius = mirror.geometry.boundingSphere!.radius * this.worldMatrix.getMaxScaleOnAxis()

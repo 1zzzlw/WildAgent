@@ -179,8 +179,9 @@ export class WorldPostProcessingRuntime {
   }
 
   render(): void {
-    this.reflections.update(this.ssao.camera)
-    this.visibility.render(this.renderer, this.ssao.scene, this.ssao.camera, () => this.composer.render())
+    const { scene, camera } = this.ssao
+    this.visibility.render(this.renderer, scene, camera, () => this.composer.render(),
+      this.reflections.hasSurfaces ? occluded => this.reflections.update(camera, occluded) : undefined)
   }
 
   dispose(): void {

@@ -33,19 +33,42 @@ export class WorldVisibilityRuntime {
   private readonly towardCamera = new THREE.Vector3()
   private readonly projections = new WeakMap<THREE.Vector3[], Occluder>()
 
-  render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, draw: () => void): void {
+  render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, draw: () => void,
+    beforeDraw?: (occluded: readonly THREE.Mesh[]) => void): void {
     this.stats.tested = this.stats.occluded = this.stats.occluders = 0
-    if (!this.enabled || renderer.clippingPlanes.length || renderer.xr.isPresenting) { draw(); return }
+    if (!this.enabled || renderer.clippingPlanes.length || renderer.xr.isPresenting) {
+      beforeDraw?.([])
+      draw()
+      return
+    }
     const autoUpdate = scene.matrixWorldAutoUpdate
     if (autoUpdate) scene.updateMatrixWorld()
     if (camera.parent === null && camera.matrixWorldAutoUpdate) camera.updateMatrixWorld()
+    const hidden = this.findOccluded(scene, camera, Boolean(beforeDraw))
+    // 反射相机仍会看到完整场景，遮挡结果只用于筛选主相机能看见的反射面。
+    beforeDraw?.(hidden)
     // 主颜色与 AO 共享本帧变换，避免每个 pass 都遍历、重算整棵场景树。
     scene.matrixWorldAutoUpdate = false
-    try { this.renderVisible(renderer,scene,camera,draw) }
-    finally { scene.matrixWorldAutoUpdate = autoUpdate }
+    const shadowRender = renderer.shadowMap.render
+    if (hidden.length) {
+      hidden.forEach(mesh => { mesh.visible = false })
+      renderer.shadowMap.render = (...args) => {
+        hidden.forEach(mesh => { mesh.visible = true })
+        try { shadowRender.apply(renderer.shadowMap, args) }
+        finally { hidden.forEach(mesh => { mesh.visible = false }) }
+      }
+    }
+    try { draw() }
+    finally {
+      if (hidden.length) {
+        hidden.forEach(mesh => { mesh.visible = true })
+        renderer.shadowMap.render = shadowRender
+      }
+      scene.matrixWorldAutoUpdate = autoUpdate
+    }
   }
 
-  private renderVisible(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, draw: () => void): void {
+  private findOccluded(scene: THREE.Scene, camera: THREE.Camera, checkSmallScene: boolean): THREE.Mesh[] {
     this.cameraPosition.setFromMatrixPosition(camera.matrixWorld)
     camera.getWorldDirection(this.cameraDirection).negate()
     this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
@@ -65,7 +88,7 @@ export class WorldVisibilityRuntime {
       } else object.children.forEach(collect)
     }
     collect(scene)
-    if (meshes.length < 32) { draw(); return }
+    if (!checkSmallScene && meshes.length < 32) return []
     const occluders: Occluder[] = []
     for (const mesh of meshes) {
       if (mesh instanceof THREE.InstancedMesh) continue
@@ -110,7 +133,7 @@ export class WorldVisibilityRuntime {
     occluders.sort((a,b) => b.area-a.area)
     occluders.length = Math.min(64, occluders.length)
     this.stats.occluders = occluders.length
-    if (!occluders.length) { draw(); return }
+    if (!occluders.length) return []
     const hidden: THREE.Mesh[] = []
     for (const mesh of meshes) {
       const p = this.projectBounds(this.bounds(mesh).bounds, camera)
@@ -118,21 +141,10 @@ export class WorldVisibilityRuntime {
       this.stats.tested++
       if (occluders.some(o => o.mesh !== mesh && o.far + .01 < p.near && this.covers(o.points,p))) {
         hidden.push(mesh)
-        mesh.visible = false
       }
     }
     this.stats.occluded = hidden.length
-    const shadowRender = renderer.shadowMap.render
-    renderer.shadowMap.render = (...args) => {
-      hidden.forEach(mesh => { mesh.visible = true })
-      try { shadowRender.apply(renderer.shadowMap, args) }
-      finally { hidden.forEach(mesh => { mesh.visible = false }) }
-    }
-    try { draw() }
-    finally {
-      hidden.forEach(mesh => { mesh.visible = true })
-      renderer.shadowMap.render = shadowRender
-    }
+    return hidden
   }
 
   private bounds(mesh: THREE.Mesh): BoundsCache {

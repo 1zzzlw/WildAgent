@@ -87,6 +87,44 @@ try {
     assert.equal(result.overlaysAfterRemove, 0, '清除场景时释放反射对象')
     console.log('PASS 平面镜实时反射、静止复用与清理', result)
 
+    const occlusion = await p.evaluate(`(() => {
+      const runtime = renderHarness.post.reflections;
+      camera.position.set(0, 1.6, 6); camera.lookAt(0, 1.6, 0); camera.updateMatrixWorld();
+      const wall = new THREE.Mesh(new THREE.PlaneGeometry(10, 8), new THREE.MeshStandardMaterial());
+      wall.position.set(-3, .25, 3); group.add(wall);
+      const start = runtime.captureCount;
+      window.draw();
+      const blocked = runtime.captureCount - start;
+      wall.position.x = -5;
+      window.draw();
+      const throughEdge = runtime.captureCount - start;
+      wall.position.x = -3;
+      wall.material.transparent = true; wall.material.opacity = .25;
+      runtime.invalidate(); window.draw();
+      const throughGlass = runtime.captureCount - start;
+      group.remove(wall); wall.material.dispose(); wall.geometry.dispose();
+      return { blocked, throughEdge, throughGlass };
+    })()`)
+    assert.deepEqual(occlusion, { blocked: 0, throughEdge: 1, throughGlass: 2 })
+
+    const waterScene = structuredClone(blueprint)
+    waterScene.geometry.elements = [
+      box('main_water', [-1.5, 0, 0], [2, .1, 2], 'water'),
+      box('other_water', [1.5, .5, 0], [1, .1, 1], 'water'),
+    ]
+    waterScene.materials.water = material([.25, .5, .65], { planarReflection: 'top' })
+    const waterSettings = { camera: [0, 4, 5], target: [0, 0, 0] }
+    const waterState = () => p.evaluate(`(() => ({
+      dedicated: renderHarness.reflection.active,
+      mirrors: [...renderHarness.post.reflections.mirrors.values()]
+        .filter(mirror => mirror.capture?.reflector.visible).map(mirror => mirror.mesh.name).sort(),
+    }))()`)
+    await view(waterScene, { ...waterSettings, quality: 'high' })
+    assert.deepEqual(await waterState(), { dedicated: true, mirrors: ['other_water'] })
+    await view(waterScene, { ...waterSettings, quality: 'medium' })
+    assert.deepEqual(await waterState(), { dedicated: false, mirrors: ['main_water', 'other_water'] })
+    console.log('PASS 完全遮挡的镜面跳过捕获，露出和透视镜面仍捕获，水面保留分档及其他水位回退')
+
     const round = JSON.parse(await readFile(new URL('mirror_round.wild', assetDir), 'utf8'))
     const roundScene = structuredClone(blueprint)
     roundScene.geometry.elements = roundScene.geometry.elements.filter(element => element.id !== 'rect' && element.id !== 'frame')

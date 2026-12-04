@@ -3,6 +3,7 @@ import { getWorldEnvironmentUniforms } from './worldEnvironmentRuntime'
 export { isWaterMaterial } from 'wild-core/materials'
 
 const uniforms = { time: { value: 0 }, enabled: { value: 1 }, transparency: { value: 1 }, waveStrength: { value: 0.65 } }
+export const WATER_REFLECTION_HEIGHT_TOLERANCE = 0.025
 export function getWaterReflectionUniforms(material: THREE.Material) {
   return material.userData.waterReflectionUniforms ??= {
     map: { value: null as THREE.Texture | null },
@@ -85,7 +86,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), 0.15 * wildWaterTransparency
         'material.transmission = transmission * wildWaterTransparency;',
       ))
       .replace('#include <opaque_fragment>', `
-if (wildWaterReflectionStrength > 0.0 && wildWaterMask > 0.0 && abs(vWildWaterPosition.y - wildWaterReflectionHeight) < 0.025) {
+if (wildWaterReflectionStrength > 0.0 && wildWaterMask > 0.0 && abs(vWildWaterPosition.y - wildWaterReflectionHeight) < ${WATER_REFLECTION_HEIGHT_TOLERANCE}) {
   vec4 reflectionPosition = wildWaterReflectionMatrix * vec4(vWildWaterPosition, 1.0);
   vec2 reflectionUv = reflectionPosition.xy / max(reflectionPosition.w, 0.0001);
   reflectionUv += wildWaterGradient * 0.025;
