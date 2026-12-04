@@ -3,6 +3,18 @@
   "version": "1.0.0",
   "private": true,
   "description": "WILD 蓝图确定性几何重建引擎：原语编译、空间求解、材质契约与组合构件展开",
+  "keywords": [
+    "wild",
+    "wildagent",
+    "blueprint",
+    "3d-geometry",
+    "procedural-modeling",
+    "parametric-modeling",
+    "architecture",
+    "csg"
+  ],
+  "author": "zzzlew",
+  "license": "MIT",
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
@@ -19,16 +31,23 @@
     "./material-presets.json": "./material-presets.json"
   },
   "files": [
+    "LICENSE",
     "src",
     "types.ts",
     "schema.json",
     "material-presets.json"
   ],
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "tsdown"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
   },
   "devDependencies": {
     "@types/earcut": "^3.0.0",
+    "tsdown": "^0.23.8",
     "typescript": "~6.0.2"
   },
   "dependencies": {
