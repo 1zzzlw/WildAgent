@@ -15,7 +15,7 @@
     "通风百叶",
     "百叶隔断"
   ],
-  "notes": "position 是格栅底面中心，正面朝 +Z；叶片绕 X 轴倾斜，用于设备遮挡、隔断与遮阳。",
+  "notes": "position 是格栅底面中心，正面朝局部 +Z。rotation 用 XYZ 弧度整体转动格栅，slatAngle 用度数控制局部叶片倾角。",
   "defaults": {
     "position": [
       0,
@@ -24,6 +24,7 @@
     ]
   },
   "host": "position",
+  "coordinates": "local",
   "params": {
     "width": {
       "type": "number",
@@ -72,6 +73,27 @@
       "max": 80,
       "step": 1,
       "label": "叶片倾角（度）"
+    },
+    "edgeBevel": {
+      "type": "number",
+      "min": 0,
+      "max": 0.005,
+      "step": 0.001,
+      "label": "叶片边缘倒角"
+    },
+    "slatThickness": {
+      "type": "number",
+      "min": 0.004,
+      "max": 0.04,
+      "step": 0.001,
+      "label": "叶片厚度"
+    },
+    "slatEndGap": {
+      "type": "number",
+      "min": 0,
+      "max": 0.012,
+      "step": 0.001,
+      "label": "叶片两端总间隙"
     }
   },
   "guards": [
@@ -176,10 +198,13 @@
         "$": "[pos.x, pos.y + (frameWidth ?? 0.05) + ((height - (frameWidth ?? 0.05) * 2) / (slatCount ?? 12)) * (i + 0.5), pos.z]"
       },
       "dimensions": {
-        "$": "[width - (frameWidth ?? 0.05) * 2 - 0.01, 0.012, thickness * 0.86]"
+        "$": "[width - (frameWidth ?? 0.05) * 2 - (slatEndGap ?? 0.01), slatThickness ?? 0.012, thickness * 0.86]"
       },
       "rotation": {
         "$": "[deg(slatAngle ?? 35), 0, 0]"
+      },
+      "bevel": {
+        "$": "edgeBevel"
       },
       "material": {
         "$": "material"

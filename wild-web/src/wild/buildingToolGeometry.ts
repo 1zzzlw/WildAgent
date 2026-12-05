@@ -1,6 +1,6 @@
-import { createWallCoordinateFrame } from 'wild-core/compiler'
+import { createWallCoordinateFrame, getRecipeDefaults } from 'wild-core/compiler'
 import { triangulatePolygon } from 'wild-core/primitive'
-import type { ArcCurve, DoorComponent, ElevatorComponent, MaterialDef, OpeningLeaf, Vec3, WallParams } from 'wild-core/types'
+import type { ArcCurve, CabinetComponent, DoorComponent, ElevatorComponent, MaterialDef, OpeningLeaf, Vec3, WallParams } from 'wild-core/types'
 import type { Blueprint, GeometryElement } from '../types/blueprint'
 import type { SceneOperation } from '../types/scenePatch'
 import { createBlockPlacement } from './blockPlacement'
@@ -61,8 +61,11 @@ const SURFACES = {
   copper: { name: '建模_铜管', color: [.56, .24, .12], finish: { surfaceFamily: 'metal', metallic: .46, roughness: .38 } },
   shadow: { name: '建模_深色部件', color: [.075, .09, .105] },
   cabinet: { name: '建模_柜体', color: [.37, .52, .49], finish: { surfaceFamily: 'wood', roughness: .51 } },
+  worktop: { name: '建模_浅色石材台面', color: [.79, .77, .72], finish: { surfaceFamily: 'mineral', surfacePattern: 'concrete', roughness: .36 } },
   rock: { name: '建模_景石', color: [.34, .345, .32], finish: { surfaceFamily: 'mineral', surfacePattern: 'travertine' } },
 } satisfies Record<string, ToolSurface>
+
+const cabinetDefaults = getRecipeDefaults('cabinet') as Required<Pick<CabinetComponent, 'width' | 'depth' | 'height' | 'bays'>>
 
 const DOOR_PRESETS: Partial<Record<PlanTool, {
   width: number
@@ -162,7 +165,7 @@ export function makeWallToolDraft(tool: PlanTool, point: PlanPoint, wallId: stri
   }
   const doorPreset = DOOR_PRESETS[tool]
   if (doorPreset && wall.curve) throw new Error('这类门需要无曲线段的直墙')
-  const type = doorPreset ? 'door' : tool === 'sill' ? 'canopy' : tool
+  const type = doorPreset ? 'door' : tool === 'sill' ? 'canopy' : tool === 'shadedWindow' ? 'window' : tool
   if (type !== 'door' && type !== 'window' && type !== 'bay_window' && type !== 'balcony' && type !== 'canopy') {
     throw new Error('该构件不支持墙面放置')
   }
@@ -174,6 +177,17 @@ export function makeWallToolDraft(tool: PlanTool, point: PlanPoint, wallId: stri
     throw new Error('无法生成此墙面构件')
   }
   const component = operation.component
+  if (tool === 'shadedWindow' && component.type === 'window') {
+    component.shade = {}
+    if (height !== undefined) {
+      const center = component.from[0] + component.width / 2
+      const origin = frame.pointAt(center, 0, 0)
+      const normal = frame.normalAt(center)
+      const offset = (point[0] - origin[0]) * normal[0] + (point[1] - origin[2]) * normal[2]
+      if (Math.abs(offset) > 1e-4) component.shade.side = offset > 0 ? 1 : -1
+    }
+    delete component.interaction
+  }
   if (doorPreset && component.type === 'door') {
     Object.assign(component, doorPreset.details, {
       leafDepth: Math.min(doorPreset.details.leafDepth ?? .045, wall.thickness),
@@ -290,29 +304,19 @@ export function buildToolOperations(tool: PlanTool, points: PlanPoint[], id: str
     case 'shelf': return [...surfaceOperations(context.blueprint, SURFACES.cabinet), add({ id, type: 'furniture', subtype: 'bookshelf',
       position: world(first, base), dimensions: { width: .9, depth: .32, height: 1.8 }, material: SURFACES.cabinet.name })]
     case 'cabinet': {
-      const [x, z] = first
-      const elements = [
-        box(`${id}_plinth`, [x, base + .06, z], [.91, .12, .51], SURFACES.shadow),
-        box(`${id}_body`, [x, base + .49, z], [.98, .74, .57], SURFACES.cabinet),
-        box(`${id}_counter`, [x, base + .88, z], [1.04, .055, .64], SURFACES.ceiling),
+      return [
+        ...[SURFACES.cabinet, SURFACES.worktop, SURFACES.metal].flatMap(surface => surfaceOperations(context.blueprint, surface)),
+        { op: 'add_component', component: { ...cabinetDefaults, id, type: 'cabinet', position: world(first, base),
+          material: SURFACES.cabinet.name, counterMaterial: SURFACES.worktop.name, hardwareMaterial: SURFACES.metal.name } },
       ]
-      for (const side of [-1, 1]) {
-        elements.push(box(`${id}_front_${side}`, [x + side * .244, base + .49, z + .295], [.474, .72, .025], SURFACES.cabinet))
-        const pullX = x + side * .09
-        elements.push(box(`${id}_pull_${side}`, [pullX, base + .71, z + .341], [.018, .124, .019], SURFACES.metal))
-        for (const offset of [-.042, .042]) {
-          elements.push(box(`${id}_pull_mount_${side}_${offset < 0 ? 'bottom' : 'top'}`,
-            [pullX, base + .71 + offset, z + .32], [.018, .021, .043], SURFACES.metal))
-        }
-      }
-      return groupedElements(context.blueprint, id, '地柜', elements, [SURFACES.shadow, SURFACES.cabinet, SURFACES.ceiling, SURFACES.metal], -.06)
     }
     case 'elevator': return [{ op: 'add_component', component: elevatorAt(id, first, context) }]
     case 'fence': case 'railing': return [{ op: 'add_component', component: { id, type: 'railing',
       path: [world(first, base), world(last, base)], height: tool === 'fence' ? 1.4 : 1.05,
       ...(tool === 'fence'
         ? { postSpacing: .17, postRadius: .019, railRadius: .025, railLevels: [.25, .83] }
-        : { postSpacing: 1.05, railLevels: [1], infillType: 'glass' as const }),
+        : { postSpacing: 1.05, postRadius: .024, railRadius: .028, railLevels: [1],
+          infillType: 'glass' as const, infillLayout: 'between_posts' as const, infillThickness: .016 }),
     } }]
     case 'ramp': return [{ op: 'add_component', component: { id, type: 'ramp', from: world(first, base),
       to: world(last, base + Math.min(.75, planDistance(first, last) / 12)), width: 1.2, thickness: .12 } }]
@@ -459,7 +463,7 @@ function surfaceOperations(blueprint: Blueprint, surface: ToolSurface | undefine
 }
 
 export function pointToolOutline(point: PlanPoint, tool: PlanTool): PlanPoint[] {
-  const [width, depth] = ({ elevator: [2.2, 2.25], tree: [2.28, 2.18], rock: [1.17, .765], cabinet: [1.04, .64],
+  const [width, depth] = ({ elevator: [2.2, 2.25], tree: [2.28, 2.18], rock: [1.17, .765], cabinet: [cabinetDefaults.width, cabinetDefaults.depth],
     hvac: [.95, .43], register: [.48, .37], pipeCover: [.42, .42], chimney: [.58, .58], column: [.36, .36],
     post: [.16, .16], shelf: [.9, .32] } as Partial<Record<PlanTool, PlanPoint>>)[tool] ?? [.55, .55]
   return planRectangle([point[0] - width / 2, point[1] - depth / 2], [point[0] + width / 2, point[1] + depth / 2])

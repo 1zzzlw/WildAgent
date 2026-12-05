@@ -18,7 +18,7 @@ export function validatePath(path: Vec3[], field = 'path'): void {
 }
 
 /** 按最大间距沿折线路径采样，并避免在连接点生成重复坐标。 */
-export function samplePath(path: Vec3[], spacing: number): Vec3[] {
+export function samplePath(path: Vec3[], spacing: number, maximumPoints: number): Vec3[] {
   validatePath(path)
   assertPositive(spacing, 'spacing')
   const points: Vec3[] = []
@@ -26,6 +26,9 @@ export function samplePath(path: Vec3[], spacing: number): Vec3[] {
     const start = path[segmentIndex]
     const end = path[segmentIndex + 1]
     const intervals = Math.ceil(distance(start, end) / spacing)
+    if (points.length + intervals + (segmentIndex === 0 ? 1 : 0) > maximumPoints) {
+      throw new ComponentCompileError(`栏杆立柱数量超过上限 ${maximumPoints}，请增大 postSpacing`, 'postSpacing')
+    }
     for (let step = segmentIndex === 0 ? 0 : 1; step <= intervals; step++) {
       const ratio = step / intervals
       points.push([

@@ -1,7 +1,7 @@
 {
  "version": "1.0",
  "generator": "scripts/item_catalog/build.py",
- "count": 128,
+ "count": 144,
  "items": [
   {
    "id": "ac_outdoor",
@@ -47,7 +47,16 @@
    ],
    "parts": 4,
    "file": "items/ac_wall.wild",
-   "sourceItem": "air-conditioning"
+   "sourceItem": "air-conditioning",
+   "mount": {
+    "surface": "wall",
+    "height": 2.24,
+    "anchor": [
+     0,
+     0.15075,
+     -0.2125
+    ]
+   }
   },
   {
    "id": "alarm_keypad",
@@ -531,7 +540,7 @@
     "fan"
    ],
    "footprint": [
-    1.0,
+    0.999,
     0.395,
     1.05
    ],
@@ -542,7 +551,15 @@
    ],
    "parts": 9,
    "file": "items/ceiling_fan.wild",
-   "sourceItem": "ceiling-fan"
+   "sourceItem": "ceiling-fan",
+   "mount": {
+    "surface": "ceiling",
+    "anchor": [
+     0.000441,
+     0.395,
+     0
+    ]
+   }
   },
   {
    "id": "ceiling_lamp",
@@ -555,7 +572,7 @@
    ],
    "footprint": [
     0.55,
-    0.78,
+    0.805,
     0.55
    ],
    "referenceSize": [
@@ -563,9 +580,17 @@
     0.86,
     0.55
    ],
-   "parts": 3,
+   "parts": 5,
    "file": "items/ceiling_lamp.wild",
-   "sourceItem": "ceiling-lamp"
+   "sourceItem": "ceiling-lamp",
+   "mount": {
+    "surface": "ceiling",
+    "anchor": [
+     0,
+     0.805,
+     0
+    ]
+   }
   },
   {
    "id": "ceiling_light_round",
@@ -588,7 +613,15 @@
    ],
    "parts": 2,
    "file": "items/ceiling_light_round.wild",
-   "sourceItem": "circular-ceiling-light"
+   "sourceItem": "circular-ceiling-light",
+   "mount": {
+    "surface": "ceiling",
+    "anchor": [
+     0,
+     0.09,
+     0
+    ]
+   }
   },
   {
    "id": "closet",
@@ -1572,7 +1605,16 @@
    ],
    "parts": 2,
    "file": "items/mirror_rect.wild",
-   "sourceItem": "rectangular-mirror"
+   "sourceItem": "rectangular-mirror",
+   "mount": {
+    "surface": "wall",
+    "height": 1.53,
+    "anchor": [
+     0,
+     0.4,
+     -0.0225
+    ]
+   }
   },
   {
    "id": "mirror_round",
@@ -1595,7 +1637,16 @@
    ],
    "parts": 2,
    "file": "items/mirror_round.wild",
-   "sourceItem": "round-mirror"
+   "sourceItem": "round-mirror",
+   "mount": {
+    "surface": "wall",
+    "height": 1.54,
+    "anchor": [
+     0,
+     0.285,
+     -0.0185
+    ]
+   }
   },
   {
    "id": "oak_platform_bed",
@@ -1832,7 +1883,7 @@
    "footprint": [
     1.47,
     0.82,
-    0.056
+    0.057
    ],
    "referenceSize": [
     1.47,
@@ -1841,7 +1892,16 @@
    ],
    "parts": 2,
    "file": "items/picture_frame.wild",
-   "sourceItem": "picture"
+   "sourceItem": "picture",
+   "mount": {
+    "surface": "wall",
+    "height": 1.53,
+    "anchor": [
+     0,
+     0.41,
+     -0.0285
+    ]
+   }
   },
   {
    "id": "pillar",
@@ -1970,7 +2030,7 @@
    "footprint": [
     0.09,
     0.09,
-    0.018
+    0.017
    ],
    "referenceSize": [
     0.09,
@@ -1979,7 +2039,16 @@
    ],
    "parts": 5,
    "file": "items/power_outlet.wild",
-   "sourceItem": "power-outlet-moa09g0o"
+   "sourceItem": "power-outlet-moa09g0o",
+   "mount": {
+    "surface": "wall",
+    "height": 0.31,
+    "anchor": [
+     0,
+     0.045,
+     -0.0085
+    ]
+   }
   },
   {
    "id": "range_hood",
@@ -2002,7 +2071,16 @@
    ],
    "parts": 4,
    "file": "items/range_hood.wild",
-   "sourceItem": "hood"
+   "sourceItem": "hood",
+   "mount": {
+    "surface": "wall",
+    "height": 1.94,
+    "anchor": [
+     0,
+     0.3125,
+     -0.255
+    ]
+   }
   },
   {
    "id": "recessed_light",
@@ -2025,7 +2103,15 @@
    ],
    "parts": 2,
    "file": "items/recessed_light.wild",
-   "sourceItem": "recessed-light"
+   "sourceItem": "recessed-light",
+   "mount": {
+    "surface": "ceiling",
+    "anchor": [
+     0,
+     0.027,
+     0
+    ]
+   }
   },
   {
    "id": "rug_rect",
@@ -2277,7 +2363,15 @@
    ],
    "parts": 3,
    "file": "items/smoke_detector.wild",
-   "sourceItem": "smoke-detector"
+   "sourceItem": "smoke-detector",
+   "mount": {
+    "surface": "ceiling",
+    "anchor": [
+     0,
+     0.046,
+     0
+    ]
+   }
   },
   {
    "id": "smoked_glass_coffee_table",
@@ -2391,7 +2485,15 @@
    ],
    "parts": 3,
    "file": "items/sprinkler.wild",
-   "sourceItem": "sprinkler"
+   "sourceItem": "sprinkler",
+   "mount": {
+    "surface": "ceiling",
+    "anchor": [
+     0,
+     0.077,
+     0
+    ]
+   }
   },
   {
    "id": "standing_desk",
@@ -2575,7 +2677,16 @@
    ],
    "parts": 2,
    "file": "items/thermostat.wild",
-   "sourceItem": "thermostat"
+   "sourceItem": "thermostat",
+   "mount": {
+    "surface": "wall",
+    "height": 1.42,
+    "anchor": [
+     0,
+     0.05,
+     -0.012
+    ]
+   }
   },
   {
    "id": "toaster",
@@ -2815,7 +2926,7 @@
    ],
    "footprint": [
     0.74,
-    0.167,
+    0.168,
     0.32
    ],
    "referenceSize": [
@@ -2825,7 +2936,16 @@
    ],
    "parts": 5,
    "file": "items/wall_shelf.wild",
-   "sourceItem": "shelf"
+   "sourceItem": "shelf",
+   "mount": {
+    "surface": "wall",
+    "height": 1.48,
+    "anchor": [
+     0,
+     0.08375,
+     -0.16
+    ]
+   }
   },
   {
    "id": "wall_tv",
@@ -2847,7 +2967,16 @@
     0.06
    ],
    "parts": 2,
-   "file": "items/wall_tv.wild"
+   "file": "items/wall_tv.wild",
+   "mount": {
+    "surface": "wall",
+    "height": 1.28,
+    "anchor": [
+     0,
+     0.36,
+     -0.023
+    ]
+   }
   },
   {
    "id": "washing_machine",
@@ -2914,6 +3043,412 @@
    ],
    "parts": 23,
    "file": "items/wingback_bed.wild"
+  },
+  {
+   "id": "travertine_reception_desk",
+   "name": "洞石弧边接待台",
+   "category": "furniture",
+   "tags": [
+    "接待",
+    "前台",
+    "展陈",
+    "办公桌",
+    "desk",
+    "reception"
+   ],
+   "parts": 34,
+   "file": "items/travertine_reception_desk.wild",
+   "footprint": [
+    1.99,
+    0.975,
+    0.98
+   ]
+  },
+  {
+   "id": "gallery_display_case",
+   "name": "青铜玻璃展柜",
+   "category": "furniture",
+   "tags": [
+    "柜架",
+    "cabinet",
+    "展柜",
+    "博物馆",
+    "陈列",
+    "display",
+    "gallery"
+   ],
+   "parts": 20,
+   "file": "items/gallery_display_case.wild",
+   "footprint": [
+    0.796,
+    1.411,
+    0.661
+   ]
+  },
+  {
+   "id": "oak_banquette",
+   "name": "橡木双人卡座",
+   "category": "furniture",
+   "tags": [
+    "沙发",
+    "sofa",
+    "卡座",
+    "咖啡馆",
+    "booth",
+    "cafe"
+   ],
+   "parts": 20,
+   "file": "items/oak_banquette.wild",
+   "footprint": [
+    1.63,
+    0.974,
+    0.686
+   ]
+  },
+  {
+   "id": "acoustic_room_divider",
+   "name": "织物隔音屏风",
+   "category": "furniture",
+   "tags": [
+    "屏风",
+    "隔断",
+    "会议室",
+    "divider",
+    "acoustic"
+   ],
+   "parts": 17,
+   "file": "items/acoustic_room_divider.wild",
+   "footprint": [
+    1.332,
+    1.582,
+    0.455
+   ]
+  },
+  {
+   "id": "planter_bench",
+   "name": "带种植池的木凳",
+   "category": "outdoor",
+   "tags": [
+    "长凳",
+    "花池",
+    "庭院",
+    "户外",
+    "bench",
+    "planter"
+   ],
+   "parts": 32,
+   "file": "items/planter_bench.wild",
+   "footprint": [
+    2.33,
+    0.712,
+    0.696
+   ]
+  },
+  {
+   "id": "ceramic_tea_service",
+   "name": "青瓷托盘茶具",
+   "category": "decor",
+   "tags": [
+    "茶具",
+    "托盘",
+    "桌面",
+    "陈设",
+    "tea",
+    "ceramic"
+   ],
+   "parts": 14,
+   "file": "items/ceramic_tea_service.wild",
+   "footprint": [
+    0.522,
+    0.233,
+    0.333
+   ]
+  },
+  {
+   "id": "fluted_wall_sconce",
+   "name": "黄铜竖纹壁灯",
+   "category": "lighting",
+   "tags": [
+    "灯具",
+    "壁灯",
+    "室内",
+    "黄铜",
+    "sconce",
+    "wall-light"
+   ],
+   "parts": 20,
+   "file": "items/fluted_wall_sconce.wild",
+   "mount": {
+    "surface": "wall",
+    "height": 1.72,
+    "anchor": [
+     0,
+     0.2645,
+     0
+    ]
+   },
+   "footprint": [
+    0.142,
+    0.423,
+    0.209
+   ]
+  },
+  {
+   "id": "brass_gallery_track",
+   "name": "三头展陈轨道灯",
+   "category": "lighting",
+   "tags": [
+    "射灯",
+    "轨道灯",
+    "展陈",
+    "吊装",
+    "spot",
+    "track"
+   ],
+   "parts": 20,
+   "file": "items/brass_gallery_track.wild",
+   "mount": {
+    "surface": "ceiling",
+    "anchor": [
+     0,
+     0.32,
+     0.036604
+    ]
+   },
+   "footprint": [
+    1.612,
+    0.288,
+    0.151
+   ]
+  },
+  {
+   "id": "opal_globe_chandelier",
+   "name": "三联乳白球吊灯",
+   "category": "lighting",
+   "tags": [
+    "餐厅",
+    "吊灯",
+    "乳白玻璃",
+    "pendant",
+    "opal",
+    "chandelier"
+   ],
+   "parts": 10,
+   "file": "items/opal_globe_chandelier.wild",
+   "mount": {
+    "surface": "ceiling",
+    "anchor": [
+     -0.0145,
+     0.7695,
+     -0.001
+    ]
+   },
+   "footprint": [
+    0.443,
+    0.627,
+    0.416
+   ]
+  },
+  {
+   "id": "linear_dining_pendant",
+   "name": "双线餐桌吊灯",
+   "category": "lighting",
+   "tags": [
+    "餐厅",
+    "吧台",
+    "线性灯",
+    "吊灯",
+    "pendant",
+    "linear"
+   ],
+   "parts": 9,
+   "file": "items/linear_dining_pendant.wild",
+   "mount": {
+    "surface": "ceiling",
+    "anchor": [
+     0,
+     0.668,
+     0
+    ]
+   },
+   "footprint": [
+    1.284,
+    0.554,
+    0.204
+   ]
+  },
+  {
+   "id": "acoustic_ceiling_baffles",
+   "name": "木饰条吸音吊件",
+   "category": "decor",
+   "tags": [
+    "吸音",
+    "条格栅",
+    "吊顶",
+    "陈设",
+    "baffle",
+    "ceiling"
+   ],
+   "parts": 18,
+   "file": "items/acoustic_ceiling_baffles.wild",
+   "mount": {
+    "surface": "ceiling",
+    "anchor": [
+     0,
+     0.301,
+     0
+    ]
+   },
+   "footprint": [
+    1.32,
+    0.278,
+    0.772
+   ]
+  },
+  {
+   "id": "wall_hung_double_vanity",
+   "name": "悬挂式双盆浴室柜",
+   "category": "bathroom",
+   "tags": [
+    "台盆",
+    "浴室柜",
+    "壁挂",
+    "卫浴",
+    "vanity",
+    "sink"
+   ],
+   "parts": 31,
+   "file": "items/wall_hung_double_vanity.wild",
+   "mount": {
+    "surface": "wall",
+    "height": 0.72,
+    "anchor": [
+     0,
+     0.371979,
+     0
+    ]
+   },
+   "footprint": [
+    1.437,
+    0.664,
+    0.544
+   ]
+  },
+  {
+   "id": "urinal_compact",
+   "name": "挂墙感应小便器",
+   "category": "bathroom",
+   "tags": [
+    "小便器",
+    "卫浴",
+    "商用",
+    "壁挂",
+    "urinal",
+    "commercial"
+   ],
+   "parts": 7,
+   "file": "items/urinal_compact.wild",
+   "mount": {
+    "surface": "wall",
+    "height": 0.91,
+    "anchor": [
+     0,
+     0.36175,
+     0
+    ]
+   },
+   "footprint": [
+    0.355,
+    0.648,
+    0.414
+   ]
+  },
+  {
+   "id": "rain_shower_column",
+   "name": "恒温顶喷淋浴柱",
+   "category": "bathroom",
+   "tags": [
+    "淋浴",
+    "顶喷",
+    "花洒",
+    "壁挂",
+    "shower",
+    "bath"
+   ],
+   "parts": 32,
+   "file": "items/rain_shower_column.wild",
+   "mount": {
+    "surface": "wall",
+    "height": 1.5,
+    "anchor": [
+     0.06,
+     0.54789,
+     0
+    ]
+   },
+   "footprint": [
+    0.412,
+    1.29,
+    0.543
+   ]
+  },
+  {
+   "id": "heated_towel_rail",
+   "name": "拉丝金属暖巾架",
+   "category": "bathroom",
+   "tags": [
+    "毛巾架",
+    "暖巾架",
+    "卫浴",
+    "壁挂",
+    "towel",
+    "radiator"
+   ],
+   "parts": 21,
+   "file": "items/heated_towel_rail.wild",
+   "mount": {
+    "surface": "wall",
+    "height": 1.31,
+    "anchor": [
+     0.008,
+     0.3665,
+     0
+    ]
+   },
+   "footprint": [
+    0.548,
+    0.709,
+    0.123
+   ]
+  },
+  {
+   "id": "framed_tide_triptych",
+   "name": "潮线几何三联画",
+   "category": "decor",
+   "tags": [
+    "挂画",
+    "画框",
+    "展陈",
+    "壁挂",
+    "art",
+    "gallery"
+   ],
+   "parts": 15,
+   "file": "items/framed_tide_triptych.wild",
+   "mount": {
+    "surface": "wall",
+    "height": 1.58,
+    "anchor": [
+     0,
+     0.3065,
+     0
+    ]
+   },
+   "footprint": [
+    1.233,
+    0.6,
+    0.062
+   ]
   }
  ]
 }

@@ -59,10 +59,14 @@ try {
       console.log(`已生成 ${Object.keys(presets).length} 张专业构件与形体缩略图`)
     }
     const catalog = new URL('../../wild-server/storage/item_catalog/', import.meta.url)
-    const loadAssets = ids => Promise.all(ids.map(async id => ({ id,
-      blueprint: JSON.parse(await readFile(new URL(`items/${id}.wild`, catalog), 'utf8')),
-      ...(id === 'double_bed' ? { direction: [2.6, 2.15, 2.7] } : {}),
-    })))
+    const { items: catalogItems } = JSON.parse(await readFile(new URL('manifest.json', catalog), 'utf8'))
+    const itemsById = new Map(catalogItems.map(item => [item.id, item]))
+    const loadAssets = ids => Promise.all(ids.map(async id => {
+      const item = itemsById.get(id)
+      const direction = item.mount?.surface === 'ceiling' ? [1.45, -.95, 2.5]
+        : id === 'double_bed' ? [2.6, 2.15, 2.7] : undefined
+      return { id, direction, blueprint: JSON.parse(await readFile(new URL(item.file, catalog), 'utf8')) }
+    }))
     const renderAssets = async (ids, size, width, height, output) => {
       const assets = await loadAssets(ids)
       const samples = await page.evaluate(`window.renderCatalogPreviews(${JSON.stringify(assets)}, ${size})`)
@@ -78,7 +82,6 @@ try {
       await renderAssets(ids, 320, 1000, Math.ceil(ids.length / 3) * 335 + 24, process.env.WILD_CATALOG_CONTACT_SHEET)
       console.log(`已渲染 ${ids.length} 个近景物品样本`)
     }
-    const { items: catalogItems } = JSON.parse(await readFile(new URL('manifest.json', catalog), 'utf8'))
     const items = selectedItems.length ? catalogItems.filter(item => selectedItems.includes(item.id)) : selectedTools.length ? [] : catalogItems
     assert.ok(!selectedItems.length || items.length === new Set(selectedItems).size, '物品目录中没有找到指定 ID')
     const itemDirectory = new URL('../public/building-tools/items/', import.meta.url)

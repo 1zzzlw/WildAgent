@@ -13,6 +13,9 @@ try {
   const { reconstructWildEntity } = await server.ssrLoadModule('/src/renderer/wildCoreAdapter.ts')
   const { applyPatchToBlueprint } = await server.ssrLoadModule('/src/wild/scenePatch.ts')
   const { createBlockPlacement } = await server.ssrLoadModule('/src/wild/blockPlacement.ts')
+  const { planGeometryRotation, createGeometryTranslationOperations } = await server.ssrLoadModule('/src/wild/componentDrag.ts')
+  const { compileBlueprintComponents, createWallCoordinateFrame, getRecipe } = await server.ssrLoadModule('../wild-core/src/compiler/index.ts')
+  const { compileRecipe } = await server.ssrLoadModule('../wild-core/src/compiler/declarative/interpreter.ts')
   const { parseBlueprint } = await server.ssrLoadModule('../wild-core/src/primitive/index.ts')
   const points = [[0, 0], [6, 0], [6, 4], [0, 4]]
   const source = { meta: { version: '1.1', type: 'building', name: '建模构件回归' }, materials: {}, geometry: { elements: [
@@ -98,6 +101,122 @@ try {
       assert.ok(entity.meshes.some(mesh => mesh.elementId === tool || mesh.elementId.startsWith(`${tool}_`)), tool)
     }
   }
+
+  const compile = blueprint => {
+    const result = compileBlueprintComponents(blueprint)
+    assert.deepEqual(result.diagnostics, [])
+    return result.blueprint.geometry.elements
+  }
+  const update = (blueprint, id, changes) => apply(blueprint, [{ op: 'update_component', id, changes }])
+  const diagonal = createPlanWall('diagonal', [1, -2], [6, 3], 0, 3, .24)
+  const wallScene = { ...source, geometry: { elements: [diagonal], components: [] } }
+  const frame = createWallCoordinateFrame(diagonal)
+  const center = frame.length / 2
+  const normal = frame.normalAt(center)
+  const centerPoint = frame.pointAt(center, 1.5, 0)
+  const distanceToWall = p => (p[0] - centerPoint[0]) * normal[0] + (p[2] - centerPoint[2]) * normal[2]
+  const mountedAt = frame.pointAt(center, 1.5, .12)
+  const shadeScene = apply(wallScene, makeWallToolDraft('shadedWindow', [mountedAt[0], mountedAt[2]], diagonal.id,
+    1.5, 'shade', context(wallScene)).operations)
+  const shade = shadeScene.geometry.components[0]
+  assert.deepEqual(shade.shade, { side: 1 })
+  const exteriorParts = compile(shadeScene).filter(part => part.id.startsWith('shade__shade'))
+  assert.equal(exteriorParts.filter(part => part.id.includes('__slat_')).length, 24)
+  for (const part of exteriorParts) {
+    const axes = new THREE.Euler(...(part.rotation ?? [0, 0, 0]))
+    const [width, height, depth] = part.dimensions
+    for (const x of [-width / 2, width / 2]) for (const y of [-height / 2, height / 2]) for (const z of [-depth / 2, depth / 2]) {
+      const vertex = new THREE.Vector3(x, y, z).applyEuler(axes).add(new THREE.Vector3(...part.position))
+      assert.ok(distanceToWall(vertex.toArray()) >= .12 - 1e-8, part.id)
+    }
+  }
+  const windowMesh = await reconstructWildEntity(shadeScene)
+  assert.equal(hit(windowMesh, diagonal.id, mountedAt, normal.map(value => -value)), Infinity, '带百叶的窗仍然切穿宿主墙')
+  assert.ok(windowMesh.meshes.some(mesh => mesh.interaction?.mode === 'slide' && mesh.elementId.startsWith('shade__sash_')))
+  const finish = { baseColor: [.24, .18, .15], roughness: .55, metallic: 0, albedo: 1, lightingCondition: 'D65_noon' }
+  const adjusted = update({ ...shadeScene, materials: { finish } }, shade.id, {
+    width: 1.65, height: 1.28, shade: { side: -1, panels: 3, slatCount: 14, slatAngle: 42, clearance: .09, material: 'finish' },
+  })
+  const parsed = parseBlueprint(JSON.stringify(adjusted))
+  assert.deepEqual(parsed.geometry.components[0].shade, adjusted.geometry.components[0].shade)
+  const slats = compile(parsed).filter(part => part.id.includes('__slat_'))
+  assert.equal(slats.length, 42)
+  assert.ok(slats.every(part => part.material === 'finish' && distanceToWall(part.position) < -.12))
+  assert.ok(slats.some(part => part.id === exteriorParts.find(item => item.id.includes('__slat_')).id), '缩放保留原有零件 ID')
+  assert.throws(() => parseBlueprint(JSON.stringify(update(shadeScene, shade.id, { interaction: { mode: 'swing' } }))), /schema|Schema|互斥/i)
+  assert.throws(() => parseBlueprint(JSON.stringify(update(shadeScene, shade.id, { shade: { panels: 1.5 } }))), /panels/)
+  assert.match(compileBlueprintComponents(update(shadeScene, shade.id, { from: [.02, .9, 0] })).diagnostics[0].message, /窗垛/)
+  assert.match(compileBlueprintComponents(update(shadeScene, shade.id, { from: [1, .9, .03], shade: { side: 1, clearance: .03 } })).diagnostics[0].message, /离墙净距/)
+  const auto = update(shadeScene, shade.id, { shade: {} })
+  for (const sign of [-1, 1]) {
+    const another = createPlanWall('context', [1 - sign * 4 * normal[0], -2 - sign * 4 * normal[2]],
+      [6 - sign * 4 * normal[0], 3 - sign * 4 * normal[2]], 0, 3, .24)
+    const movedContext = { ...auto, geometry: { ...auto.geometry, elements: [diagonal, another] } }
+    const plate = compile(movedContext).find(part => part.id === 'shade__shade__plate_0')
+    assert.equal(Math.sign(distanceToWall(plate.position)), sign, '自动外侧依据其余墙体更新缓存')
+  }
+
+  const withCabinet = apply(source, buildToolOperations('cabinet', [[2, 2]], 'base-cabinet', context(source)))
+  const cabinet = withCabinet.geometry.components[0]
+  assert.equal(cabinet.type, 'cabinet')
+  assert.deepEqual(withCabinet.geometry.elements, source.geometry.elements)
+  assert.deepEqual(getFloorPlan(withCabinet, 0).items.find(item => item.id === cabinet.id).selectionIds, [cabinet.id])
+  const expandedCabinet = update(withCabinet, cabinet.id, { width: 1.8, bays: 4, frontMaterial: cabinet.counterMaterial })
+  const rotatedCabinet = apply(expandedCabinet, planGeometryRotation(expandedCabinet, [cabinet.id]).operations)
+  const movedCabinet = apply(rotatedCabinet, createGeometryTranslationOperations(rotatedCabinet, [cabinet.id], [1, 0, .5]))
+  const cabinetParts = compile(parseBlueprint(JSON.stringify(movedCabinet)))
+  const counter = cabinetParts.find(part => part.id === 'base-cabinet__counter')
+  assert.deepEqual(counter.position, [3, .9, 2.5])
+  assert.ok(Math.abs(counter.rotation[1] - Math.PI / 2) < 1e-9)
+  const fronts = cabinetParts.filter(part => /^base-cabinet__bay_\d+__door$/.test(part.id))
+  assert.equal(fronts.length, 4)
+  assert.ok(fronts.every(part => part.material === cabinet.counterMaterial && part.position[0] > counter.position[0]))
+  assert.ok(cabinetParts.some(part => part.id === 'base-cabinet__bay_3__pull_mount_3' && part.material === cabinet.hardwareMaterial))
+  assert.throws(() => parseBlueprint(JSON.stringify(update(withCabinet, cabinet.id, { bays: 13 }))), /bays/)
+  assert.match(compileBlueprintComponents(update(withCabinet, cabinet.id, { width: .3, bays: 2 })).diagnostics[0].message, /净宽/)
+  const schema = JSON.parse(await readFile(new URL('../../wild-core/schema.json', import.meta.url), 'utf8'))
+  const cabinetParams = getRecipe('cabinet').params
+  for (const field of ['width', 'depth', 'height', 'bays']) {
+    const contract = schema.$defs.cabinetComponent.properties[field]
+    const { type, min, max, default: defaultValue } = cabinetParams[field]
+    assert.deepEqual([contract.type, contract.minimum, contract.maximum, contract.default], [type, min, max, defaultValue])
+  }
+
+  const rail = { type: 'railing', id: 'sloped', path: [[0, 0, 0], [3, 1, 4]], height: 1.05, postSpacing: 2,
+    infillType: 'glass', infillLayout: 'between_posts', infillThickness: .016 }
+  const railScene = { ...source, geometry: { elements: [], components: [rail] } }
+  const railParts = compile(railScene)
+  const panels = railParts.filter(part => part.type === 'solid')
+  assert.equal(panels.length, 3)
+  assert.equal(railParts.filter(part => part.id.includes('__clip_')).length, 12)
+  const railMesh = await reconstructWildEntity(railScene)
+  assert.deepEqual(railMesh.diagnostics.filter(issue => issue.level === 'error'), [])
+  assert.ok(Number.isFinite(hit(railMesh, panels[0].id, [.2 - .8, .19, .2 * 4 / 3 + .6], [.8, 0, -.6])))
+  assert.equal(hit(railMesh, panels[0].id, [.8 - .8, .19, .8 * 4 / 3 + .6], [.8, 0, -.6]), Infinity)
+  assert.match(compileBlueprintComponents(update(railScene, rail.id, { postSpacing: 1e-12 })).diagnostics[0].message, /超过上限/)
+
+  const leafRecipe = { type: 'leaf', host: 'position', coordinates: 'local', elements: [
+    { type: 'primitive', id: '{id}__box', shape: 'box', position: [.3, .5, -.4], rotation: [.4, .2, -.3], dimensions: [1, 1, 1] },
+  ] }
+  const child = { type: 'component', recipe: 'leaf', id: '{id}__{i}', position: [.4, .2, .1], rotation: [.1, -.3, .2],
+    repeat: { kind: 'linear', count: '2', step: ['0.5', '0', '0'] } }
+  const parentRecipe = { type: 'parent', host: 'position', coordinates: 'local', elements: [child] }
+  const instance = { id: 'assembly', type: 'parent', position: [1, 2, 3], rotation: [.2, Math.PI / 2, .1] }
+  const [first, second] = compileRecipe(parentRecipe, instance, name => name === 'leaf' ? leafRecipe : parentRecipe)
+  assert.deepEqual([first.id, second.id], ['assembly__0__box', 'assembly__1__box'])
+  const quaternion = rotation => new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation))
+  const parentRotation = quaternion(instance.rotation)
+  const childRotation = quaternion(child.rotation)
+  const expectedRotation = parentRotation.clone().multiply(childRotation).multiply(quaternion(leafRecipe.elements[0].rotation))
+  assert.ok(Math.abs(quaternion(first.rotation).dot(expectedRotation)) > 1 - 1e-9)
+  const expectedPosition = new THREE.Vector3(...leafRecipe.elements[0].position).applyQuaternion(childRotation)
+    .add(new THREE.Vector3(...child.position)).applyQuaternion(parentRotation).add(new THREE.Vector3(...instance.position))
+  assert.ok(new THREE.Vector3(...first.position).distanceTo(expectedPosition) < 1e-9)
+  assert.throws(() => compileRecipe(parentRecipe, instance, () => parentRecipe), /循环/)
+  const repeated = { ...child, repeat: { kind: 'linear', count: '512' } }
+  const hugeLeaf = { ...leafRecipe, elements: [{ ...leafRecipe.elements[0], id: '{id}__{i}', repeat: { kind: 'linear', count: '8' } }] }
+  assert.throws(() => compileRecipe({ ...parentRecipe, elements: [repeated] }, instance, () => hugeLeaf), /4096/)
+
   assert.throws(() => buildToolOperations('arc', [[0, 0], [2, 0], [1, 0]], 'bad', context(source)), /同一直线/)
   for (const sign of [-1, 1]) {
     const blueprint = apply(source, buildToolOperations('arc', [[-2, 5], [2, 5], [0, 5 + sign]], 'curve', context(source)))
@@ -169,7 +288,7 @@ try {
   assert.ok(Number.isFinite(hit(furniture, 'cloth', [1.5, 2, 2.5], [0, -1, 0], THREE.FrontSide)))
   const badCloth = { ...clothScene, geometry: { elements: [{ ...geometry.elements.at(-1), controlGrid: [[[0, 0, 0], [1, 0, 0]]] }] } }
   assert.throws(() => parseBlueprint(JSON.stringify(badCloth)), /controlGrid|schema/i)
-  console.log(`建模菜单 ${Object.keys(BUILDING_TOOLS).length - 1} 项通过解析与重建。墙面和楼板通过射线验证，植被通过孔洞、预算及物品放置验证`)
+  console.log(`建模菜单 ${Object.keys(BUILDING_TOOLS).length - 1} 项通过解析与重建。外百叶、地柜、斜栏板及子配方通过空间、往返、参数边界和展开预算回归`)
 } finally {
   await server.close()
 }

@@ -17,7 +17,7 @@ export function acceptsComponentMaterial(
   const glass = isGlassMaterial(name, material)
   if (field === 'glassMaterial' || (field === 'infillMaterial'
     && component.type === 'railing' && component.infillType === 'glass')) return glass
-  if (field === 'frameMaterial' || (field === 'infillMaterial'
+  if (field === 'frameMaterial' || field.startsWith('shade.') || (field === 'infillMaterial'
     && component.type === 'railing' && component.infillType === 'panel')) {
     return !glass && !isWaterMaterial(material, name)
   }

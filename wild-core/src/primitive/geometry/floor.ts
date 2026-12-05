@@ -68,24 +68,68 @@ function buildPolygonFloor(params: FloorParams, polygon: Array<[number, number]>
   const { rings, points, triangles } = triangulatePolygon(polygon, holes);
   const thickness = params.thickness || 0;
   if (!Number.isFinite(thickness) || thickness < 0) throw new Error('floor.thickness must be non-negative');
-  const verts: number[] = [];
-  const push = (p: [number, number], y: number) => verts.push(p[0], y, p[1]);
-  for (let i = 0; i < triangles.length; i += 3) {
-    const a = points[triangles[i]], b = points[triangles[i + 1]], c = points[triangles[i + 2]];
-    push(a, thickness); push(c, thickness); push(b, thickness);
-    if (thickness > 0) { push(a, 0); push(b, 0); push(c, 0); }
+  const hasBottom = thickness > 0;
+  // 顶面和底面各复用整圈顶点；每段侧壁单独保留四个顶点，维持硬边法线和逐面 UV。
+  const vertexCount = points.length * (hasBottom ? 6 : 1);
+  const geometry = new Float32Array(vertexCount * 3);
+  const normals = new Float32Array(vertexCount * 3);
+  const uvs = new Float32Array(vertexCount * 2);
+  const indices = new Uint32Array(triangles.length * (hasBottom ? 2 : 1) + (hasBottom ? points.length * 6 : 0));
+  let vertex = 0;
+  let corner = 0;
+  const appendVertex = (x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number) => {
+    const p = vertex * 3;
+    geometry[p] = x;
+    geometry[p + 1] = y;
+    geometry[p + 2] = z;
+    normals[p] = nx;
+    normals[p + 1] = ny;
+    normals[p + 2] = nz;
+    uvs[vertex * 2] = u;
+    uvs[vertex * 2 + 1] = v;
+    vertex++;
+  };
+  const appendTriangle = (a: number, b: number, c: number) => {
+    indices[corner++] = a;
+    indices[corner++] = b;
+    indices[corner++] = c;
+  };
+
+  for (const [x, z] of points) appendVertex(x, thickness, z, 0, 1, 0, x, z);
+  if (hasBottom) {
+    for (const [x, z] of points) appendVertex(x, 0, z, 0, -1, 0, x, z);
   }
-  if (thickness > 0) {
-    for (const ring of rings) for (let i = 0; i < ring.length; i++) {
-      const a = ring[i], b = ring[(i + 1) % ring.length];
-      push(a, 0); push(a, thickness); push(b, thickness);
-      push(a, 0); push(b, thickness); push(b, 0);
+  for (let i = 0; i < triangles.length; i += 3) {
+    const a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
+    appendTriangle(a, c, b);
+    if (hasBottom) appendTriangle(a + points.length, b + points.length, c + points.length);
+  }
+  if (hasBottom) {
+    let ringStart = 0;
+    for (const ring of rings) {
+      for (let i = 0; i < ring.length; i++) {
+        const a = (ringStart + i) * 3;
+        const b = (ringStart + (i + 1) % ring.length) * 3;
+        const ax = geometry[a], az = geometry[a + 2];
+        const bx = geometry[b], bz = geometry[b + 2];
+        const dx = bx - ax, dz = bz - az;
+        const length = Math.hypot(dx, dz) || 1;
+        const nx = dz / length, nz = -dx / length;
+        const useZ = Math.abs(dz) >= Math.abs(dx);
+        const uA = useZ ? az : ax, uB = useZ ? bz : bx;
+        const side = vertex;
+        appendVertex(ax, 0, az, nx, 0, nz, uA, 0);
+        appendVertex(ax, thickness, az, nx, 0, nz, uA, thickness);
+        appendVertex(bx, thickness, bz, nx, 0, nz, uB, thickness);
+        appendVertex(bx, 0, bz, nx, 0, nz, uB, 0);
+        appendTriangle(side, side + 1, side + 2);
+        appendTriangle(side, side + 2, side + 3);
+      }
+      ringStart += ring.length;
     }
   }
-  const geometry = new Float32Array(verts);
   return [{
-    geometry, indices: Uint32Array.from({ length: verts.length / 3 }, (_, i) => i),
-    ...generateArchitecturalSurfaceAttributes(geometry),
+    geometry, indices, normals, uvs,
     transform: { position: [...params.from], rotation: [0,0,0], scale: [1,1,1] },
     materialRef: params.material || 'default'
   }];

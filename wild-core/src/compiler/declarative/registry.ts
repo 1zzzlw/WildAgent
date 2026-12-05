@@ -4,7 +4,8 @@ import { registerComponentCompiler } from '../componentRegistry'
 import { attachPointsToRoof } from '../components/attachedToSurface'
 import { createWallCoordinateFrame } from '../components/attachedToWall'
 import { ComponentCompileError } from '../types'
-import { compileRecipe } from './interpreter'
+import { compileRecipe, recipeDefaults } from './interpreter'
+import { RECIPE_PARTS } from './recipes'
 import type { ComponentRecipe, RecipeComponent } from './types'
 
 /**
@@ -13,9 +14,8 @@ import type { ComponentRecipe, RecipeComponent } from './types'
  * 这里只做三件事：存配方、把配方接到 `componentRegistry` 的同一个 Map 上、
  * 提供**宿主求解**闭集。解释逻辑全在 `interpreter.ts`，两者不混。
  *
- * 加一个构件 = 放一份 JSON 进 `recipes/` + 在 `recipes/index.ts` 的 import 列表
- * 加一行。**不需要改 `componentRegistry`、`types.ts`、schema、属性面板、
- * 构件面板** —— 这正是这套东西存在的理由。
+ * 普通新构件通过 `recipes/index.ts` 注册 JSON 即可使用通用配方槽位。
+ * 对外公开的专用契约由 schema 维护。
  */
 
 /** 宿主求解：把「父引用 + 局部坐标」换成世界坐标。闭集，不开放扩展。 */
@@ -91,12 +91,20 @@ export function getRecipeTypes(): string[] {
 export function getRecipeDefaults(type: string): Record<string, unknown> | undefined {
   const recipe = recipes.get(type);
   if (!recipe) return undefined;
-  const defaults: Record<string, unknown> = {};
-  for (const [key, param] of Object.entries(recipe.params || {})) {
-    if (param.default !== undefined) defaults[key] = param.default;
+  return JSON.parse(JSON.stringify(recipeDefaults(recipe))) as Record<string, unknown>;
+}
+
+function findRecipe(name: string): ComponentRecipe | undefined {
+  return recipes.get(name) ?? RECIPE_PARTS.find(part => part.type === name)
+}
+
+/** 原生组件也可在已求解的宿主坐标上复用同一套局部配方。 */
+export function compileLocalRecipe(name: string, component: RecipeComponent): GeometryElement[] {
+  const recipe = findRecipe(name)
+  if (!recipe || recipe.host !== 'position' || recipe.coordinates !== 'local') {
+    throw new ComponentCompileError(`未注册局部位置配方 "${name}"`)
   }
-  Object.assign(defaults, recipe.defaults || {});
-  return JSON.parse(JSON.stringify(defaults)) as Record<string, unknown>;
+  return compileRecipe(recipe, { ...recipeDefaults(recipe), ...component }, findRecipe)
 }
 
 /** 只读快照，供前端构件面板列出可用的数据化构件。 */
@@ -135,7 +143,7 @@ function compileWithRecipe(
     ...getRecipeDefaults(recipe.type),
     ...(component as unknown as RecipeComponent),
   } as RecipeComponent, context)
-  return compileRecipe(recipe, prepared)
+  return compileRecipe(recipe, prepared, findRecipe)
 }
 
 /**

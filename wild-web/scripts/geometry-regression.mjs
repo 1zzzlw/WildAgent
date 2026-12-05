@@ -30,11 +30,17 @@ try {
     assert.match(validateBlueprintSchema(JSON.parse(JSON.stringify(invalid))).join(' '), /必须且只能匹配一种结构/)
   }
   results.push('strict geometry and solid tags, nested oneOf overlap, recipe fallback')
+  function* triangleIndices(mesh) {
+    const count = mesh.indices?.length ?? mesh.geometry.length / 3
+    for (let i = 0; i < count; i += 3) {
+      yield mesh.indices ? [mesh.indices[i], mesh.indices[i + 1], mesh.indices[i + 2]] : [i, i + 1, i + 2]
+    }
+  }
   const closedVolume = mesh => {
     const edges = new Map()
     let volume = 0
-    for (let i = 0; i < mesh.geometry.length; i += 9) {
-      const [a, b, c] = [0, 3, 6].map(offset => Array.from(mesh.geometry.slice(i + offset, i + offset + 3)))
+    for (const ids of triangleIndices(mesh)) {
+      const [a, b, c] = ids.map(id => Array.from(mesh.geometry.slice(id * 3, id * 3 + 3)))
       for (const [p, q] of [[a, b], [b, c], [c, a]]) {
         const key = [p.join(','), q.join(',')].sort().join('|')
         edges.set(key, (edges.get(key) || 0) + 1)
@@ -53,6 +59,7 @@ try {
     const blueprint = { meta: { version: '1.1', type: 'building', name: '回归' }, geometry: { elements: [params] } }
     assert.deepEqual(validateBlueprintSchema(blueprint), [])
     const [mesh] = buildFloor(params)
+    assert.ok(mesh.geometry.length / 3 < mesh.indices.length, '带孔楼板应复用同一平面上的顶点')
     assert.ok(Math.abs(closedVolume(mesh) - 11) < 1e-5)
     assert.deepEqual(mesh.transform.position, params.from)
     assert.equal(Math.max(...mesh.geometry.filter((_, i) => i % 3 === 1)), 0.25)
@@ -61,9 +68,9 @@ try {
       const signs = [side(a, b), side(b, c), side(c, a)]
       return signs.every(v => v >= -1e-7) || signs.every(v => v <= 1e-7)
     }
-    for (let i = 0; i < mesh.geometry.length; i += 9) {
-      if (mesh.normals[i + 1] < 0.99) continue
-      const points = [0, 3, 6].map(offset => [mesh.geometry[i + offset], mesh.geometry[i + offset + 2]])
+    for (const ids of triangleIndices(mesh)) {
+      if (mesh.normals[ids[0] * 3 + 1] < 0.99) continue
+      const points = ids.map(id => [mesh.geometry[id * 3], mesh.geometry[id * 3 + 2]])
       assert.equal(isInsideTriangle([3, 3], ...points), false, '孔洞中心不能被顶面覆盖')
     }
     results.push('polygon hole winding ' + reversed)
@@ -108,6 +115,16 @@ try {
       assert.ok(Math.abs(Math.hypot(...bitangent)-1)<1e-5, '每 UV 单位沿 V 必须对应一米')
     }
   }
+  const scaledSlab = probe([])
+  scaledSlab.geometry.templates = {
+    slab: { type: 'floor', id: 'template', shape: 'polygon', from: [0, 0, 0], thickness: .25,
+      polygon: outer, holes: [hole], material: 'finish' },
+  }
+  scaledSlab.geometry.instances = [{ id: 'slab', ref: 'slab', position: [2, 1, -3], rotation: [0, .8, 0], scale: [1.6, .7, 2.4] }]
+  const slabEntity = await reconstructEntity(scaledSlab)
+  assert.deepEqual(slabEntity.diagnostics.filter(issue => issue.level === 'error'), [])
+  assert.equal(slabEntity.meshes.length, 1)
+  density(slabEntity.meshes[0])
   for (const length of [2,7]) for (const angle of [0,Math.PI/2]) {
     const bp=probe([
       {type:'beam',id:'beam',from:[0,0,0],to:[Math.sin(angle)*length,1,Math.cos(angle)*length],crossSection:'rectangular',width:.2,height:.4,material:'finish'},

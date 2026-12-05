@@ -6,7 +6,7 @@ import {
   getWorldRenderingUniforms,
 } from '../worldEnvironmentRuntime'
 
-const SHADER_VERSION = 'default-surface-v5'
+const SHADER_VERSION = 'default-surface-v6'
 const PATTERNS: Record<SurfacePattern, { code: number; color: number; roughness: number; relief: number }> = {
   quartz: { code: 1, color: 0.2, roughness: 0.08, relief: 0.0003 },
   planks: { code: 2, color: 0.38, roughness: 0.12, relief: 0.0015 },
@@ -266,35 +266,57 @@ vec2 wildSurfacePlaster(vec2 metric, float seed) {
   );
 }
 
-// Only these explicit patterns use the extra sampling; existing materials keep their appearance.
-vec3 wildQuartzSurface(vec2 metric, float seed) {
-  float fade = 1.0 - smoothstep(0.5, 1.5, max(fwidth(metric.x), fwidth(metric.y)) * 180.0);
+float wildGrainWeight(vec2 pixelSpan, vec2 frequency) {
+  vec2 footprint = pixelSpan * frequency;
+  return 1.0 - smoothstep(0.35, 0.9, max(footprint.x, footprint.y));
+}
+
+float wildFilteredSine(float phase, float minPhaseSpan) {
+  float phaseSpan = max(fwidth(phase), minPhaseSpan);
+  return sin(phase) * (1.0 - smoothstep(1.0, 3.141593, phaseSpan));
+}
+
+// 按像素与细缝的重叠面积着色，保留缝宽并平滑亚像素边缘。
+float wildJointCoverage(float edge, float halfWidth, float pixelSpan) {
+  float radius = max(pixelSpan * 0.5, 0.0001);
+  float covered = min(edge + radius, halfWidth) - max(edge - radius, -halfWidth);
+  return clamp(covered / (2.0 * radius), 0.0, 1.0);
+}
+
+vec3 wildQuartzSurface(vec2 metric, vec2 pixelSpan, float seed) {
+  float fade = wildGrainWeight(pixelSpan, vec2(180.0));
   float grain = wildValueNoise(metric * 180.0 + seed * 0.0013);
   float flecks = smoothstep(0.64, 0.9, grain) * fade;
   float cloud = wildValueNoise(metric * 1.4 + seed * 0.0031) - 0.5;
   return vec3(cloud * 0.45 + (flecks - 0.08) * 0.9, (grain - 0.5) * fade, -flecks * 0.4);
 }
 
-vec3 wildPlankSurface(vec2 metric, float seed) {
+vec3 wildPlankSurface(vec2 metric, vec2 pixelSpan, float seed) {
   vec2 grid = metric / vec2(0.18, 1.2);
   grid.y += mod(floor(grid.x), 3.0) / 3.0;
   vec2 cell = floor(grid);
   vec2 edge = min(fract(grid), 1.0 - fract(grid)) * vec2(0.18, 1.2);
-  float px = max(fwidth(metric.x), fwidth(metric.y));
-  float seam = (1.0 - smoothstep(0.0008, 0.0025, min(edge.x, edge.y)))
-    * (1.0 - smoothstep(0.008, 0.03, px));
+  float seam = max(
+    wildJointCoverage(edge.x, 0.00165, pixelSpan.x),
+    wildJointCoverage(edge.y, 0.00165, pixelSpan.y)
+  );
   float board = wildHash21(cell + seed * 0.0017) - 0.5;
-  float rings = sin(metric.x * 82.0 + wildFbm(metric * vec2(5.0, 0.35)) * 15.0 + board * 4.0);
-  float grain = sin(metric.x * 460.0 + wildValueNoise(metric * vec2(4.0, 0.8)) * 14.0)
-    * (1.0 - smoothstep(0.003, 0.012, px));
-  return vec3(board * 0.65 + rings * 0.22 + grain * 0.12 - seam,
+  float boardWeight = wildGrainWeight(pixelSpan, vec2(1.0 / 0.18, 1.0 / 1.2));
+  float rings = wildFilteredSine(
+    metric.x * 82.0 + wildFbm(metric * vec2(5.0, 0.35)) * 15.0 + board * 4.0, pixelSpan.x * 82.0
+  );
+  float grain = wildFilteredSine(
+    metric.x * 460.0 + wildValueNoise(metric * vec2(4.0, 0.8)) * 14.0, pixelSpan.x * 460.0
+  );
+  return vec3(board * boardWeight * 0.65 + rings * 0.22 + grain * 0.12 - seam,
     rings * 0.04 + grain * 0.08 - seam, grain * 0.1 + seam * 0.5);
 }
 
 vec3 wildPatternSurface(vec2 metric, float seed, int pattern) {
-  if (pattern == 1) return wildQuartzSurface(metric, seed);
-  if (pattern == 2) return wildPlankSurface(metric, seed);
-  float px = max(fwidth(metric.x), fwidth(metric.y));
+  vec2 pixelSpan = fwidth(metric);
+  if (pattern == 1) return wildQuartzSurface(metric, pixelSpan, seed);
+  if (pattern == 2) return wildPlankSurface(metric, pixelSpan, seed);
+  float px = max(pixelSpan.x, pixelSpan.y);
   if (pattern == 3) {
     vec2 plaster = wildSurfacePlaster(metric, seed);
     float grain = wildSurfaceGrain(metric, 95.0, seed)
@@ -311,9 +333,10 @@ vec3 wildPatternSurface(vec2 metric, float seed, int pattern) {
   }
   if (pattern == 5) {
     float flow = wildFbm(metric * vec2(0.8, 3.5) + seed * 0.001);
-    float layers = sin(metric.y * 42.0 + flow * 9.0) * 0.22;
+    // 断续的石层由低频色斑主导，避免整块石材在顶面铺开时形成等强度的条纹。
+    float layers = wildFilteredSine(metric.y * 42.0 + flow * 15.0, pixelSpan.y * 42.0) * 0.10;
     float pores = smoothstep(0.64, 0.86, wildValueNoise(metric * vec2(90.0, 230.0) + seed * 0.002))
-      * (1.0 - smoothstep(0.002, 0.01, px));
+      * wildGrainWeight(pixelSpan, vec2(90.0, 230.0));
     return vec3(layers + (flow - 0.5) * 0.7 - pores * 0.6, layers * 0.08 - pores * 0.6, pores * 0.65);
   }
   if (pattern == 6) {
@@ -356,9 +379,11 @@ if (wildDefaultSurfaceAmount > 0.0 || wildWeatherAmount * (wildWorldSnow + wildW
   // 色差与凹凸共用米制坐标，避免归一化 UV 把同一木纹/金属拉丝拉伸到整件构件。
   vec2 wildDefaultUv = (wildSurfacePattern > 0 ? vWildPatternUv * wildPatternUvScale
     : wildSurfaceMetricUv(vWildDefaultWorldPosition, normalize(vWildDefaultWorldNormal))) * wildSurfaceScale;
-  wildDefaultNoise = wildFbm(wildDefaultUv + vec2(wildSurfaceSeed * 0.0017));
-  wildDefaultDetail = wildFbm(wildDefaultUv * 3.1 + vec2(wildSurfaceSeed * 0.0041));
-  wildDefaultPattern = (wildDefaultNoise - 0.5) * 0.72 + (wildDefaultDetail - 0.5) * 0.28;
+  if (wildSurfacePattern == 0 || wildWeatherAmount * (wildWorldSnow + wildWorldDust) > 0.0) {
+    wildDefaultNoise = wildFbm(wildDefaultUv + vec2(wildSurfaceSeed * 0.0017));
+    wildDefaultDetail = wildFbm(wildDefaultUv * 3.1 + vec2(wildSurfaceSeed * 0.0041));
+    wildDefaultPattern = (wildDefaultNoise - 0.5) * 0.72 + (wildDefaultDetail - 0.5) * 0.28;
+  }
   if (wildSurfacePattern > 0) {
     vec2 metric = vWildPatternUv * wildPatternUvScale;
     wildSpecialSurface = wildPatternSurface(metric, wildSurfaceSeed, wildSurfacePattern);
@@ -383,7 +408,9 @@ if (wildDefaultSurfaceAmount > 0.0 || wildWeatherAmount * (wildWorldSnow + wildW
     wildDefaultPattern = wildDefaultPattern * 0.5 + wildPlaster.x * 0.62 + wildPlaster.y * 0.44;
   }
 #if __VERSION__ >= 300 && !defined( FLAT_SHADED )
-  if (wildDefaultSurfaceAmount > 0.0 && wildSurfaceRelief > 0.0) {
+  if (wildSurfacePattern > 0) {
+    wildSurfaceReliefUnit = wildSpecialSurface.y;
+  } else if (wildDefaultSurfaceAmount > 0.0 && wildSurfaceRelief > 0.0) {
     // 用视图空间 vNormal 还原世界法线：此处 normal 尚未由 normal_fragment_begin 声明。
     vec2 wildSurfaceMetric = wildSurfaceMetricUv(
       vWildDefaultWorldPosition,
@@ -406,9 +433,7 @@ if (wildDefaultSurfaceAmount > 0.0 || wildWeatherAmount * (wildWorldSnow + wildW
       + wildSurfaceGrain(
           wildSurfaceMetric, wildSurfaceGrainFrequency * 3.2, wildSurfaceSeed + 91.0
         ) * 0.45 * wildSurfaceFineFade;
-    if (wildSurfacePattern > 0) {
-      wildSurfaceReliefUnit = wildSpecialSurface.y;
-    } else if (wildSurfaceFamily == ${MASONRY_FAMILY_CODE}) {
+    if (wildSurfaceFamily == ${MASONRY_FAMILY_CODE}) {
       // 砖缝/瓦垄为主体，另叠一层细粒与一层已算好的 fbm，避免块面过于"塑料平整"。
       wildSurfaceReliefUnit = wildSurfaceCourse(
         wildSurfaceMetric, wildSurfaceCourseCells, wildSurfaceSeed
@@ -483,7 +508,7 @@ normal = normalize(mix(
   clamp(wildMaterialWetness * wildWetnessNormalFlattening, 0.0, 0.7)
 ));
 #if __VERSION__ >= 300 && !defined( FLAT_SHADED )
-if (wildDefaultSurfaceAmount > 0.0 && wildSurfaceReliefUnit != 0.0) {
+if (wildDefaultSurfaceAmount > 0.0 && wildSurfaceRelief > 0.0) {
   // 无参数化凹凸（Mikkelsen listing 3）：只给高度场，不需要切线，斜屋面同样成立。
   // 这里刻意不归一化屏幕空间导数：未归一化时扰动角恰好等于真实坡度（米/米），
   // 与像素密度无关；若像 three 的 bumpmap 那样归一化，强度会随分辨率漂移。

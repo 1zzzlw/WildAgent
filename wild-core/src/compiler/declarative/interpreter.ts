@@ -1,7 +1,9 @@
 import type { GeometryElement } from '../../../types'
 import { ComponentCompileError } from '../types'
+import { assertVec3 } from '../components/attachedToWall'
 import { validateElementBehavior } from '../behaviorCapabilities'
 import { evaluateExpression, type ExpressionScope } from './evaluator'
+import { applyRecipePose } from './pose'
 import type {
   ComponentRecipe,
   RecipeComponent,
@@ -12,6 +14,9 @@ import type {
 
 /** 模板里由解释器消费、不进入 element 的键。 */
 const RESERVED_KEYS = new Set(['repeat', 'behavior'])
+const MAX_EXPANDED_NODES = 4096
+const MAX_RECIPE_DEPTH = 16
+type RecipeLookup = (name: string) => ComponentRecipe | undefined
 
 function isExpression(value: unknown): value is { $: string } {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -131,20 +136,45 @@ function buildElement(
 export function compileRecipe(
   recipe: ComponentRecipe,
   component: RecipeComponent,
+  lookup?: RecipeLookup,
+): GeometryElement[] {
+  return expandRecipe(recipe, component, lookup, [], { remaining: MAX_EXPANDED_NODES })
+}
+
+export function recipeDefaults(recipe: ComponentRecipe): Record<string, RecipeValue> {
+  const defaults: Record<string, RecipeValue> = {}
+  for (const [field, parameter] of Object.entries(recipe.params ?? {})) {
+    if (parameter.default !== undefined) defaults[field] = parameter.default
+  }
+  return { ...defaults, ...recipe.defaults }
+}
+
+function expandRecipe(
+  recipe: ComponentRecipe,
+  component: RecipeComponent,
+  lookup: RecipeLookup | undefined,
+  ancestors: string[],
+  budget: { remaining: number },
 ): GeometryElement[] {
   if (!component.id || typeof component.id !== 'string') {
     throw new ComponentCompileError('组件缺少非空 id', 'id');
   }
+  if (ancestors.includes(recipe.type) || ancestors.length >= MAX_RECIPE_DEPTH) {
+    throw new ComponentCompileError(`配方嵌套循环或超过深度限制：${[...ancestors, recipe.type].join(' → ')}`)
+  }
 
   validateRecipeComponent(recipe, component)
 
+  const local = recipe.coordinates === 'local'
+  const position = local ? [0, 0, 0] : component.position
   const scope: ExpressionScope = {
     ...component,
+    position,
     id: component.id,
     // `pos` 是位置的分量视图：数组没有 `.x`，配方里大量使用 `pos.x / pos.y / pos.z`。
     // 数组形态仍可通过 `position` 拿到。
-    pos: Array.isArray(component.position)
-      ? { x: component.position[0], y: component.position[1], z: component.position[2] }
+    pos: Array.isArray(position)
+      ? { x: position[0], y: position[1], z: position[2] }
       : undefined,
   };
 
@@ -156,14 +186,34 @@ export function compileRecipe(
 
   const elements: GeometryElement[] = [];
   for (const node of recipe.elements) {
-    if (!node.repeat) {
-      elements.push(buildElement(node, scope));
-      continue;
-    }
-    const contexts = expandRepeat(node.repeat, scope);
-    for (const repeatContext of contexts) {
-      const localScope: ExpressionScope = { ...scope, ...repeatContext };
-      elements.push(buildElement(node, localScope, repeatContext));
+    const contexts = node.repeat ? expandRepeat(node.repeat, scope) : [undefined]
+    for (const repeat of contexts) {
+      if (--budget.remaining < 0) {
+        throw new ComponentCompileError(`单构件配方展开超过 ${MAX_EXPANDED_NODES} 个节点`)
+      }
+      const nodeScope = repeat ? { ...scope, ...repeat } : scope
+      if (node.type !== 'component') {
+        elements.push(buildElement(node, nodeScope, repeat))
+        continue
+      }
+      const child = lookup?.(node.recipe)
+      if (!child || child.host !== 'position' || child.coordinates !== 'local') {
+        throw new ComponentCompileError(`子配方 "${node.recipe}" 必须是已注册的局部位置配方`)
+      }
+      const localPosition = resolveValue(node.position, nodeScope) ?? [0, 0, 0]
+      const localRotation = resolveValue(node.rotation, nodeScope) ?? [0, 0, 0]
+      assertVec3(localPosition, 'position')
+      assertVec3(localRotation, 'rotation')
+      const offset = repeat?.offset
+      const generated = expandRecipe(child, {
+        ...recipeDefaults(child),
+        ...(resolveValue(node.parameters, nodeScope) as Record<string, RecipeValue> | undefined),
+        id: resolveIdTemplate(node.id, nodeScope),
+        type: child.type,
+        position: offset ? localPosition.map((value, i) => value + offset[i]!) : localPosition,
+        rotation: localRotation,
+      }, lookup, [...ancestors, recipe.type], budget)
+      for (const element of generated) elements.push(element)
     }
   }
 
@@ -173,6 +223,12 @@ export function compileRecipe(
       throw new ComponentCompileError(`配方生成了重复的元素 id: ${element.id}`);
     }
     seen.add(element.id);
+  }
+  if (local) {
+    const rotation = component.rotation ?? [0, 0, 0]
+    assertVec3(component.position, 'position')
+    assertVec3(rotation, 'rotation')
+    applyRecipePose(elements, component.position, rotation)
   }
   return elements;
 }

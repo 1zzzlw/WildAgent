@@ -25,6 +25,12 @@ import { applyAnimatedDiffuseMaterial } from './materialFeatures/animatedDiffuse
 import { worldMaterialRuntime } from './worldMaterialRuntime'
 import { applyWaterSurfaceMaterial, isWaterMaterial } from './waterSurfaceMaterial'
 
+// 局部灯具在近场按有限尺寸发光体近似衰减，0.9 米外恢复原有距离衰减。
+const localLightShader = THREE.ShaderChunk.lights_pars_begin.replace(
+  'pow( lightDistance, decayExponent )',
+  'pow( sqrt( pow2( lightDistance ) + 0.09 * ( 1.0 - smoothstep( 0.3, 0.9, lightDistance ) ) ), decayExponent )',
+)
+
 let textureAnisotropy = 4
 let requestMaterialRender: () => void = () => { }
 let ktx2Loader: KTX2Loader | null = null
@@ -233,6 +239,15 @@ export function createMaterialFromParams(
   applyRegisteredSurfaceMaterial(material, materialName, params)
   if (isWater) applyWaterSurfaceMaterial(material)
   if (!isWater && params.materialClass !== 'glass' && !usesTransmission) applyAnimatedDiffuseMaterial(material)
+  const compileSurface = material.onBeforeCompile
+  if (compileSurface !== THREE.Material.prototype.onBeforeCompile) {
+    const surfaceProgramKey = material.customProgramCacheKey()
+    material.onBeforeCompile = (shader, renderer) => {
+      compileSurface.call(material, shader, renderer)
+      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_pars_begin>', localLightShader)
+    }
+    material.customProgramCacheKey = () => `${surfaceProgramKey}|wild-local-light-v1`
+  }
 
   // 8. 兼容既有开放网格与历史构件中不一致的面绕序，默认双面渲染。
   // 只有已经验证为封闭实体的材质才通过 side: 'front' 显式开启背面剔除。

@@ -86,6 +86,7 @@ _COMPONENT_RULES: dict[str, str] = {
         "- frameDepth 默认等于父墙 thickness；glassDepth 默认 min(0.012, frameDepth)，通常不必显式填写\n"
         "- 自定义 glassDepth 必须为正数且不大于 frameDepth，窗框和玻璃必须与父墙厚度范围相交\n"
         "- glassMaterial 指向的材质必须使用 materialClass=glass、transmission>0、有效 ior 的物理玻璃；opacity 必须为 1 或省略\n"
+        "- shade 用于随窗洞安装外百叶，仅直墙适用。左右各留至少 0.036m 窗垛，开合使用推拉、升降或固定。\n"
         "- 如果骨架 materials 没有物理玻璃材质，在组件 JSON 外附加提醒（不输出到 JSON）\n"
         "- 数量、宿主墙和位置服从 DesignDocument 解析出的槽位与 component_quota，不自行改成固定对称阵列\n"
         "- 编译后产出: opening + primitive.box×N（窗框+窗棂）\n"
@@ -106,6 +107,7 @@ _COMPONENT_RULES: dict[str, str] = {
         "- 可选栏板填充: infillType=glass|panel（默认无）+ infillThickness(默认0.02) "
         "+ infillTopRatio(默认0.92，栏板顶占栏杆高度比例) + infillMaterial\n"
         "- 玻璃栏板用 infillType=glass + infillMaterial=glass；实心栏板用 panel\n"
+        "- infillLayout=between_posts 时沿立柱分块，加底座和夹件。栏板沿路径坡度布置。\n"
         "\n**位置约束（必须遵守）**：\n"
         "- 栏杆只放在有高差的地方：阳台边缘、楼梯两侧、露台边缘、二层平台\n"
         "- balcony 默认内嵌 U 形栏杆；只有其 railingEnabled=false 时才由批准的独立 railing 接管\n"
@@ -308,6 +310,7 @@ COMPONENT_REGISTRY: dict[str, ComponentConfig] = {
             "horizontalMullions",
             "frameMaterial",
             "glassMaterial",
+            "shade",
         ],
         skip_keywords=["不要窗", "没有窗", "无窗", "不需要窗"],
         extra_rules=_COMPONENT_RULES["window"],
@@ -347,6 +350,7 @@ COMPONENT_REGISTRY: dict[str, ComponentConfig] = {
             "postSpacing",
             "infillType",
             "infillThickness",
+            "infillLayout",
             "infillTopRatio",
             "infillMaterial",
         ],

@@ -1,7 +1,7 @@
 import type { ComponentSpec, GeometryElement as CoreElement, RoofParams, WallParams, Vec3 } from 'wild-core/types'
 import type { Blueprint, GeometryElement, MaterialDef, PBRTextureSetAsset } from '../types/blueprint'
 import type { AddElementOperation, AddComponentOperation, SceneOperation } from '../types/scenePatch'
-import { assertUnoccupiedWallOpening, createComponentTranslationChanges } from './componentDrag'
+import { assertUnoccupiedWallOpening, createComponentTranslationChanges, findOverlappingWallOpening } from './componentDrag'
 import { getRecipeDefaults } from 'wild-core/compiler'
 import { Euler, Quaternion, Vector3 } from 'three'
 import { projectWallFace } from './wallFacePlacement'
@@ -17,6 +17,29 @@ export interface ItemPlacementAsset {
   parts: GeometryElement[]
   materials: Record<string, MaterialDef>
   assets: Record<string, PBRTextureSetAsset>
+  footprint?: Vec3
+  mount?: CatalogItemMount
+}
+
+/** 局部安装基点。壁挂物朝 +Z，吊装物从基点向下展开。 */
+export type CatalogItemMount =
+  | { surface: 'wall'; anchor: Vec3; height: number }
+  | { surface: 'ceiling'; anchor: Vec3 }
+
+interface BlockPlacementOptions {
+  useDefaultHeight?: boolean
+  width?: number
+  height?: number
+  levelBase?: number
+  wallSide?: [number, number]
+  surfaceHit?: { id: string; normal: Vec3 }
+}
+
+interface ItemMountPose {
+  anchor: Vec3
+  yaw?: Quaternion
+  hostId: string
+  levelBase?: number
 }
 
 export type BlockPlacementRequest = BlockPlacementChoice & { id: string }
@@ -35,19 +58,21 @@ export function createBlockPlacement(
   blueprint: Blueprint,
   point: Vec3,
   hostId?: string,
-  openingOptions?: { useDefaultHeight?: boolean; width?: number; height?: number; levelBase?: number; wallSide?: [number, number] },
+  openingOptions?: BlockPlacementOptions,
 ): BlockPlacementDraft {
   const host = blueprint.geometry.elements.find(item => item.id === hostId)
   if (request.kind === 'item') {
-    const mount = host?.type === 'wall'
-      ? findMirrorWallMount(request.asset, host as unknown as WallParams, point, openingOptions?.levelBase, openingOptions?.wallSide)
-      : undefined
-    const item = instantiateItem(request, blueprint, mount?.anchor ?? point, mount?.yaw)
+    const mount = request.asset.mount
+      ? resolveCatalogItemMount(request.asset.mount, request.asset.footprint, blueprint, point, host, openingOptions)
+      : host?.type === 'wall'
+        ? findMirrorWallMount(request.asset, host as unknown as WallParams, point, openingOptions?.levelBase, openingOptions?.wallSide)
+        : undefined
+    const item = instantiateItem(request, blueprint, mount?.anchor ?? point, mount?.yaw, mount?.levelBase)
     return {
       operations: item.operations,
       selectionIds: item.elementOperations.map(operation => operation.element.id),
       anchor: mount?.anchor ?? point,
-      hostId: mount ? hostId : undefined,
+      hostId: mount?.hostId,
     }
   }
   if (request.kind === 'element') {
@@ -108,6 +133,7 @@ function instantiateItem(
   blueprint: Blueprint,
   point: Vec3,
   yaw?: Quaternion,
+  levelBase?: number,
 ): { operations: SceneOperation[]; elementOperations: AddElementOperation[] } {
   if (!request.asset.parts.length) throw new Error('该物品没有几何')
 
@@ -172,6 +198,10 @@ function instantiateItem(
     sourceItemId: request.asset.itemId,
     elements: elementIds,
   }
+  const firstPartPosition = elementOperations[0]?.element.position
+  if (levelBase !== undefined && isVec3(firstPartPosition)) {
+    groups[request.id].planeOffset = levelBase - firstPartPosition[1]
+  }
   return {
     operations: [
       ...assetOperations,
@@ -183,8 +213,55 @@ function instantiateItem(
   }
 }
 
+function resolveCatalogItemMount(
+  mount: CatalogItemMount,
+  footprint: Vec3 | undefined,
+  blueprint: Blueprint,
+  point: Vec3,
+  host: GeometryElement | undefined,
+  options: BlockPlacementOptions | undefined,
+): ItemMountPose {
+  const [ax, ay, az] = mount.anchor
+  const hit = options?.surfaceHit
+  if (mount.surface === 'ceiling') {
+    if (options?.useDefaultHeight) throw new Error('请在 3D 视图中点击水平顶面的下表面')
+    const ceiling = blueprint.geometry.elements.find(item => item.id === hit?.id)
+    if (!hit || hit.normal[1] > -.999999 || (ceiling?.type !== 'floor' && ceiling?.type !== 'roof')) {
+      throw new Error('请点击水平顶面的下表面')
+    }
+    return { anchor: [point[0] - ax, point[1] - ay - .002, point[2] - az], hostId: hit.id, levelBase: options?.levelBase }
+  }
+
+  if (host?.type !== 'wall' || (!options?.useDefaultHeight
+    && (!hit || hit.id !== host.id || Math.abs(hit.normal[1]) > .1))) {
+    throw new Error('请选择直墙的墙面')
+  }
+  const wall = host as unknown as WallParams
+  const face = projectWallFace(wall, point, options?.wallSide)
+  if (!face) throw new Error('请选择直墙的墙面')
+  if (!isVec3(footprint) || footprint.some(value => value <= 0)) {
+    throw new Error('该物品缺少有效的安装尺寸')
+  }
+  const bottom = Math.min(wall.from[1], wall.to[1]), top = Math.max(wall.from[1], wall.to[1])
+  const levelBase = Math.max(bottom, options?.levelBase ?? bottom)
+  const y = options?.useDefaultHeight ? levelBase + mount.height : point[1]
+  const [width, height] = footprint
+  const left = face.along - width / 2, sill = y - height / 2
+  if (left < -1e-6 || left + width > face.length + 1e-6 || sill < bottom - 1e-6 || sill + height > top + 1e-6) {
+    throw new Error('物品超出墙面范围')
+  }
+  const area = { id: '', parentWall: wall.id, from: [left, sill, 0] as Vec3, width, height }
+  if (findOverlappingWallOpening(area, [...blueprint.geometry.elements, ...(blueprint.geometry.components ?? [])])) {
+    throw new Error('请选择避开门窗洞口的墙面')
+  }
+  const yaw = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(face.nx, face.nz))
+  const offset = new Vector3(ax, ay, az).applyQuaternion(yaw)
+  const anchor: Vec3 = [face.cx + face.nx * .002 - offset.x, y - offset.y, face.cz + face.nz * .002 - offset.z]
+  return { anchor, yaw, hostId: wall.id, levelBase }
+}
+
 /** 竖直的反射面朝向点选的墙面一侧。俯视图沿用当前楼层标高。 */
-function findMirrorWallMount(asset: ItemPlacementAsset, wall: WallParams, point: Vec3, levelBase?: number, wallSide?: [number, number]) {
+function findMirrorWallMount(asset: ItemPlacementAsset, wall: WallParams, point: Vec3, levelBase?: number, wallSide?: [number, number]): ItemMountPose | undefined {
   const wallFace = projectWallFace(wall, point, wallSide)
   if (!wallFace) return
   for (const part of asset.parts) {
@@ -199,7 +276,7 @@ function findMirrorWallMount(asset: ItemPlacementAsset, wall: WallParams, point:
     const centerY = levelBase === undefined ? point[1] : levelBase + 1.55
     const anchor: Vec3 = [cx + .03 * nx, centerY - part.position[1], cz + .03 * nz]
     const yaw = new Quaternion().setFromEuler(new Euler(0, Math.atan2(nx, nz) - Math.atan2(forward.x, forward.z), 0))
-    return { anchor, yaw }
+    return { anchor, yaw, hostId: wall.id }
   }
 }
 
@@ -225,18 +302,18 @@ function rewriteItemPart(
   rewriteReferences(part as Record<string, unknown>, ids, materials)
   if (part.type === 'solid' && part.kind === 'boolean') return part
   const positioned = part as GeometryElement & { position?: Vec3; path?: Vec3[] }
+  if (!yaw && !isVec3(part.rotation) && positioned.type === 'primitive' && !isVec3(positioned.position)
+    && Array.isArray(positioned.path) && positioned.path.every(isVec3)) {
+    positioned.path = positioned.path.map(point => add(point, offset))
+    return positioned
+  }
   if (yaw) {
     const localRotation = new Euler(...(isVec3(part.rotation) ? part.rotation : [0, 0, 0] as Vec3))
     const rotation = new Euler().setFromQuaternion(new Quaternion().setFromEuler(localRotation).premultiply(yaw))
     part.rotation = [rotation.x, rotation.y, rotation.z]
   }
   const translate = (point: Vec3) => add(yaw ? new Vector3(...point).applyQuaternion(yaw).toArray() : point, offset)
-  if (positioned.type === 'primitive' && !isVec3(positioned.position)
-    && Array.isArray(positioned.path) && positioned.path.every(isVec3)) {
-    positioned.path = positioned.path.map(translate)
-  } else {
-    positioned.position = translate(isVec3(positioned.position) ? positioned.position : [0, 0, 0])
-  }
+  positioned.position = translate(isVec3(positioned.position) ? positioned.position : [0, 0, 0])
   return positioned
 }
 

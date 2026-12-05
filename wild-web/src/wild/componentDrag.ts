@@ -7,7 +7,7 @@ import type {
 } from 'wild-core/types'
 import { Euler, Quaternion, Vector3 } from 'three'
 import { resolveSpatialRelations } from 'wild-core/primitive'
-import { createWallCoordinateFrame, getComponentCompiler, translateWallCoordinates, translateRoofAttachmentPoints } from 'wild-core/compiler'
+import { createWallCoordinateFrame, getComponentCompiler, getRecipe, translateWallCoordinates, translateRoofAttachmentPoints } from 'wild-core/compiler'
 import { buildGeometryRelationIndex, collectGeometryDependents, getGeometryReferences } from 'wild-core/relationships'
 import type { Blueprint } from '../types/blueprint'
 import type { SceneOperation } from '../types/scenePatch'
@@ -129,12 +129,16 @@ function isWallOpening(item: unknown): item is WallOpening {
 }
 
 export function assertUnoccupiedWallOpening(opening: WallOpening, items: Iterable<unknown>) {
+  if (findOverlappingWallOpening(opening, items)) throw new Error('门窗与墙上已有开口重叠')
+}
+
+export function findOverlappingWallOpening(opening: Omit<WallOpening, 'type'>, items: Iterable<unknown>) {
   const [left, sill] = opening.from
   for (const item of items) {
     if (!isWallOpening(item) || item.id === opening.id || item.parentWall !== opening.parentWall) continue
     if (left < item.from[0] + item.width - 1e-6 && left + opening.width > item.from[0] + 1e-6
       && sill < item.from[1] + item.height - 1e-6 && sill + opening.height > item.from[1] + 1e-6) {
-      throw new Error('门窗与墙上已有开口重叠')
+      return item
     }
   }
 }
@@ -194,6 +198,11 @@ export function planGeometryRotation(
     pivot = item.position ?? [0, 0, 0]
     const current = item.rotation || [0, 0, 0]
     changes = { rotation: rotateOrientation(current) }
+  } else if (component && getRecipe(component.type)?.coordinates === 'local') {
+    const { position, rotation } = component as unknown as Record<string, unknown>
+    if (!isVec3(position)) return
+    pivot = position
+    changes = { rotation: rotateOrientation(isVec3(rotation) ? rotation : [0, 0, 0]) }
   } else if (item.type === 'roof') {
     pivot = item.position
     changes = {

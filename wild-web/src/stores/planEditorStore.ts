@@ -210,7 +210,7 @@ export const usePlanEditorStore = defineStore('planEditor', () => {
     try {
       const request = placement.request
       if (tool.value === 'select' && request && view.value === '2d') {
-        const point = snap(input)
+        const point = request.kind === 'item' && request.asset.mount?.surface === 'wall' ? input.point : snap(input)
         const hostId = findHost(input)
         const result = createBlockPlacement(request, blueprint, [point[0], baseY.value, point[1]], hostId,
           { useDefaultHeight: true, levelBase: baseY.value, wallSide: input.point })

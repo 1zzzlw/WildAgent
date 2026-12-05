@@ -217,9 +217,10 @@ export function createBox(
 export function resolveOpeningInteractionSpec(
   type: 'door' | 'window' | 'bay_window',
   interaction: OpeningInteractionSpec | false | undefined,
+  hasShade = false,
 ): OpeningInteractionSpec | undefined {
   if (interaction === false) return undefined
-  return interaction ?? (type === 'bay_window'
+  return interaction ?? (type === 'bay_window' || (type === 'window' && hasShade)
     ? { mode: 'slide', initiallyOpen: false }
     : { mode: 'swing', hingeSide: 'left', openAngle: 90, initiallyOpen: false })
 }
@@ -477,7 +478,7 @@ export function assertPositive(value: number, field: string): void {
   }
 }
 
-export function assertVec3(value: Vec3, field: string): void {
+export function assertVec3(value: unknown, field: string): asserts value is Vec3 {
   if (!Array.isArray(value) || value.length !== 3 || !value.every(Number.isFinite)) {
     throw new ComponentCompileError(`${field} 必须是三个有限数字组成的数组`, field)
   }

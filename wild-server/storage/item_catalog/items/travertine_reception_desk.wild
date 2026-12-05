@@ -1,0 +1,122 @@
+{
+ "meta": {"version":"1.1","type":"asset","name":"洞石弧边接待台"},
+ "geometry": {
+  "elements": [
+   {"type":"primitive","id":"recessed_plinth","shape":"box","position":[0,0.055,0],"dimensions":[1.65,0.11,0.619],"material":"dark","bevel":0.027},
+   {"type":"primitive","id":"oak_carcass","shape":"box","position":[0,0.5,-0.027],"dimensions":[1.91,0.84,0.735],"material":"walnut","bevel":0.047},
+   {"type":"primitive","id":"front_inlay","shape":"box","position":[0,0.489,0.347],"dimensions":[1.734,0.717,0.026],"material":"oak","bevel":0.011},
+   {"type":"primitive","id":"flute_0","shape":"cylinder","position":[-0.798,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_1","shape":"cylinder","position":[-0.734,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_2","shape":"cylinder","position":[-0.67,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_3","shape":"cylinder","position":[-0.606,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_4","shape":"cylinder","position":[-0.542,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_5","shape":"cylinder","position":[-0.478,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_6","shape":"cylinder","position":[-0.414,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_7","shape":"cylinder","position":[-0.35,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_8","shape":"cylinder","position":[-0.286,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_9","shape":"cylinder","position":[-0.222,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_10","shape":"cylinder","position":[-0.158,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_11","shape":"cylinder","position":[-0.094,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_12","shape":"cylinder","position":[-0.03,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_13","shape":"cylinder","position":[0.034,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_14","shape":"cylinder","position":[0.098,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_15","shape":"cylinder","position":[0.162,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_16","shape":"cylinder","position":[0.226,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_17","shape":"cylinder","position":[0.29,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_18","shape":"cylinder","position":[0.354,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_19","shape":"cylinder","position":[0.418,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_20","shape":"cylinder","position":[0.482,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_21","shape":"cylinder","position":[0.546,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_22","shape":"cylinder","position":[0.61,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_23","shape":"cylinder","position":[0.674,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_24","shape":"cylinder","position":[0.738,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"flute_25","shape":"cylinder","position":[0.802,0.494,0.368],"radius":0.024,"height":0.686,"segments":32,"material":"oak"},
+   {"type":"primitive","id":"visitor_counter","shape":"box","position":[0,0.942,-0.004],"dimensions":[1.99,0.066,0.82],"material":"limestone","bevel":0.021},
+   {"type":"primitive","id":"writing_shelf","shape":"box","position":[0.324,0.787,-0.424],"dimensions":[1.208,0.042,0.283],"material":"quartz","bevel":0.012},
+   {"type":"primitive","id":"end_cheek_-0.834","shape":"box","position":[-0.834,0.47,-0.392],"dimensions":[0.091,0.78,0.193],"material":"walnut","bevel":0.018},
+   {"type":"primitive","id":"end_cheek_0.855","shape":"box","position":[0.855,0.47,-0.392],"dimensions":[0.091,0.78,0.193],"material":"walnut","bevel":0.018},
+   {"type":"primitive","id":"reception_sign","shape":"box","position":[0,0.661,0.403],"dimensions":[0.667,0.158,0.024],"material":"bronze","bevel":0.009,"label":{"text":"接待   RECEPTION","color":[0.98,0.924,0.769]}}
+  ]
+ },
+ "materials": {
+   "dark": {
+     "baseColor": [
+       0.071,
+       0.081,
+       0.08
+     ],
+     "roughness": 0.48,
+     "metallic": 0.49,
+     "albedo": 1,
+     "lightingCondition": "D65_noon",
+     "surfaceFamily": "metal",
+     "surfacePattern": "brushed"
+   },
+   "walnut": {
+     "baseColor": [
+       0.286,
+       0.158,
+       0.101
+     ],
+     "roughness": 0.53,
+     "metallic": 0,
+     "albedo": 1,
+     "lightingCondition": "D65_noon",
+     "surfaceFamily": "wood",
+     "surfacePattern": "planks"
+   },
+   "oak": {
+     "baseColor": [
+       0.53,
+       0.351,
+       0.204
+     ],
+     "roughness": 0.49,
+     "metallic": 0,
+     "albedo": 1,
+     "lightingCondition": "D65_noon",
+     "surfaceFamily": "wood",
+     "surfacePattern": "planks"
+   },
+   "limestone": {
+     "baseColor": [
+       0.76,
+       0.709,
+       0.603
+     ],
+     "roughness": 0.71,
+     "metallic": 0,
+     "albedo": 1,
+     "lightingCondition": "D65_noon",
+     "surfaceFamily": "mineral",
+     "surfacePattern": "travertine"
+   },
+   "quartz": {
+     "baseColor": [
+       0.851,
+       0.814,
+       0.752
+     ],
+     "roughness": 0.37,
+     "metallic": 0,
+     "albedo": 1,
+     "lightingCondition": "D65_noon",
+     "surfaceFamily": "mineral",
+     "surfacePattern": "quartz",
+     "clearcoat": 0.16
+   },
+   "bronze": {
+     "baseColor": [
+       0.491,
+       0.29,
+       0.137
+     ],
+     "roughness": 0.32,
+     "metallic": 0.67,
+     "albedo": 1,
+     "lightingCondition": "D65_noon",
+     "surfaceFamily": "metal",
+     "surfacePattern": "brushed"
+   }
+ }
+}

@@ -68,6 +68,7 @@ try {
       outDir: probe,
       emptyOutDir: false,
       minify: false,
+      modulePreload: false,
       rollupOptions: {
         input: 'virtual:item-verify',
         preserveEntrySignatures: 'exports-only',

@@ -121,7 +121,7 @@ def recipe_rules(recipe: dict[str, Any]) -> str:
         repeated = sum(
             1 for item in elements if isinstance(item, dict) and item.get("repeat")
         )
-        summary = f"- 编译后产出 {len(elements)} 组 primitive"
+        summary = f"- 编译时展开 {len(elements)} 组零件模板"
         if shapes:
             summary += f"（{'/'.join(shapes)}）"
         if repeated:
@@ -159,6 +159,8 @@ def recipe_component_configs() -> list[ComponentConfig]:
         optional = list(
             dict.fromkeys([*params.keys(), *defaults.keys(), *material_fields])
         )
+        if recipe.get("coordinates") == "local" and "rotation" not in optional:
+            optional.append("rotation")
         # 配方里 position 有默认值 → 它是必填的落点；否则（纯路径类）不强制。
         # 其余必填项由配方 `required` 显式声明 —— 不写就只是"可选"，
         # 模型可以合法地漏掉它（fan 的 controlPosition 就踩过这个坑）。

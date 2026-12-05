@@ -79,6 +79,7 @@ export type ComponentSpec = (
   | LightComponent
   | ElevatorComponent
   | FanComponent
+  | CabinetComponent
 ) & {
   /** 编辑器中是否允许通过三轴控件拖动；关闭时只允许属性面板编辑。 */
   draggable?: boolean;
@@ -346,8 +347,39 @@ export interface WindowComponent {
   mullionWidth?: number;
   frameMaterial?: string;
   glassMaterial?: string;
-  /** 省略时默认双扇平开；false 表示固定窗。 */
+  /** 可随直墙窗洞一起定位、调整尺寸的外百叶。 */
+  shade?: WindowShade;
+  /** 省略时默认双扇平开；带百叶时默认推拉。false 表示固定窗。 */
   interaction?: OpeningInteractionSpec | false;
+}
+
+export interface WindowShade {
+  /** 省略时按建筑包围盒判断外侧；显式正负值相对墙的局部法线。 */
+  side?: 1 | -1;
+  panels?: number;
+  slatCount?: number;
+  /** 局部叶片倾角，单位为度。 */
+  slatAngle?: number;
+  /** 墙表面到百叶边框背面的距离（米）。 */
+  clearance?: number;
+  material?: string;
+  frameMaterial?: string;
+}
+
+export interface CabinetComponent {
+  type: 'cabinet';
+  id: string;
+  /** 底面中心，柜门朝局部 +Z。 */
+  position: Vec3;
+  rotation?: Vec3;
+  width?: number;
+  depth?: number;
+  height?: number;
+  bays?: number;
+  material?: string;
+  frontMaterial?: string;
+  counterMaterial?: string;
+  hardwareMaterial?: string;
 }
 
 export interface RailingComponent {
@@ -363,6 +395,8 @@ export interface RailingComponent {
   railLevels?: number[];
   /** 栏板类型：`glass`（玻璃）/ `panel`（实心板）；缺省不生成栏板。 */
   infillType?: 'glass' | 'panel';
+  /** 按立柱之间的净空分块，默认沿路径原始线段布置。 */
+  infillLayout?: 'between_posts';
   /** 栏板厚度（米），默认 glass 0.02 / panel 0.05。 */
   infillThickness?: number;
   /** 栏板顶相对栏杆高度的比例，范围 (0, 1]，默认 0.92（留在顶部扶手下方）。 */

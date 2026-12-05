@@ -1,6 +1,6 @@
 # 数据化构件配方（recipes）
 
-这里的每份 `.json` 就是一个构件。**加构件不再改引擎**。
+本目录顶层的 `.json` 是对外注册的构件配方，`parts/` 存放可复用的零件配方。
 
 ## 今天加一个构件要做什么
 
@@ -8,9 +8,7 @@
 2. 在 `index.ts` 的 `RECIPES` 里加一行 import；
 3. 跑 `node wild-web/scripts/component-golden.mjs`。
 
-不需要动：`componentRegistry.ts`、`wild-core/types.ts`、`schema.json`（两份）、
-`PropertyPanel.vue`、`LibraryPanel.vue`、`componentDisplay.ts`、
-`blockPlacement.ts`、`main.py`。
+使用通用配方槽位时，构件注册、默认值和编辑控件由配方驱动。公开的专用字段按下文同步 Schema。
 
 对比迁移前：加「风扇」要改 9 处（6 处是登记性重复声明）。现在只剩数据。
 
@@ -24,9 +22,10 @@
 |---|---|
 | `type` | 对应 `component.type`，全局唯一 |
 | `host` | 宿主种类，**闭集**：`position` / `none` / `roof` / `wall` |
+| `coordinates` | `local` 在原点构造零件，再用实例的 `position` 和 XYZ 弧度 `rotation` 移动、旋转 |
 | `params` | 参数表，字段名即作用域变量名，同时供属性面板使用 |
 | `guards` | 参数校验，`expr` 为假则拒绝编译（替代手写 `throw`） |
-| `elements[]` | 元素模板；`id` / `type` / `repeat` / `behavior` 是保留键，其余原样进 element |
+| `elements[]` | 元素模板或子配方实例。元素模板的 `id`、`type`、`repeat`、`behavior` 由解释器处理 |
 
 ### 表达式
 
@@ -54,6 +53,20 @@
 ```
 
 单构件副本上限 512，超了直接报错（防止一份坏配方把浏览器打死）。
+
+### 子配方与安装坐标
+
+子节点使用 `type: "component"`，通过 `recipe` 引用已注册的 `host: "position"`、`coordinates: "local"` 配方。`parameters` 用当前父配方的参数求值，`position` 和 `rotation` 在父坐标中生效，`repeat` 可复制整个子组件。用父实例 ID 和重复序号组成子实例 ID，保证尺寸和位姿变化时仍能定位相应零件。编译器检查循环、重复 ID、嵌套深度和累计展开量。
+
+`cabinet.json` 通过 `parts/cabinet_bay.json` 重复柜格，`parts/mounted_louver.json` 通过 `louver_panel` 重复百叶分幅。子配方与装配表达式写在项目配方中。`.wild` 文件记录组件实例、安装关系和参数。下例是一条外百叶窗实例。
+
+```json
+{"type":"window","id":"w_01","parentWall":"wall_01","from":[1.2,0.9,0],"width":1.6,"height":1.25,"shade":{"panels":2,"slatCount":12,"slatAngle":28}}
+```
+
+窗洞随宿主重算，百叶以选定的墙表面为安装面。通过 `shade.side` 可沿墙法线显式选择正侧或负侧，省略时由布局推断外侧。带外百叶的窗使用固定、推拉或升降窗扇。`cabinet` 的 `position` 在柜底中心，局部 +Z 朝柜门。路径栏杆用 `infillLayout: "between_posts"` 按立柱分块，保留贴合斜边的玻璃和夹件。
+
+公开字段的专用契约需要同步维护 `wild-core/schema.json` 和后端部署使用的 `wild-server/storage/knowledge_base/schema.json`。
 
 ## 通用能力与扩展
 

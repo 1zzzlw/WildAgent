@@ -15,6 +15,7 @@ import { FixtureLightingRuntime } from '/src/renderer/fixtureLightingRuntime.ts'
 import { WaterReflectionRuntime } from '/src/renderer/waterReflectionRuntime.ts';
 import { configureWorldRenderer, applyWorldRenderQuality, resolveWorldIllumination } from '/src/renderer/worldRenderSettings.ts';
 import { updateWorldRenderingState } from '/src/renderer/worldEnvironmentRuntime.ts';
+import { createMaterialFromParams } from '/src/renderer/materialAdapter.ts';
 window.THREE=THREE;
 const renderer = new THREE.WebGLRenderer({antialias:false,preserveDrawingBuffer:true});configureWorldRenderer(renderer);renderer.setSize(1280,960);
 document.body.append(renderer.domElement);const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(45,1280/960,.03,1000);
@@ -63,6 +64,36 @@ window.occlusionProbe=async()=>{
   const point=new THREE.Vector3(-1.5,.105,0).project(eye),index=(Math.round((point.y*.5+.5)*960)*1280+Math.round((point.x*.5+.5)*1280))*4;result.push({quality:tier,glass,rgb:Array.from(pixels().slice(index,index+3)),active:budget.activeCount,shadows:budget.shadowCount,wallCasts:g.getObjectByName('wall').castShadow});budget.dispose();clearSceneObjectResources(g);
  }
  return result;
+};
+window.nearLightProbe=()=>{
+ const isolated=new THREE.Scene();
+ const eye=new THREE.PerspectiveCamera(40,1280/960,.01,10);
+ eye.position.set(0,0,3);
+ const wild=createMaterialFromParams({baseColor:[.68,.68,.68],roughness:.82,metallic:0});
+ const stock=new THREE.MeshStandardMaterial({color:wild.color,roughness:wild.roughness});
+ const receiver=new THREE.Mesh(new THREE.PlaneGeometry(2,2),wild);
+ isolated.add(receiver);
+ const measure=(material,light,distance)=>{
+  receiver.material=material;
+  light.position.set(0,0,distance);
+  renderer.render(isolated,eye);
+  const rgb=new Uint8Array(4), gl=renderer.getContext();
+  gl.readPixels(640,480,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgb);
+  return rgb[0];
+ };
+ try {
+  return [new THREE.PointLight(0xffffff,.38,5,1.5),new THREE.SpotLight(0xffffff,.38,5,.7,.35,1.5)].map(light=>{
+   isolated.add(light);
+   const distances=[.07,.18,.35,.6,1.1];
+   const samples=distances.map(distance=>({distance,wild:measure(wild,light,distance),stock:measure(stock,light,distance)}));
+   isolated.remove(light);
+   return {type:light.type,samples};
+  });
+ } finally {
+  receiver.geometry.dispose();
+  wild.dispose();
+  stock.dispose();
+ }
 };
 window.renderHarness={lighting,fixtures,reflection,post};window.renderer=renderer;window.scene=scene;window.camera=camera;window.ready=true;
 </script></html>

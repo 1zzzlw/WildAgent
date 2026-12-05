@@ -92,11 +92,24 @@ export interface RecipeElementNode {
   [field: string]: RecipeValue | RecipeRepeat | undefined
 }
 
+/** 用父配方参数实例化已注册的局部配方，子构件 ID 由当前实例命名。 */
+export interface RecipeComponentNode {
+  id: string
+  type: 'component'
+  recipe: string
+  parameters?: Record<string, RecipeValue>
+  position?: RecipeValue
+  rotation?: RecipeValue
+  repeat?: RecipeRepeat
+}
+
 export interface ComponentRecipe {
   /** 与 `component.type` 对应；同一 type 只能有一份配方。 */
   type: string
   description: string
   host: RecipeHostKind
+  /** 局部配方从原点构造零件，展开后统一应用实例位姿。 */
+  coordinates?: 'local'
   /**
    * 构件面板上的显示名与图标。**显示名只在这里声明一次** —— 面板不再维护
    * 「type → 中文名」的对照表，否则加一个构件又要在两个地方登记。
@@ -141,7 +154,7 @@ export interface ComponentRecipe {
    */
   required?: string[]
   guards?: RecipeGuard[]
-  elements: RecipeElementNode[]
+  elements: Array<RecipeElementNode | RecipeComponentNode>
 }
 
 /** 解释器的输入：组件原始对象（字段即作用域变量）。 */
@@ -149,6 +162,7 @@ export type RecipeComponent = Record<string, unknown> & {
   type: string
   id: string
   position?: number[]
+  rotation?: number[]
 }
 
 /** 解释器产物。 */

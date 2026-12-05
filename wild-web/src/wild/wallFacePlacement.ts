@@ -15,5 +15,5 @@ export function projectWallFace(wall: WallParams, point: Vec3, sidePoint = [poin
   const halfThickness = (wall.thickness ?? .2) / 2
   const cx = x + along * dx / length + halfThickness * nx
   const cz = z + along * dz / length + halfThickness * nz
-  return { cx, cz, nx, nz, distance: Math.hypot(point[0] - cx, point[2] - cz) }
+  return { cx, cz, nx, nz, along, length, distance: Math.hypot(point[0] - cx, point[2] - cz) }
 }

@@ -31,12 +31,25 @@
      0.03,
      0.0
     ],
-    "material": "glass",
-    "radius": 0.24
+    "material": "opal",
+    "radius": 0.24,
+    "lightSource": {
+     "lightType": "spot",
+     "direction": [0, -1, 0],
+     "offset": [0, -0.04, 0],
+     "color": [1, 0.91, 0.8],
+     "intensity": 22,
+     "distance": 5.8,
+     "angle": 77
+    }
    }
   ]
  },
  "materials": {
+  "opal": {
+   "baseColor": [0.97, 0.95, 0.9], "roughness": 0.44, "metallic": 0,
+   "albedo": 1, "lightingCondition": "D65_noon", "emissive": [1, 0.87, 0.73], "emissiveIntensity": 0.9
+  },
   "wood": {
    "baseColor": [
     0.42,

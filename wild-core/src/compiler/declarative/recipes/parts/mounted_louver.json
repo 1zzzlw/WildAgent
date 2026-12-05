@@ -1,0 +1,56 @@
+{
+  "type": "mounted_louver",
+  "host": "position",
+  "coordinates": "local",
+  "description": "从窗中心在局部 +Z 方向布置格栅，两侧窗垛提供安装点。",
+  "elements": [
+    {
+      "id": "{id}__panel_{i}",
+      "type": "component",
+      "recipe": "louver_panel",
+      "repeat": { "kind": "linear", "count": "panels" },
+      "position": { "$": "[(i + 0.5) * width / panels - width / 2, 0, clearance + depth / 2]" },
+      "parameters": {
+        "width": { "$": "panelWidth" },
+        "height": { "$": "height" },
+        "thickness": { "$": "depth" },
+        "frameWidth": { "$": "frameWidth" },
+        "slatCount": { "$": "slatCount" },
+        "slatAngle": { "$": "slatAngle" },
+        "slatThickness": { "$": "slatThickness" },
+        "slatEndGap": 0,
+        "edgeBevel": { "$": "min(0.002, slatThickness * 0.32)" },
+        "material": { "$": "material" },
+        "frameMaterial": { "$": "frameMaterial" }
+      }
+    },
+    {
+      "id": "{id}__carrier_{i}",
+      "type": "primitive",
+      "shape": "box",
+      "repeat": { "kind": "linear", "count": "2" },
+      "position": { "$": "[0, (0.19 + i * 0.62) * height, clearance - carrierDepth / 2]" },
+      "dimensions": { "$": "[width, 0.024, carrierDepth]" },
+      "material": { "$": "frameMaterial" }
+    },
+    {
+      "id": "{id}__plate_{i}",
+      "type": "primitive",
+      "shape": "box",
+      "repeat": { "kind": "linear", "count": "4" },
+      "position": { "$": "[(i % 2 - 0.5) * (width + 0.036), (0.19 + floor(i / 2) * 0.62) * height, 0.006]" },
+      "dimensions": [0.036, 0.058, 0.012],
+      "bevel": 0.003,
+      "material": { "$": "frameMaterial" }
+    },
+    {
+      "id": "{id}__bracket_{i}",
+      "type": "primitive",
+      "shape": "box",
+      "repeat": { "kind": "linear", "count": "4" },
+      "position": { "$": "[(i % 2 - 0.5) * width, (0.19 + floor(i / 2) * 0.62) * height, (clearance + 0.012) / 2]" },
+      "dimensions": { "$": "[0.052, 0.033, clearance - 0.012]" },
+      "material": { "$": "frameMaterial" }
+    }
+  ]
+}

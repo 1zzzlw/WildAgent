@@ -3,12 +3,14 @@ import type {
   GeometryElement,
   PrimitiveParams,
   RailingComponent,
+  Vec3,
 } from '../../../types'
 import { ComponentCompileError } from '../types'
 import type { ComponentCompileContext } from '../types'
 import {
   assertNonEmptyString,
   assertPositive,
+  createBox,
 } from './attachedToWall'
 import { attachPointsToFloor } from './attachedToSurface'
 import { samplePath, validatePath } from './attachedToPath'
@@ -37,15 +39,12 @@ export function compileRailing(
   validateRailLevels(railLevels)
 
   const elements: GeometryElement[] = []
-  const postBases = samplePath(path, postSpacing)
-  if (postBases.length > MAX_POSTS) {
-    throw new ComponentCompileError(
-      `栏杆将生成 ${postBases.length} 根立杆，超过上限 ${MAX_POSTS}`,
-      'postSpacing',
-    )
-  }
+  const postBases = samplePath(path, postSpacing, MAX_POSTS)
 
-  postBases.forEach((base, index) => {
+  const fitted = Boolean(component.infillType && component.infillLayout === 'between_posts')
+  const closed = postBases[0].every((coordinate, axis) => Math.abs(coordinate - postBases[postBases.length - 1][axis]) < 1e-6)
+  const supports = fitted && closed ? postBases.slice(0, -1) : postBases
+  supports.forEach((base, index) => {
     const post: PrimitiveParams = {
       type: 'primitive',
       id: `${component.id}__post_${padIndex(index)}`,
@@ -57,6 +56,14 @@ export function compileRailing(
     }
     if (component.material) post.material = component.material
     elements.push(post)
+    if (fitted) elements.push({
+      ...post,
+      id: `${post.id}__base`,
+      position: [base[0], base[1] + 0.014, base[2]],
+      height: 0.028,
+      radius: postRadius + 0.018,
+      segments: 24,
+    })
   })
 
   railLevels.forEach((level, levelIndex) => {
@@ -77,16 +84,18 @@ export function compileRailing(
     }
   })
 
-  appendInfillPanels(component, path, elements)
+  appendInfillPanels(component, fitted ? postBases : path, elements, postRadius, fitted)
 
   return elements
 }
 
-/** 沿路径逐段生成栏板（玻璃 / 实心板）：薄盒体，绕 Y 旋转对齐各段。 */
+/** 沿路径布置栏板，倾斜段使用竖直的平行四边形截面。 */
 function appendInfillPanels(
   component: RailingComponent,
-  path: Array<[number, number, number]>,
+  path: Vec3[],
   elements: GeometryElement[],
+  postRadius: number,
+  fitted: boolean,
 ): void {
   const infillType = component.infillType
   if (!infillType) return
@@ -102,7 +111,10 @@ function appendInfillPanels(
   if (!Number.isFinite(infillTopRatio) || infillTopRatio <= 0 || infillTopRatio > 1) {
     throw new ComponentCompileError('infillTopRatio 必须位于 (0, 1] 范围', 'infillTopRatio')
   }
-  const panelHeight = component.height * infillTopRatio
+  const top = component.height * infillTopRatio
+  const bottom = fitted ? Math.min(0.075, top * 0.16) : 0
+  const panelHeight = top - bottom
+  const inset = fitted ? postRadius + 0.008 : 0
   const infillMaterial = component.infillMaterial ?? component.material
 
   for (let segmentIndex = 0; segmentIndex < path.length - 1; segmentIndex++) {
@@ -111,18 +123,51 @@ function appendInfillPanels(
     const dx = end[0] - start[0]
     const dz = end[2] - start[2]
     const segmentLength = Math.hypot(dx, dz)
-    if (segmentLength < 1e-6) continue
-    const baseY = (start[1] + end[1]) / 2
-    const panel: PrimitiveParams = {
-      type: 'primitive',
-      id: `${component.id}__infill_${padIndex(segmentIndex)}`,
-      shape: 'box',
-      position: [(start[0] + end[0]) / 2, baseY + panelHeight / 2, (start[2] + end[2]) / 2],
-      rotation: [0, Math.atan2(dz, dx), 0],
-      dimensions: [segmentLength, panelHeight, infillThickness],
+    const width = segmentLength - 2 * inset
+    if (width < 1e-6) continue
+    const slope = (end[1] - start[1]) / segmentLength
+    const yaw = Math.atan2(-dz, dx)
+    const at = (distance: number, elevation: number): Vec3 => [
+      start[0] + dx * distance / segmentLength,
+      start[1] + slope * distance + elevation,
+      start[2] + dz * distance / segmentLength,
+    ]
+    const id = `${component.id}__infill_${padIndex(segmentIndex)}`
+    const rise = slope * width
+    if (Math.abs(rise) < 1e-6) {
+      elements.push(createBox(id, at(segmentLength / 2, bottom + panelHeight / 2),
+        [width, panelHeight, infillThickness], yaw, infillMaterial))
+    } else {
+      const position = at(inset, bottom)
+      position[0] -= Math.sin(yaw) * infillThickness / 2
+      position[2] -= Math.cos(yaw) * infillThickness / 2
+      elements.push({
+        type: 'solid',
+        id,
+        kind: 'extrude',
+        position,
+        // 局部 XZ 截面竖起，挤出方向沿栏杆法向。
+        rotation: [Math.PI / 2, 0, -yaw],
+        vector: [0, infillThickness, 0],
+        profile: { outer: [[0, 0], [width, -rise], [width, -rise - panelHeight], [0, -panelHeight]] },
+        material: infillMaterial,
+      })
     }
-    if (infillMaterial) panel.material = infillMaterial
-    elements.push(panel)
+    if (fitted) {
+      const overlap = Math.min(0.019, width / 4)
+      const clipWidth = 0.016 + overlap
+      for (const side of ['start', 'end'] as const) {
+        const center = inset - 0.016 + clipWidth / 2
+        const distance = side === 'start' ? center : segmentLength - center
+        for (const [index, ratio] of [0.2, 0.8].entries()) {
+          elements.push({
+            ...createBox(`${id}__clip_${side}_${index}`, at(distance, bottom + panelHeight * ratio),
+              [clipWidth, Math.min(0.045, panelHeight * 0.16), infillThickness + 0.024], yaw, component.material),
+            bevel: Math.min(0.004, clipWidth * 0.2, panelHeight * 0.03),
+          })
+        }
+      }
+    }
   }
 }
 

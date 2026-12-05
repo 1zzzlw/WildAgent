@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { GeometryElement, MaterialDef, PBRTextureSetAsset } from '../types/blueprint'
+import type { Vec3 } from 'wild-core/types'
+import type { CatalogItemMount, ItemPlacementAsset } from '../wild/blockPlacement'
 import { upgradeCatalogMirror } from '../wild/catalogMirrorCompatibility'
 
 /** 目录条目。字段与后端 `/api/item-catalog` 返回一致。 */
@@ -10,20 +12,16 @@ export interface CatalogEntry {
   category: string
   tags: string[]
   /** [宽, 高, 深]，米。来自生成时的几何实测。 */
-  footprint: number[]
+  footprint: Vec3
   parts: number
   file: string
   source?: 'builtin' | 'imported'
   needsReview?: boolean
   issues?: string[]
+  mount?: CatalogItemMount
 }
 
-export interface CatalogAsset {
-  itemId: string
-  parts: GeometryElement[]
-  materials: Record<string, MaterialDef>
-  assets: Record<string, PBRTextureSetAsset>
-}
+export type CatalogAsset = ItemPlacementAsset
 
 /**
  * 物品目录。
@@ -68,7 +66,8 @@ export const useItemCatalogStore = defineStore('itemCatalog', () => {
     const blueprint = await response.json()
     const elements = blueprint?.geometry?.elements
     if (!Array.isArray(elements) || elements.length === 0) throw new Error(`物品 ${itemId} 没有几何`)
-    const asset = {
+    const entry = items.value.find(item => item.id === itemId)
+    const asset: CatalogAsset = {
       itemId,
       parts: elements as GeometryElement[],
       materials: blueprint?.materials && typeof blueprint.materials === 'object'
@@ -77,6 +76,7 @@ export const useItemCatalogStore = defineStore('itemCatalog', () => {
       assets: blueprint?.assets && typeof blueprint.assets === 'object'
         ? blueprint.assets as Record<string, PBRTextureSetAsset>
         : {},
+      ...(entry?.mount && { mount: entry.mount, footprint: entry.footprint }),
     }
     upgradeCatalogMirror(itemId, asset.parts, asset.materials)
     assetCache.set(itemId, asset)

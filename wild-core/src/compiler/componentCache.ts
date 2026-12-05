@@ -61,7 +61,8 @@ function createCacheKey(
   const parentRoof = typeof record.parentRoof === 'string'
     ? context.elements.find((element): element is Extract<GeometryElement, { type: 'roof' }> => element.id === record.parentRoof && element.type === 'roof')
     : undefined
-  const contextDependencies = getComponentCompiler(component.type)?.contextDependencies || []
+  const declaredDependencies = getComponentCompiler(component.type)?.contextDependencies
+  const contextDependencies = typeof declaredDependencies === 'function' ? declaredDependencies(component) : declaredDependencies ?? []
   if (contextDependencies.includes('walls') || (parentRoof && !parentRoof.position)) {
     dependencies.push(...context.elements.filter(element => element.type === 'wall'))
   }

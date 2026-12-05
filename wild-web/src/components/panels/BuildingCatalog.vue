@@ -17,6 +17,11 @@
         <button v-for="source in sourceOptions" :key="source.key" type="button" class="source-filter"
           :aria-pressed="activeSource === source.key" @click="selectSource(source.key)">{{ source.label }}</button>
       </nav>
+      <div class="sources" role="group" aria-label="安装面">
+        <button v-for="option in mountOptions" :key="option.key" type="button" class="source-filter"
+          :data-catalog-surface="option.key" :aria-pressed="activeMount === option.key"
+          @click="selectMount(option.key)">{{ option.label }}</button>
+      </div>
       <div v-if="categoryList.length" class="categories" role="group" aria-label="物品类型">
         <button v-for="entry in categoryList" :key="entry.key" type="button" class="category-filter"
           :data-item-type="entry.key" :aria-pressed="selectedCategory?.key === entry.key" @click="selectCategory(entry.key)">
@@ -44,7 +49,11 @@
               <el-icon v-else><Picture /></el-icon>
             </span>
             <span class="item-name">{{ item.name }}</span>
-            <span class="item-meta">{{ pendingItemId === item.id ? '加载中…' : formatSize(item) }}<span v-if="item.needsReview"> · 待检查</span></span>
+            <span class="item-meta">
+              {{ pendingItemId === item.id ? '加载中…' : formatSize(item) }}
+              <span v-if="item.mount" class="item-mount">{{ mountLabel(item) }}</span>
+              <span v-if="item.needsReview"> · 待检查</span>
+            </span>
           </button>
           <button v-if="item.source === 'imported'" type="button" class="remove-item"
             :disabled="!scene.canModifyManually" :aria-label="`删除${item.name}`" title="删除导入物品" @click="removeItem(item)">
@@ -110,6 +119,13 @@ const sourceOptions = [
   { key: 'builtin', label: '内置' },
   { key: 'imported', label: '我的导入' },
 ] as const
+const mountOptions = [
+  { key: 'all', label: '全部安装面' },
+  { key: 'free', label: '自由摆放' },
+  { key: 'wall', label: '壁挂' },
+  { key: 'ceiling', label: '吊装' },
+] as const
+const activeMount = ref<(typeof mountOptions)[number]['key']>('all')
 const furnitureTypes = [
   { key: 'bed', label: '床', cover: 'oak_platform_bed', tags: ['床', 'bed', '上下铺', 'bunk'] },
   { key: 'chair', label: '椅凳', cover: 'bentwood_chair', tags: ['椅子', 'chair', '休闲椅', '扶手椅', '长凳', '凳子', 'stool', 'bench'] },
@@ -128,7 +144,11 @@ const typeOptions = [
   { key: 'furniture', label: '其他家具', cover: 'fireplace' },
   { key: 'imported', label: '未分类', cover: '' },
 ]
-const sourceItems = computed(() => catalog.items.filter(item => activeSource.value === 'all' || (item.source ?? 'builtin') === activeSource.value))
+const sourceItems = computed(() => catalog.items.filter(item => (
+  activeSource.value === 'all' || (item.source ?? 'builtin') === activeSource.value
+) && (
+  activeMount.value === 'all' || (item.mount?.surface ?? 'free') === activeMount.value
+)))
 const categoryList = computed(() => {
   const groups = new Map<string, CatalogEntry[]>()
   for (const item of sourceItems.value) {
@@ -213,6 +233,16 @@ function selectSource(source: typeof activeSource.value) {
   activeCategory.value = ''
 }
 
+function selectMount(mount: typeof activeMount.value) {
+  cancelItemRead()
+  activeMount.value = mount
+  if (!categoryList.value.some(entry => entry.key === activeCategory.value)) activeCategory.value = ''
+}
+
+function mountLabel(item: CatalogEntry) {
+  return mountOptions.find(option => option.key === item.mount?.surface)?.label
+}
+
 function formatSize(item: CatalogEntry) {
   const size = item.footprint
   return size?.length === 3 && size.every(value => Number.isFinite(value) && value > 0)
@@ -221,7 +251,9 @@ function formatSize(item: CatalogEntry) {
 }
 
 function cardTitle(item: CatalogEntry) {
-  return [item.name, formatSize(item), ...(item.issues ?? []).slice(0, 3)].filter(Boolean).join('\n')
+  const placement = item.mount?.surface === 'wall' ? '点击直墙墙面安装'
+    : item.mount?.surface === 'ceiling' ? '在 3D 视图点击水平顶面的下表面' : undefined
+  return [item.name, formatSize(item), placement, ...(item.issues ?? []).slice(0, 3)].filter(Boolean).join('\n')
 }
 
 async function placeItem(item: CatalogEntry) {
@@ -251,6 +283,7 @@ async function onImport(event: Event) {
   try {
     const result = await catalog.importFile(file)
     keyword.value = ''
+    activeMount.value = 'all'
     selectSource('imported')
     if (result.ok) ElMessage.success(`已导入「${result.name}」`)
     else ElMessage.warning(`「${result.name}」未通过校验：${result.issues[0] || '请检查文件'}`)
@@ -304,6 +337,7 @@ async function removeItem(item: CatalogEntry) {
 .item-preview img { display: block; width: 100%; height: 100%; max-width: 144px; object-fit: contain; }
 .item-name { font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
 .item-meta { color: var(--studio-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.item-mount { display: block; }
 .review .item-choice { border-style: dashed; }
 .remove-item { position: absolute; top: 5px; right: 5px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 1px solid var(--studio-border); border-radius: 6px; background: var(--studio-surface); color: var(--studio-muted); cursor: pointer; }
 .remove-item:not(:disabled):hover { color: var(--studio-danger); }

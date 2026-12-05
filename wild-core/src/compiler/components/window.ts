@@ -4,6 +4,11 @@ import type {
   OpeningInteractionSpec,
   WindowComponent,
 } from '../../../types'
+import wildSchema from '../../../schema.json'
+import { validateSchemaDefinition } from '../../primitive/schema-validator'
+import { COMPONENT_MATERIAL } from '../componentMaterials'
+import { compileLocalRecipe } from '../declarative/registry'
+import { ComponentCompileError } from '../types'
 import type { ComponentCompileContext } from '../types'
 import { assertLeafCount, compileOpeningLeaf } from './openingLeaves'
 import {
@@ -12,10 +17,15 @@ import {
   assertNonNegativeInteger,
   createBox,
   createOpeningInteraction,
+  resolveExteriorSign,
   resolveOpeningInteractionSpec,
   resolveStraightWallFrame,
   withMaterial,
 } from './attachedToWall'
+
+export const WINDOW_SHADE_FIELDS = wildSchema.$defs.windowShade.properties
+const SHADE_JAMB = 0.036
+const SHADE_CARRIER_DEPTH = 0.018
 
 /** 将窗展开为玻璃窗扇、四边窗框和可选水平/竖直窗棂。 */
 export function compileWindow(
@@ -23,7 +33,7 @@ export function compileWindow(
   context: ComponentCompileContext,
 ): GeometryElement[] {
   const frame = resolveStraightWallFrame(component, context)
-  const interaction = resolveOpeningInteractionSpec(component.type, component.interaction)
+  const interaction = resolveOpeningInteractionSpec(component.type, component.interaction, component.shade !== undefined)
   const frameWidth = component.frameWidth ?? 0.06
   const frameDepth = component.frameDepth ?? frame.wall.thickness
   const glassLimit = interaction && interaction.mode !== 'swing' ? frameDepth * 0.42 : frameDepth
@@ -106,6 +116,9 @@ export function compileWindow(
     ),
   ]
 
+  if (component.shade !== undefined) {
+    elements.push(...compileWindowShade(component, context, frame, frameDepth, interaction))
+  }
   if (interaction) {
     elements.push(...compileMovingSashes(component, interaction, frame, frameWidth, frameDepth, glassDepth, mullionWidth))
     return elements
@@ -141,6 +154,65 @@ export function compileWindow(
   }
 
   return elements
+}
+
+function compileWindowShade(
+  component: WindowComponent,
+  context: ComponentCompileContext,
+  frame: ReturnType<typeof resolveStraightWallFrame>,
+  frameDepth: number,
+  interaction: OpeningInteractionSpec | undefined,
+): GeometryElement[] {
+  const shade = component.shade!
+  const errors = validateSchemaDefinition('windowShade', shade, 'shade')
+  if (errors.length) throw new ComponentCompileError(errors.join('，'), 'shade')
+  if (interaction?.mode === 'swing') {
+    throw new ComponentCompileError('带外百叶的窗支持固定、推拉或升降', 'interaction')
+  }
+  const { curve, thickness } = frame.wall
+  if (curve && (Array.isArray(curve) ? curve : [curve]).some(segment => segment.type !== 'line')) {
+    throw new ComponentCompileError('外百叶需要直墙窗洞', 'parentWall')
+  }
+  const [along, bottom, normalOffset] = component.from
+  if (Math.min(along, frame.length - along - component.width) < SHADE_JAMB - 1e-6) {
+    throw new ComponentCompileError('外百叶安装件需要窗洞两侧各留至少 0.036 米窗垛', 'from')
+  }
+  const panels = shade.panels ?? WINDOW_SHADE_FIELDS.panels.default
+  const panelWidth = component.width / panels - 0.016
+  if (panelWidth < 0.2) {
+    throw new ComponentCompileError('每幅外百叶需要至少 0.20 米宽度，请减少分幅', 'shade.panels')
+  }
+  const slatCount = shade.slatCount ?? WINDOW_SHADE_FIELDS.slatCount.default
+  const slatAngle = shade.slatAngle ?? WINDOW_SHADE_FIELDS.slatAngle.default
+  const frameWidth = Math.min(0.035, component.width / panels * 0.12)
+  const pitch = (component.height - 2 * frameWidth) / slatCount
+  const slatThickness = Math.max(0.004, Math.min(0.014, pitch * 0.28))
+  const angle = slatAngle * Math.PI / 180
+  const risePerDepth = Math.sin(angle) * 0.86
+  const verticalRoom = pitch - Math.cos(angle) * slatThickness - 0.002
+  const depth = Math.min(0.106, verticalRoom / Math.max(risePerDepth, 1e-6))
+  if (depth < 0.02 || verticalRoom <= 0) {
+    throw new ComponentCompileError('外百叶净高不足，请减少叶片数量或倾角', 'shade.slatCount')
+  }
+  const center = along + component.width / 2
+  const side = shade.side ?? resolveExteriorSign(frame, context, center)
+  const clearance = shade.clearance ?? WINDOW_SHADE_FIELDS.clearance.default
+  if (side * normalOffset + frameDepth / 2 > thickness / 2 + clearance - SHADE_CARRIER_DEPTH + 1e-6) {
+    throw new ComponentCompileError('窗框伸入外百叶的安装区，请增大离墙净距或调回窗框位置', 'shade.clearance')
+  }
+  const normal = frame.normalAt(center)
+  return compileLocalRecipe('mounted_louver', {
+    type: 'mounted_louver',
+    id: `${component.id}__shade`,
+    position: frame.pointAt(center, bottom, side * thickness / 2),
+    rotation: [0, Math.atan2(side * normal[0], side * normal[2]), 0],
+    width: component.width, panelWidth,
+    height: component.height,
+    panels, frameWidth, slatCount, slatAngle, slatThickness, depth,
+    clearance, carrierDepth: SHADE_CARRIER_DEPTH,
+    material: shade.material ?? COMPONENT_MATERIAL.wood,
+    frameMaterial: shade.frameMaterial ?? component.frameMaterial,
+  })
 }
 
 function padIndex(index: number): string {

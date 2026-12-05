@@ -145,6 +145,39 @@
             </div>
           </div>
 
+          <div v-if="selectedComponent.type === 'window'" class="property-section">
+            <div class="property-row">
+              <label>外百叶</label>
+              <el-switch :model-value="!!windowShade" aria-label="外百叶" @change="handleWindowShadeToggle" />
+            </div>
+            <template v-if="windowShade">
+              <div class="property-row">
+                <label>安装侧</label>
+                <el-select :model-value="windowShade.side ?? 0" aria-label="百叶安装侧"
+                  @change="(value: number) => updateWindowShade('side', value === 0 ? undefined : value)">
+                  <el-option label="自动外侧" :value="0" />
+                  <el-option label="墙法线正侧" :value="1" />
+                  <el-option label="墙法线负侧" :value="-1" />
+                </el-select>
+              </div>
+              <div v-for="field in shadeNumberFields" :key="field" class="property-row">
+                <label>{{ WINDOW_SHADE_FIELDS[field].title }}</label>
+                <el-input-number :model-value="windowShade[field] ?? WINDOW_SHADE_FIELDS[field].default"
+                  :aria-label="WINDOW_SHADE_FIELDS[field].title"
+                  :min="WINDOW_SHADE_FIELDS[field].minimum" :max="WINDOW_SHADE_FIELDS[field].maximum"
+                  :step="field === 'clearance' ? 0.005 : 1"
+                  @change="(value: number | undefined) => updateWindowShade(field, value)" />
+              </div>
+              <div v-for="{ field, label, placeholder } in shadeMaterialFields" :key="field" class="property-row">
+                <label>{{ label }}</label>
+                <el-select :model-value="windowShade[field]" :placeholder="placeholder" :aria-label="label" clearable
+                  @change="(value: string) => updateWindowShade(field, value || undefined)">
+                  <el-option v-for="name in componentMaterialNames(`shade.${field}`)" :key="name" :label="materialDisplayName(name)" :value="name" />
+                </el-select>
+              </div>
+            </template>
+          </div>
+
           <div v-if="selectedComponent.type === 'door' || selectedComponent.type === 'window' || selectedComponent.type === 'bay_window'"
             class="property-section behavior-card">
             <div class="section-title">右键开合</div>
@@ -161,9 +194,10 @@
                 <label>开合方式</label>
                 <el-select :model-value="componentInteraction.mode"
                   @change="(value: string) => handleInteractionChange('mode', value)">
-                  <el-option label="旋转平开" value="swing" />
+                  <el-option label="旋转平开" value="swing" :disabled="!!windowShade" />
                   <el-option label="水平推拉" value="slide" />
                   <el-option v-if="selectedComponent.type === 'door'" label="向上卷帘" value="lift" />
+                  <el-option v-if="selectedComponent.type === 'window'" label="垂直升降" value="lift" />
                 </el-select>
               </div>
               <div v-if="selectedComponent.type === 'door' && selectedComponent.leaves?.length !== 2 && componentInteraction.mode !== 'lift'" class="property-row">
@@ -255,9 +289,19 @@
                   @change="(value: number | undefined) => handleComponentVectorChange(key, index, value)" />
               </div></div>
             </div>
+            <div v-if="selectedRecipe?.coordinates === 'local' && selectedRecipe.host === 'position'" class="property-row vector-property">
+              <label>旋转（度）</label>
+              <div class="vector-inputs"><div v-for="(axis, index) in axes" :key="axis" class="axis-input">
+                <span class="axis-label">{{ axis }}</span>
+                <el-input-number :model-value="componentVectorValue('rotation', index) * 180 / Math.PI"
+                  :controls="false" :step="5" :precision="2" :aria-label="`旋转 ${axis}（度）`"
+                  @change="(value: number | undefined) => handleRecipeRotation(index, value)" />
+              </div></div>
+            </div>
             <div v-for="field in mechanismNumberFields" :key="field.key" class="property-row">
               <label>{{ field.label }}</label>
               <el-input-number :model-value="mechanismNumberValue(field.key, field.defaultValue)" :min="field.min" :max="field.max" :step="field.step"
+                :aria-label="field.label"
                 @change="(value: number | undefined) => handleMechanismNumberChange(field.key, value)" />
             </div>
             <div v-if="elevatorStopElevations" class="property-row">
@@ -274,7 +318,8 @@
             </div>
             <div v-for="field in mechanismMaterialFields" :key="field.key" class="property-row">
               <label>{{ field.label }}</label>
-              <el-select :model-value="componentString(field.key)" placeholder="默认材质" @change="(value: string) => handleComponentChange(field.key, value)">
+              <el-select :model-value="componentString(field.key)" :aria-label="field.label" placeholder="默认材质" clearable
+                @clear="clearComponentField(field.key)" @change="(value: string) => handleComponentChange(field.key, value)">
                 <el-option v-for="name in componentMaterialNames(field.key)" :key="name" :label="materialDisplayName(name)" :value="name" />
               </el-select>
             </div>
@@ -503,6 +548,15 @@
               </el-select>
             </div>
             <div v-if="componentString('infillType')" class="property-row">
+              <label>栏板分段</label>
+              <el-select :model-value="selectedComponent.infillLayout ?? 'path_segments'" aria-label="栏板分段"
+                @change="(value: string) => value === 'between_posts'
+                  ? handleComponentChange('infillLayout', value) : clearComponentField('infillLayout')">
+                <el-option label="按立柱分块" value="between_posts" />
+                <el-option label="按路径线段" value="path_segments" />
+              </el-select>
+            </div>
+            <div v-if="componentString('infillType')" class="property-row">
               <label>栏板厚度</label>
               <el-input-number :model-value="componentOptionalNumber('infillThickness',
                 componentString('infillType') === 'glass' ? 0.02 : 0.05)"
@@ -664,7 +718,7 @@
 </template>
 
 <script setup lang="ts">
-import { getComponentCompiler, getRecipe, resolveOpeningInteractionSpec } from 'wild-core/compiler'
+import { getComponentCompiler, getRecipe, resolveOpeningInteractionSpec, WINDOW_SHADE_FIELDS } from 'wild-core/compiler'
 import { getGeometryReferences } from 'wild-core/relationships'
 import { acceptsComponentMaterial } from '../../wild/materialCompatibility'
 import { SURFACE_MATERIAL_PRESETS } from '../../wild/surfaceMaterialPresets'
@@ -674,7 +728,7 @@ import { useSceneStore } from '../../stores/sceneStore'
 import { useSelectionStore } from '../../stores/selectionStore'
 import { createPatch, createGeometryRemovalOperations } from '../../wild/scenePatch'
 import { planGeometryRotation } from '../../wild/componentDrag'
-import type { PrimitiveParams } from 'wild-core/types'
+import type { PrimitiveParams, WindowShade } from 'wild-core/types'
 import type { SceneOperation } from '../../types/scenePatch'
 
 const sceneStore = useSceneStore()
@@ -796,6 +850,9 @@ const MATERIAL_FIELD_LABELS: Record<string, string> = {
   capMaterial: '压顶材质',
   doorMaterial: '门板材质',
   floorMaterial: '地板材质',
+  frontMaterial: '柜门与抽面',
+  counterMaterial: '台面材质',
+  hardwareMaterial: '拉手材质',
 }
 
 const elevatorStopElevations = computed(() => {
@@ -919,9 +976,16 @@ const railLevels = computed(() => (
     ? selectedComponent.value.railLevels || [1]
     : []
 ))
+const windowShade = computed(() => selectedComponent.value?.type === 'window' ? selectedComponent.value.shade : undefined)
+const shadeNumberFields = ['panels', 'slatCount', 'slatAngle', 'clearance'] as const
+const shadeMaterialFields = [
+  { field: 'material', label: '叶片材质', placeholder: '默认木质' },
+  { field: 'frameMaterial', label: '百叶框与支架', placeholder: '随窗框材质' },
+] as const
+
 const componentInteraction = computed(() => {
   if (selectedComponent.value?.type === 'door' || selectedComponent.value?.type === 'window' || selectedComponent.value?.type === 'bay_window') {
-    return resolveOpeningInteractionSpec(selectedComponent.value.type, selectedComponent.value.interaction) || null
+    return resolveOpeningInteractionSpec(selectedComponent.value.type, selectedComponent.value.interaction, !!windowShade.value) || null
   }
   return null
 })
@@ -1098,16 +1162,8 @@ async function applyComponentChanges(changes: Record<string, unknown>, summary: 
 
 function handleComponentChange(key: string, value: unknown) {
   if (value === undefined || value === null || value === '') return
-  const prefix: SceneOperation[] = []
-  if (typeof value === 'string' && (key === 'material' || key.endsWith('Material'))) {
-    const existing = sceneStore.document?.blueprint.materials?.[value]
-    const material = existing || SURFACE_MATERIAL_PRESETS.find(p => p.id === value)?.material
-    if (!material || !selectedComponent.value || !acceptsComponentMaterial(selectedComponent.value, key, value, material)) {
-      ElMessage.warning('请选择与该部位匹配的材质')
-      return
-    }
-    if (!existing) prefix.push({ op: 'upsert_material', name: value, material: JSON.parse(JSON.stringify(material)) })
-  }
+  const prefix = typeof value === 'string' && (key === 'material' || key.endsWith('Material')) ? materialOperations(key, value) : []
+  if (!prefix) return
   const changes: Record<string, unknown> = { [key]: value }
   if (key === 'infillType' && selectedComponent.value?.type === 'railing') {
     const name = selectedComponent.value.infillMaterial
@@ -1117,6 +1173,33 @@ function handleComponentChange(key: string, value: unknown) {
     }
   }
   void applyComponentChanges(changes, `修改${selectedComponent.value?.id}.${key}`, prefix)
+}
+
+function materialOperations(field: string, name: string): SceneOperation[] | undefined {
+  const existing = sceneStore.document?.blueprint.materials?.[name]
+  const material = existing || SURFACE_MATERIAL_PRESETS.find(p => p.id === name)?.material
+  if (!material || !selectedComponent.value || !acceptsComponentMaterial(selectedComponent.value, field, name, material)) {
+    ElMessage.warning('请选择与该部位匹配的材质')
+    return
+  }
+  return existing ? [] : [{ op: 'upsert_material', name, material: JSON.parse(JSON.stringify(material)) }]
+}
+
+function handleWindowShadeToggle(enabled: boolean) {
+  const component = selectedComponent.value
+  if (component?.type !== 'window') return
+  const changes: Record<string, unknown> = { shade: enabled ? {} : undefined }
+  if (enabled && component.interaction && component.interaction.mode === 'swing') {
+    changes.interaction = { mode: 'slide', initiallyOpen: component.interaction.initiallyOpen }
+  }
+  void applyComponentChanges(changes, enabled ? '安装窗外百叶' : '移除窗外百叶')
+}
+
+function updateWindowShade(field: keyof WindowShade, value: WindowShade[keyof WindowShade]) {
+  if (!windowShade.value) return
+  const prefix = typeof value === 'string' ? materialOperations(`shade.${field}`, value) : []
+  if (!prefix) return
+  void applyComponentChanges({ shade: { ...windowShade.value, [field]: value } }, '修改窗外百叶', prefix)
 }
 
 function clearComponentField(key: string) {
@@ -1168,6 +1251,12 @@ function handleComponentVectorChange(key: string, index: number, value: number |
   const next = [...current] as number[]
   next[index] = value
   void applyComponentChanges({ [key]: next }, `修改${selectedComponent.value?.id}.${key}`)
+}
+
+function handleRecipeRotation(index: number, degrees: number | undefined) {
+  if (typeof degrees !== 'number' || !Number.isFinite(degrees)) return
+  const rotation = axes.map((_, i) => i === index ? degrees / 180 * Math.PI : componentVectorValue('rotation', i))
+  void applyComponentChanges({ rotation }, '修改构件朝向')
 }
 
 function handleInteractionEnabled(enabled: boolean) {

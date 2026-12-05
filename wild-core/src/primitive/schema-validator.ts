@@ -14,6 +14,10 @@ export function validateBlueprintSchema(value: unknown): string[] {
   return validate(value, wildSchema as JsonSchema, '$');
 }
 
+export function validateSchemaDefinition(name: keyof typeof wildSchema.$defs, value: unknown, path: string): string[] {
+  return validate(value, wildSchema.$defs[name], path);
+}
+
 function validate(value: unknown, inputSchema: JsonSchema, path: string): string[] {
   const schema = inputSchema.$ref ? resolveReference(inputSchema.$ref) : inputSchema;
   const errors: string[] = [];

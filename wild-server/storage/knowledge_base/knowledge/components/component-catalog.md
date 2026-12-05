@@ -31,6 +31,7 @@ synonyms: [component_catalog]
 - body=简化人物：原生协议；无专用形态示例
 - bookshelf=书架：furniture-layout-examples.md (experimental)
 - building_body=建筑主体：envelope-detail-examples.md (experimental)
+- cabinet=模块地柜：原生协议；无专用形态示例
 - canopy=雨棚：原生协议；无专用形态示例
 - chimney=烟囱：原生协议；无专用形态示例
 - chinese_lattice_door=中式隔扇门：chinese-lattice-openings.md (supported)；适用：中式格棂门窗, 仿古门窗, 隔扇门, 回纹棂格, 套方纹棂格
@@ -55,6 +56,7 @@ synonyms: [component_catalog]
 - entrance_vestibule=主入口门斗：entrance-door-examples.md (experimental)
 - equipment_platform=设备平台：balcony-equipment-examples.md (experimental)
 - exhaust_outlet=排风口：ventilation-detail-examples.md (experimental)
+- fan=吊扇：原生协议；无专用形态示例
 - fixed_glazing=固定玻璃：glazing-detail-examples.md (experimental)
 - floor=楼板：原生协议；无专用形态示例
 - floor_lamp=落地灯：light.md (supported)
@@ -74,6 +76,7 @@ synonyms: [component_catalog]
 - landscape_low_wall=景观矮墙：envelope-detail-examples.md (experimental)
 - light=灯具：原生协议；无专用形态示例
 - linear_light=线性灯：light.md (supported)
+- louver_panel=百叶格栅：原生协议；无专用形态示例
 - louvered_window=百叶窗：window-variants.md (supported)；适用：拱形窗, 百叶窗, 多扇组合窗, 上亮窗, 圆形窗
 - massing_composition_rules=体量组织：massing-composition-rules.md (supported)
 - nightstand=床头柜：furniture-layout-examples.md (experimental)
@@ -109,6 +112,7 @@ synonyms: [component_catalog]
 - toilet=马桶：kitchen-sanitary-examples.md (experimental)
 - tv_cabinet=电视柜：furniture-layout-examples.md (experimental)
 - ventilation_louvre=通风百叶：ventilation-detail-examples.md (experimental)
+- video_screen=视频屏幕：原生协议；无专用形态示例
 - wall=墙体：原生协议；无专用形态示例
 - wardrobe=衣柜：furniture-layout-examples.md (experimental)
 - washbasin=洗手盆：kitchen-sanitary-examples.md (experimental)

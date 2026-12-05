@@ -1,8 +1,10 @@
 // 物品实例回归：验证复杂 WILD 物品在放置后仍保留内部引用、材质与整体编辑语义。
+import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Euler, Vector3 } from 'three';
 import { build } from 'vite';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -12,6 +14,7 @@ export { createBlockPlacement } from './src/wild/blockPlacement.ts';
 export { applyPatchToBlueprint, createGeometryRemovalOperations, createPatch } from './src/wild/scenePatch.ts';
 export { createGeometryRotationOperations, createGeometryTranslationOperations } from './src/wild/componentDrag.ts';
 export { expandItemSelection } from './src/wild/itemGroups.ts';
+export { parseWildBlueprint, reconstructWildEntity } from './src/renderer/wildCoreAdapter.ts';
 `;
 
 let failures = 0;
@@ -34,6 +37,7 @@ try {
       outDir: output,
       emptyOutDir: false,
       minify: false,
+      modulePreload: false,
       rollupOptions: {
         input: 'virtual:item-placement-smoke',
         preserveEntrySignatures: 'exports-only',
@@ -104,6 +108,83 @@ try {
     check(placedPart?.position?.join(',') === '4,1,5', `${id} 的放样实体应从默认原点随物品一起平移`);
   }
 
+  const catalog = new URL('../../wild-server/storage/item_catalog/', import.meta.url);
+  const { items } = JSON.parse(await readFile(new URL('manifest.json', catalog), 'utf8'));
+  async function catalogRequest(itemId) {
+    const { file, mount, footprint } = items.find(item => item.id === itemId);
+    const asset = api.parseWildBlueprint(await readFile(new URL(file, catalog), 'utf8'));
+    return { kind: 'item', id: `probe_${itemId}`, label: asset.meta.name,
+      asset: { itemId, mount, footprint, parts: asset.geometry.elements, materials: asset.materials, assets: {} } };
+  }
+
+  const wall = { type: 'wall', id: 'diagonal', from: [0, 3, 0], to: [6, 6.2, 8], thickness: .22 };
+  const ceiling = { type: 'floor', id: 'ceiling', from: [-3, 6.2, -3], to: [9, 6.2, 10], thickness: .16 };
+  const room = { ...blueprint, meta: { version: '1.1', type: 'building', name: '安装回归' },
+    geometry: { elements: [wall, ceiling], components: [] } };
+  const [shower, lamp, planter] = await Promise.all([
+    catalogRequest('rain_shower_column'), catalogRequest('linear_dining_pendant'), catalogRequest('planter_bench'),
+  ]);
+  const wallFacePoint = [2.4 + .088, 4.65, 3.2 - .066];
+  const wallOptions = { surfaceHit: { id: wall.id, normal: [.8, 0, -.6] }, levelBase: 3 };
+  const ceilingOptions = { surfaceHit: { id: ceiling.id, normal: [0, -1, 0] }, levelBase: 3 };
+  const upperPoint = [3, 6.2, 1];
+  const point = new Vector3();
+  for (const side of [1, -1]) {
+    const normal = new Vector3(.8 * side, 0, -.6 * side);
+    const center = new Vector3(2.4, 4.65, 3.2).addScaledVector(normal, .11);
+    const draft = api.createBlockPlacement(shower, room, center.toArray(), wall.id,
+      { ...wallOptions, surfaceHit: { id: wall.id, normal: normal.toArray() } });
+    const placed = api.applyPatchToBlueprint(room, api.createPatch(0, draft.operations));
+    const riser = placed.geometry.elements.find(element => element.id === `${shower.id}_riser`);
+    assert.deepEqual(riser.path, shower.asset.parts.find(element => element.id === 'riser').path);
+    assert.equal(draft.hostId, wall.id);
+    const entity = await api.reconstructWildEntity(placed);
+    assert.deepEqual(entity.diagnostics.filter(issue => issue.level === 'error'), []);
+    let closest = Infinity, farthest = -Infinity;
+    for (const mesh of entity.meshes.filter(mesh => mesh.elementId?.startsWith(`${shower.id}_`))) {
+      const rotation = new Euler(...(mesh.transform?.rotation ?? [0, 0, 0]));
+      const position = new Vector3(...(mesh.transform?.position ?? [0, 0, 0]));
+      for (let i = 0; i < mesh.geometry.length; i += 3) {
+        const clearance = point.fromArray(mesh.geometry, i).applyEuler(rotation).add(position).sub(center).dot(normal);
+        closest = Math.min(closest, clearance);
+        farthest = Math.max(farthest, clearance);
+      }
+    }
+    assert.ok(closest > .001 && closest < .003 && farthest < .6 && farthest > .5,
+      `旋转后的淋浴柱应位于目标墙面外侧：${closest}, ${farthest}`);
+  }
+  const planDraft = api.createBlockPlacement(shower, room, [wallFacePoint[0], 3, wallFacePoint[2]], wall.id,
+    { useDefaultHeight: true, levelBase: 3 });
+  assert.equal(planDraft.anchor[1] + shower.asset.mount.anchor[1], 3 + shower.asset.mount.height);
+  const withWindow = { ...room, geometry: { ...room.geometry, components: [
+    { type: 'window', id: 'obstruction', parentWall: wall.id, from: [3.85, 4.9, 0], width: 1.1, height: .7 },
+  ] } };
+  assert.throws(() => api.createBlockPlacement(shower, withWindow, wallFacePoint, wall.id, wallOptions), /避开门窗洞口/);
+  assert.throws(() => api.createBlockPlacement(shower, room, [.088, 4.65, -.066], wall.id, wallOptions), /超出墙面/);
+  assert.throws(() => api.createBlockPlacement(shower, room, wallFacePoint, wall.id,
+    { surfaceHit: { id: wall.id, normal: [0, 1, 0] } }), /选择直墙/);
+  assert.throws(() => api.createBlockPlacement(lamp, room, upperPoint, undefined, { useDefaultHeight: true }), /3D/);
+  assert.throws(() => api.createBlockPlacement(lamp, room, upperPoint, undefined,
+    { surfaceHit: { id: ceiling.id, normal: [0, 1, 0] } }), /顶面的下表面/);
+
+  const lampDraft = api.createBlockPlacement(lamp, room, upperPoint, undefined, ceilingOptions);
+  assert.equal(lampDraft.hostId, ceiling.id);
+  assert.ok(Math.abs(lampDraft.anchor[1] + lamp.asset.mount.anchor[1] - (upperPoint[1] - .002)) < 1e-8);
+  const withLamp = api.applyPatchToBlueprint(room, api.createPatch(0, lampDraft.operations));
+  const withPlanter = api.applyPatchToBlueprint(withLamp, api.createPatch(0,
+    api.createBlockPlacement(planter, withLamp, [1, 3, 3]).operations));
+  const roundTrip = api.parseWildBlueprint(JSON.stringify(withPlanter));
+  const lampGroup = roundTrip.editor.groups[lamp.id];
+  const firstPart = roundTrip.geometry.elements.find(element => element.id === lampGroup.elements[0]);
+  assert.equal(firstPart.position[1] + lampGroup.planeOffset, 3);
+  assert.equal(lampGroup.sourceItemId, lamp.asset.itemId);
+  assert.equal(api.expandItemSelection(roundTrip, [firstPart.id]).length, lamp.asset.parts.length);
+  const rebuilt = await api.reconstructWildEntity(roundTrip);
+  assert.deepEqual(rebuilt.diagnostics.filter(issue => issue.level === 'error'), []);
+  const basin = planter.asset.parts.find(part => part.kind === 'boolean');
+  assert.ok(rebuilt.meshes.some(mesh => mesh.elementId === `${planter.id}_${basin.id}`));
+
+  console.log('✓ 斜墙双面安装、洞口和墙边检查、顶板下表面安装及导出重建通过');
   if (!failures) console.log('✓ 物品放置、引用、材质、整体选择/移动/旋转/删除回归通过');
 } finally {
   await rm(output, { recursive: true, force: true });

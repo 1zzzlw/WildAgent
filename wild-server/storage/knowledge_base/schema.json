@@ -267,7 +267,7 @@
       ]
     },
     "recipeComponent": {
-      "description": "数据化构件的通用槽位。几何装配写在 recipes/*.json 配方里，引擎侧只剩解释器与宿主求解闭集，新增构件类型不必再改这份 schema。已知的 12 种构件仍走各自严格定义，这里用 type.not.enum 把它们的 type 排除掉，保证 componentSpec 的 oneOf 依旧互斥。字段校验交给配方自己的 params + guards —— 它们比一份静态 schema 更清楚每个字段的取值范围。",
+      "description": "数据化构件的通用槽位。已定义专用契约的类型由各自分支校验，其他类型由已注册配方的 params 和 guards 校验。",
       "type": "object",
       "additionalProperties": true,
       "required": [
@@ -291,7 +291,8 @@
               "chimney",
               "light",
               "elevator",
-              "fan"
+              "fan",
+              "cabinet"
             ]
           }
         },
@@ -362,6 +363,9 @@
         },
         {
           "$ref": "#/$defs/fanComponent"
+        },
+        {
+          "$ref": "#/$defs/cabinetComponent"
         },
         {
           "$ref": "#/$defs/recipeComponent"
@@ -620,6 +624,10 @@
         "glassMaterial": {
           "type": "string"
         },
+        "shade": {
+          "$ref": "#/$defs/windowShade",
+          "description": "附着在直墙窗洞上的外百叶。使用默认推拉、固定或升降窗扇，两侧各留至少 0.036 米窗垛。"
+        },
         "interaction": {
           "$ref": "#/$defs/openingInteractionSetting"
         },
@@ -634,6 +642,59 @@
             "$ref": "#/$defs/openingLeaf"
           }
         }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["shade"] },
+          "then": {
+            "not": {
+              "required": ["interaction"],
+              "properties": {
+                "interaction": {
+                  "type": "object",
+                  "required": ["mode"],
+                  "properties": { "mode": { "const": "swing" } }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "windowShade": {
+      "description": "随直墙窗洞定位的外百叶。带百叶窗支持固定、推拉或升降，省略 interaction 时采用推拉。",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "side": { "enum": [-1, 1], "description": "墙法线一侧，省略时自动选择朝建筑外侧的一面。" },
+        "panels": { "title": "百叶分幅", "type": "integer", "minimum": 1, "maximum": 4, "default": 2 },
+        "slatCount": { "title": "每幅叶片数", "type": "integer", "minimum": 4, "maximum": 32, "default": 12 },
+        "slatAngle": { "title": "叶片倾角（度）", "type": "number", "minimum": 0, "maximum": 65, "default": 28 },
+        "clearance": { "title": "离墙净距（米）", "type": "number", "minimum": 0.03, "maximum": 0.30, "default": 0.075 },
+        "material": { "type": "string", "minLength": 1 },
+        "frameMaterial": { "type": "string", "minLength": 1 }
+      }
+    },
+    "cabinetComponent": {
+      "description": "按米制尺寸和柜格数量展开为台面、柜体、门板、抽屉面和拉手的组件。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id", "position"],
+      "properties": {
+        "type": { "const": "cabinet" },
+        "id": { "type": "string", "minLength": 1 },
+        "slot_id": { "type": "string" },
+        "draggable": { "type": "boolean" },
+        "position": { "$ref": "#/$defs/vec3" },
+        "rotation": { "$ref": "#/$defs/vec3", "description": "以底面中心为原点的 XYZ 欧拉角（弧度）。" },
+        "width": { "type": "number", "minimum": 0.30, "maximum": 8, "default": 1.24 },
+        "depth": { "type": "number", "minimum": 0.24, "maximum": 1.20, "default": 0.61 },
+        "height": { "type": "number", "minimum": 0.45, "maximum": 1.40, "default": 0.92 },
+        "bays": { "type": "integer", "minimum": 1, "maximum": 12, "default": 2 },
+        "material": { "type": "string", "minLength": 1 },
+        "frontMaterial": { "type": "string", "minLength": 1 },
+        "counterMaterial": { "type": "string", "minLength": 1 },
+        "hardwareMaterial": { "type": "string", "minLength": 1 }
       }
     },
     "railingComponent": {
@@ -699,6 +760,10 @@
         "infillThickness": {
           "type": "number",
           "exclusiveMinimum": 0
+        },
+        "infillLayout": {
+          "const": "between_posts",
+          "description": "栏板按立柱间距分块，留出安装缝并沿路径坡度布置。"
         },
         "infillTopRatio": {
           "type": "number",

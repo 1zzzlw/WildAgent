@@ -1,0 +1,95 @@
+{
+ "meta": {"version":"1.1","type":"asset","name":"织物隔音屏风"},
+ "geometry": {
+  "elements": [
+   {"type":"primitive","id":"foot_-0.57","shape":"box","position":[-0.57,0.026,0],"dimensions":[0.154,0.052,0.455],"material":"dark","bevel":0.018},
+   {"type":"primitive","id":"post_-0.57","shape":"box","position":[-0.57,0.807,0],"dimensions":[0.083,1.55,0.079],"material":"walnut","bevel":0.013},
+   {"type":"primitive","id":"foot_0.57","shape":"box","position":[0.57,0.026,0],"dimensions":[0.154,0.052,0.455],"material":"dark","bevel":0.018},
+   {"type":"primitive","id":"post_0.57","shape":"box","position":[0.57,0.807,0],"dimensions":[0.083,1.55,0.079],"material":"walnut","bevel":0.013},
+   {"type":"primitive","id":"panel_frame_0","shape":"box","position":[-0.412,0.892,0],"dimensions":[0.402,1.307,0.104],"material":"oak","bevel":0.031},
+   {"type":"primitive","id":"linen_face_0","shape":"box","position":[-0.412,0.895,0.05],"dimensions":[0.353,1.244,0.043],"material":"linen","bevel":0.02},
+   {"type":"primitive","id":"linen_reverse_0","shape":"box","position":[-0.412,0.895,-0.05],"dimensions":[0.353,1.244,0.043],"material":"linen","bevel":0.02},
+   {"type":"primitive","id":"panel_frame_1","shape":"box","position":[0,0.892,0],"dimensions":[0.402,1.307,0.104],"material":"oak","bevel":0.031},
+   {"type":"primitive","id":"linen_face_1","shape":"box","position":[0,0.895,0.05],"dimensions":[0.353,1.244,0.043],"material":"green","bevel":0.02},
+   {"type":"primitive","id":"linen_reverse_1","shape":"box","position":[0,0.895,-0.05],"dimensions":[0.353,1.244,0.043],"material":"green","bevel":0.02},
+   {"type":"primitive","id":"panel_frame_2","shape":"box","position":[0.412,0.892,0],"dimensions":[0.402,1.307,0.104],"material":"oak","bevel":0.031},
+   {"type":"primitive","id":"linen_face_2","shape":"box","position":[0.412,0.895,0.05],"dimensions":[0.353,1.244,0.043],"material":"linen","bevel":0.02},
+   {"type":"primitive","id":"linen_reverse_2","shape":"box","position":[0.412,0.895,-0.05],"dimensions":[0.353,1.244,0.043],"material":"linen","bevel":0.02},
+   {"type":"primitive","id":"stretcher_0.236","shape":"box","position":[0,0.236,0],"dimensions":[1.278,0.059,0.117],"material":"walnut","bevel":0.016},
+   {"type":"primitive","id":"stretcher_1.546","shape":"box","position":[0,1.546,0],"dimensions":[1.278,0.059,0.117],"material":"walnut","bevel":0.016},
+   {"type":"primitive","id":"end_rim_-0.63","shape":"box","position":[-0.63,0.897,0],"dimensions":[0.072,1.285,0.118],"material":"walnut","bevel":0.023},
+   {"type":"primitive","id":"end_rim_0.63","shape":"box","position":[0.63,0.897,0],"dimensions":[0.072,1.285,0.118],"material":"walnut","bevel":0.023}
+  ]
+ },
+ "materials": {
+   "dark": {
+     "baseColor": [
+       0.071,
+       0.081,
+       0.08
+     ],
+     "roughness": 0.48,
+     "metallic": 0.49,
+     "albedo": 1,
+     "lightingCondition": "D65_noon",
+     "surfaceFamily": "metal",
+     "surfacePattern": "brushed"
+   },
+   "walnut": {
+     "baseColor": [
+       0.286,
+       0.158,
+       0.101
+     ],
+     "roughness": 0.53,
+     "metallic": 0,
+     "albedo": 1,
+     "lightingCondition": "D65_noon",
+     "surfaceFamily": "wood",
+     "surfacePattern": "planks"
+   },
+   "oak": {
+     "baseColor": [
+       0.53,
+       0.351,
+       0.204
+     ],
+     "roughness": 0.49,
+     "metallic": 0,
+     "albedo": 1,
+     "lightingCondition": "D65_noon",
+     "surfaceFamily": "wood",
+     "surfacePattern": "planks"
+   },
+   "linen": {
+     "baseColor": [
+       0.701,
+       0.599,
+       0.453
+     ],
+     "roughness": 0.8,
+     "metallic": 0,
+     "albedo": 1,
+     "lightingCondition": "D65_noon",
+     "materialClass": "fabric",
+     "surfaceFamily": "neutral",
+     "surfacePattern": "linen",
+     "sheen": 0.69
+   },
+   "green": {
+     "baseColor": [
+       0.164,
+       0.383,
+       0.327
+     ],
+     "roughness": 0.78,
+     "metallic": 0,
+     "albedo": 1,
+     "lightingCondition": "D65_noon",
+     "materialClass": "fabric",
+     "surfaceFamily": "neutral",
+     "surfacePattern": "linen",
+     "sheen": 0.7
+   }
+ }
+}

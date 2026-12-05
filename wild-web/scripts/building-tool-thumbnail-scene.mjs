@@ -9,15 +9,15 @@ import { getModelingPresets } from '/src/wild/modelingPresets.ts'
 
 const rectangle = [[-2.1, -1.5], [2.1, -1.5], [2.1, 1.5], [-2.1, 1.5]]
 const polygon = [[-2.1, -1.5], [1.05, -1.5], [2.1, -.3], [2.1, 1.5], [-2.1, 1.5]]
-const mountedOutside = new Set(['sill', 'canopy', 'balcony', 'bay_window'])
+const mountedOutside = new Set(['sill', 'canopy', 'balcony', 'bay_window', 'shadedWindow'])
 const lines = new Set(['pipe', 'lineset', 'liquidLine'])
 
 function buildSample(tool, { label, mode }) {
   const elements = []
   if (mode === 'wall') {
     const detailedDoor = tool.endsWith('Door')
-    const halfWidth = detailedDoor ? 1.04 : tool === 'niche' ? .62 : 1.3
-    const height = detailedDoor ? 2.54 : tool === 'niche' || tool === 'sill' ? 1.65 : 2.85
+    const halfWidth = detailedDoor ? 1.04 : tool === 'shadedWindow' ? 1.08 : tool === 'niche' ? .62 : 1.3
+    const height = detailedDoor ? 2.54 : tool === 'shadedWindow' ? 2.3 : tool === 'niche' || tool === 'sill' ? 1.65 : 2.85
     const start = detailedDoor ? halfWidth : -halfWidth
     elements.push(createPlanWall('backdrop', [start, 0], [-start, 0], 0, height, .28))
   }
@@ -27,7 +27,7 @@ function buildSample(tool, { label, mode }) {
   const source = { meta: { version: '1.1', type: 'building', name: label }, materials: {}, geometry: { elements, components: [] } }
   const context = { blueprint: source, plan: getFloorPlan(source, 0), base: 0, wallHeight: 2.85, wallThickness: .22, upperLevel: 2.85, selection: [] }
   if (mode === 'wall') {
-    const { operations } = makeWallToolDraft(tool, [0, .1], 'backdrop', undefined, tool, context)
+    const { operations } = makeWallToolDraft(tool, [0, .1], 'backdrop', tool === 'shadedWindow' ? 1.25 : undefined, tool, context)
     const door = operations.find(operation => operation.op === 'add_component' && operation.component.type === 'door')?.component
     if (door?.leaves) door.interaction = { mode: 'swing', openAngle: 33, initiallyOpen: true }
     return applyPatchToBlueprint(source, { operations })

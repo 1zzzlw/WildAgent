@@ -1,5 +1,6 @@
-import { createWallCoordinateFrame, exteriorSurfaceOffset, type ComponentCompileContext } from 'wild-core/compiler'
+import { createWallCoordinateFrame, exteriorSurfaceOffset, getRecipe, type ComponentCompileContext } from 'wild-core/compiler'
 import type { GeometryElement as CoreElement, WallParams } from 'wild-core/types'
+import { Euler, Vector3 } from 'three'
 import type { Blueprint, GeometryElement } from '../types/blueprint'
 import type { AddComponentOperation } from '../types/scenePatch'
 import { createBlockPlacement } from './blockPlacement'
@@ -289,7 +290,27 @@ export function getFloorPlan(blueprint: Blueprint, baseY: number, levels = getFl
         points = [host.pointAt(left, y, surfaceOffset), host.pointAt(right, y, surfaceOffset), host.pointAt(right, y, outside), host.pointAt(left, y, outside)].map(xz)
       }
     }
-    if (points.length) plan.items.push({ id: component.id, selectionIds: [component.id], points, structure: true })
+    if (points.length) {
+      plan.items.push({ id: component.id, selectionIds: [component.id], points, structure: true })
+      continue
+    }
+    const recipe = getRecipe(component.type)
+    if (recipe?.coordinates !== 'local' || recipe.host !== 'position') continue
+    const { position, rotation, ...parameters } = component as unknown as Record<string, unknown>
+    if (!isVec3(position) || !includesHeight(position[1])) continue
+    const depthField = recipe.params?.depth ? 'depth' : 'thickness'
+    const width = parameters.width ?? recipe.params?.width?.default
+    const depth = parameters[depthField] ?? recipe.params?.[depthField]?.default
+    const height = parameters.height ?? recipe.params?.height?.default
+    if (typeof width !== 'number' || typeof depth !== 'number' || typeof height !== 'number') continue
+    const angles = new Euler(...(isVec3(rotation) ? rotation : [0, 0, 0] as const))
+    const corners = boxOutline([0, 0], width, depth)
+    const project = (y: number) => corners.map(([x, z]) => {
+      const point = new Vector3(x, y, z).applyEuler(angles)
+      return [position[0] + point.x, position[2] + point.z] as PlanPoint
+    })
+    points = angles.x || angles.z ? outlineOfPoints([...project(0), ...project(height)]) : project(0)
+    plan.items.push({ id: component.id, selectionIds: [component.id], points })
   }
   return plan
 }

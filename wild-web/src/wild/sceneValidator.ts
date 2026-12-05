@@ -21,7 +21,7 @@
 
 import type { Blueprint } from '../types/blueprint'
 import type { ValidationIssue } from '../types/scenePatch'
-import { compileBlueprintComponents } from 'wild-core/compiler'
+import { compileBlueprintComponents, getRecipe } from 'wild-core/compiler'
 import { validateGeometryRelations } from 'wild-core/relationships'
 
 export function validateBlueprint(
@@ -198,8 +198,9 @@ export function validateBlueprint(
 
   issues.push(...validateGeometryRelations(blueprint.geometry).map(issue => ({ ...issue, level: 'error' as const })))
 
+  const compiledMaterials = compilation.blueprint.materials ?? {}
   for (const component of blueprint.geometry.components || []) {
-    const materialFields = [
+    const materialFields = new Set([
       'material',
       'frameMaterial',
       'leafMaterial',
@@ -207,14 +208,21 @@ export function validateBlueprint(
       'supportMaterial',
       'railingMaterial',
       'capMaterial',
-    ] as const
-    for (const field of materialFields) {
-      const material = (component as unknown as Record<string, unknown>)[field]
-      if (typeof material === 'string' && !materialNames.has(material)) {
+      'infillMaterial',
+      ...(getRecipe(component.type)?.materialFields ?? []),
+    ])
+    const record = component as unknown as Record<string, unknown>
+    const references: Array<[string, unknown]> = [...materialFields].map(key => [key, record[key]])
+    if (component.type === 'window' && component.shade) {
+      references.push(['shade.material', component.shade.material], ['shade.frameMaterial', component.shade.frameMaterial])
+    }
+    for (const [field, material] of references) {
+      if (typeof material === 'string' && !Object.hasOwn(compiledMaterials, material)) {
         issues.push({
           level: 'warning',
           message: `组合构件 ${component.id} 引用了不存在的材质: ${material}`,
-          elementId: component.id
+          elementId: component.id,
+          path: `geometry.components.${component.id}.${field}`,
         })
       }
     }

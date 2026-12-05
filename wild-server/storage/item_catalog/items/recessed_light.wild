@@ -7,18 +7,14 @@
  "geometry": {
   "elements": [
    {
-    "type": "primitive",
+    "type": "solid",
     "id": "ring",
-    "shape": "cylinder",
-    "height": 0.022,
-    "segments": 28,
-    "position": [
-     0.0,
-     0.016,
-     0.0
-    ],
-    "material": "metal",
-    "radius": 0.115
+    "kind": "revolve",
+    "section": {"outer": [[0.115, 0.005], [0.115, 0.027], [0.094, 0.027], [0.094, 0.005]]},
+    "angle": 6.283185307179586,
+    "segments": 40,
+    "smoothAngle": 0.5,
+    "material": "metal"
    },
    {
     "type": "primitive",
@@ -31,12 +27,25 @@
      0.005,
      0.0
     ],
-    "material": "glass",
-    "radius": 0.095
+    "material": "opal",
+    "radius": 0.095,
+    "lightSource": {
+     "lightType": "spot",
+     "direction": [0, -1, 0],
+     "offset": [0, -0.012, 0],
+     "color": [1, 0.9, 0.75],
+     "intensity": 14,
+     "distance": 4.4,
+     "angle": 47
+    }
    }
   ]
  },
  "materials": {
+  "opal": {
+   "baseColor": [0.96, 0.94, 0.89], "roughness": 0.33, "metallic": 0,
+   "albedo": 1, "lightingCondition": "D65_noon", "emissive": [1, 0.84, 0.66], "emissiveIntensity": 0.95
+  },
   "wood": {
    "baseColor": [
     0.42,

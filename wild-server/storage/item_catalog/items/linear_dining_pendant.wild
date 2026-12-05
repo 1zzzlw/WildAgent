@@ -1,0 +1,61 @@
+{
+ "meta": {"version":"1.1","type":"asset","name":"双线餐桌吊灯"},
+ "geometry": {
+  "elements": [
+   {"type":"primitive","id":"ceiling_canopy","shape":"box","position":[0,0.642,0],"dimensions":[0.961,0.052,0.126],"material":"dark","bevel":0.015},
+   {"type":"primitive","id":"suspension_0_-0.432","shape":"cylinder","position":[-0.432,0.382,-0.057865],"radius":0.0065,"height":0.474727,"segments":32,"material":"dark","rotation":[-3.086227,0,0]},
+   {"type":"primitive","id":"suspension_0_0.432","shape":"cylinder","position":[0.432,0.382,-0.057865],"radius":0.0065,"height":0.474727,"segments":32,"material":"dark","rotation":[-3.086227,0,0]},
+   {"type":"primitive","id":"linear_channel_0","shape":"box","position":[0,0.143,-0.071],"dimensions":[1.284,0.046,0.062],"material":"bronze","bevel":0.012},
+   {"type":"primitive","id":"underside_diffuser_0","shape":"box","position":[0,0.12,-0.071],"dimensions":[1.224,0.011,0.044],"material":"glow","bevel":0.004,"lightSource":{"lightType":"spot","color":[1,0.8,0.62],"intensity":22,"distance":4.8,"angle":65,"direction":[0,-1,0],"offset":[0,-0.019,0]}},
+   {"type":"primitive","id":"suspension_1_-0.432","shape":"cylinder","position":[-0.432,0.404,0.057865],"radius":0.0065,"height":0.430802,"segments":32,"material":"dark","rotation":[3.080575,0,0]},
+   {"type":"primitive","id":"suspension_1_0.432","shape":"cylinder","position":[0.432,0.404,0.057865],"radius":0.0065,"height":0.430802,"segments":32,"material":"dark","rotation":[3.080575,0,0]},
+   {"type":"primitive","id":"linear_channel_1","shape":"box","position":[0,0.187,0.071],"dimensions":[1.284,0.046,0.062],"material":"bronze","bevel":0.012},
+   {"type":"primitive","id":"underside_diffuser_1","shape":"box","position":[0,0.164,0.071],"dimensions":[1.224,0.011,0.044],"material":"glow","bevel":0.004,"lightSource":{"lightType":"spot","color":[1,0.8,0.62],"intensity":22,"distance":4.8,"angle":65,"direction":[0,-1,0],"offset":[0,-0.019,0]}}
+  ]
+ },
+ "materials": {
+   "dark": {
+     "baseColor": [
+       0.071,
+       0.081,
+       0.08
+     ],
+     "roughness": 0.48,
+     "metallic": 0.49,
+     "albedo": 1,
+     "lightingCondition": "D65_noon",
+     "surfaceFamily": "metal",
+     "surfacePattern": "brushed"
+   },
+   "bronze": {
+     "baseColor": [
+       0.491,
+       0.29,
+       0.137
+     ],
+     "roughness": 0.32,
+     "metallic": 0.67,
+     "albedo": 1,
+     "lightingCondition": "D65_noon",
+     "surfaceFamily": "metal",
+     "surfacePattern": "brushed"
+   },
+   "glow": {
+     "baseColor": [
+       1,
+       0.889,
+       0.717
+     ],
+     "roughness": 0.45,
+     "metallic": 0,
+     "albedo": 1,
+     "lightingCondition": "D65_noon",
+     "emissive": [
+       1,
+       0.748,
+       0.471
+     ],
+     "emissiveIntensity": 1
+   }
+ }
+}

@@ -1,0 +1,68 @@
+{
+  "type": "cabinet",
+  "label": "模块地柜",
+  "icon": "▣",
+  "description": "可调整柜格数的地柜，含台面、退进踢脚、分格柜门、抽屉面和金属拉手。",
+  "keywords": ["模块地柜", "厨房地柜", "地柜"],
+  "notes": "position 为柜体底面中心，局部 +Z 朝向门板。旋转使用 XYZ 弧度。width、height、depth 为包含台面的外尺寸。柜门和抽面为静态外观。",
+  "host": "position",
+  "coordinates": "local",
+  "materialFields": ["material", "frontMaterial", "counterMaterial", "hardwareMaterial"],
+  "defaults": {
+    "position": [0, 0, 0],
+    "material": "__wild_component_wood",
+    "counterMaterial": "__wild_component_concrete",
+    "hardwareMaterial": "__wild_component_steel"
+  },
+  "params": {
+    "width": { "type": "number", "default": 1.24, "min": 0.30, "max": 8, "step": 0.05, "label": "柜体宽度" },
+    "depth": { "type": "number", "default": 0.61, "min": 0.24, "max": 1.20, "step": 0.02, "label": "柜体进深" },
+    "height": { "type": "number", "default": 0.92, "min": 0.45, "max": 1.40, "step": 0.02, "label": "台面高度" },
+    "bays": { "type": "integer", "default": 2, "min": 1, "max": 12, "label": "柜格数量" }
+  },
+  "guards": [
+    { "expr": "(width - 0.045) / bays >= 0.20", "field": "bays", "message": "每个柜格需要至少 0.20 米净宽" }
+  ],
+  "elements": [
+    {
+      "id": "{id}__plinth",
+      "type": "primitive",
+      "shape": "box",
+      "position": [0, 0.0475, -0.025],
+      "dimensions": { "$": "[width - 0.082, 0.095, depth - 0.135]" },
+      "bevel": 0.003,
+      "material": { "$": "material" }
+    },
+    {
+      "id": "{id}__body",
+      "type": "primitive",
+      "shape": "box",
+      "position": { "$": "[0, (height + 0.055) / 2, -0.012]" },
+      "dimensions": { "$": "[width - 0.045, height - 0.135, depth - 0.080]" },
+      "bevel": 0.004,
+      "material": { "$": "material" }
+    },
+    {
+      "id": "{id}__counter",
+      "type": "primitive",
+      "shape": "box",
+      "position": { "$": "[0, height - 0.020, 0]" },
+      "dimensions": { "$": "[width, 0.040, depth]" },
+      "bevel": 0.007,
+      "material": { "$": "counterMaterial" }
+    },
+    {
+      "id": "{id}__bay_{i}",
+      "type": "component",
+      "recipe": "cabinet_bay",
+      "repeat": { "kind": "linear", "count": "bays" },
+      "position": { "$": "[(width - 0.045) * ((i + 0.5) / bays - 0.5), 0.095, depth / 2 - 0.052]" },
+      "parameters": {
+        "width": { "$": "(width - 0.045) / bays" },
+        "height": { "$": "height - 0.135" },
+        "frontMaterial": { "$": "frontMaterial ?? material" },
+        "hardwareMaterial": { "$": "hardwareMaterial" }
+      }
+    }
+  ]
+}

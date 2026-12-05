@@ -24,8 +24,10 @@ export interface ComponentCompilerRegistration {
     parameters: readonly string[]
   }
   /** Context actually read in addition to the explicit host. */
-  contextDependencies?: readonly ('walls' | 'canopiesAndBalconies')[]
+  contextDependencies?: ContextDependencies | ((component: ComponentSpec) => ContextDependencies)
 }
+
+type ContextDependencies = readonly ('walls' | 'canopiesAndBalconies')[]
 
 const compilers = new Map<string, ComponentCompilerRegistration>()
 
@@ -67,7 +69,8 @@ function registerBuiltins(): void {
   registerComponentCompiler({
     type: 'window',
     editing: { translation: 'wallFrom', host: 'parentWall', hostRequired: true, parameters: ['width', 'height', 'frameWidth', 'frameDepth', 'verticalMullions', 'horizontalMullions'] },
-    description: '将窗编译为墙洞、窗框和默认可平开的双扇窗；interaction:false 固定',
+    description: '将窗编译为墙洞、窗框和双扇窗，可配置随直墙窗洞定位的外百叶',
+    contextDependencies: component => component.type === 'window' && component.shade && component.shade.side === undefined ? ['walls'] : [],
     compile: (component, context) => compileWindow(component as Extract<ComponentSpec, { type: 'window' }>, context),
   })
   registerComponentCompiler({

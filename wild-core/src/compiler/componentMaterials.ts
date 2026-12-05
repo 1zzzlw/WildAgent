@@ -62,6 +62,13 @@ export function applyComponentMaterialDefaults(
       case 'bay_window':
         fallback(component, 'frameMaterial', COMPONENT_MATERIAL.frame)
         fallback(component, 'glassMaterial', COMPONENT_MATERIAL.glass)
+        if (component.type === 'window' && component.shade && typeof component.shade === 'object') {
+          const slatMaterial = component.shade.material ?? COMPONENT_MATERIAL.wood
+          const frameMaterial = component.shade.frameMaterial ?? component.frameMaterial
+          for (const id of [slatMaterial, frameMaterial]) {
+            if (typeof id === 'string' && Object.prototype.hasOwnProperty.call(BUILTIN_MATERIALS, id)) required.add(id)
+          }
+        }
         break
       case 'railing':
         fallback(component, 'material', COMPONENT_MATERIAL.metal)
@@ -111,7 +118,7 @@ export function applyComponentMaterialDefaults(
       const fields = component as unknown as Record<string, unknown>
       for (const field of recipe.materialFields || []) {
         const id = fields[field] ?? defaults[field]
-        if (typeof id === 'string' && BUILTIN_MATERIALS[id]) required.add(id)
+        if (typeof id === 'string' && Object.prototype.hasOwnProperty.call(BUILTIN_MATERIALS, id)) required.add(id)
       }
     }
   }

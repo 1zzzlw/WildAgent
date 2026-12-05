@@ -1427,7 +1427,19 @@ function refreshPlacement() {
   }
   sceneGroup.worldToLocal(point)
   try {
-    const draft = createBlockPlacement(placement.request, blueprint, [point.x, point.y, point.z], hostId)
+    let mountOptions
+    if (placement.request.kind === 'item' && placement.request.asset.mount && sourceId && hit?.face) {
+      let worldMatrix = hit.object.matrixWorld
+      if (hit.object instanceof THREE.InstancedMesh && hit.instanceId !== undefined) {
+        hit.object.getMatrixAt(hit.instanceId, instanceMatrix)
+        worldMatrix = instanceWorldMatrix.multiplyMatrices(worldMatrix, instanceMatrix)
+      }
+      const normal = hit.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(worldMatrix)).toArray()
+      const levelBase = planEditor.levels.filter(level => level.storey && level.elevation < point.y - .025).at(-1)?.elevation
+        ?? planEditor.baseY
+      mountOptions = { surfaceHit: { id: sourceId, normal }, levelBase }
+    }
+    const draft = createBlockPlacement(placement.request, blueprint, [point.x, point.y, point.z], hostId, mountOptions)
     void placementPreview.update(blueprint, draft, sceneGroup).then(() => {
       if (update !== placementUpdate || !placementPreview?.root.visible) return
       placementDraft = draft
