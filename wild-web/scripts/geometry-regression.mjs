@@ -11,7 +11,7 @@ try {
   const { buildFloor } = await server.ssrLoadModule('../wild-core/src/primitive/geometry/floor.ts')
   const { buildPrimitive } = await server.ssrLoadModule('../wild-core/src/primitive/geometry/primitive.ts')
   const { validateBlueprintSchema } = await server.ssrLoadModule('../wild-core/src/primitive/schema-validator.ts')
-  const { parseBlueprint, reconstructEntity } = await server.ssrLoadModule('../wild-core/src/primitive/index.ts')
+  const { ElementGeometryCache, parseBlueprint, reconstructEntity } = await server.ssrLoadModule('../wild-core/src/primitive/index.ts')
   const { compileBlueprintComponents } = await server.ssrLoadModule('../wild-core/src/compiler/index.ts')
   const schemaCase = (elements, components = []) => ({
     meta: { version: '1.1', type: 'building', name: 'Schema 联合校验' },
@@ -102,6 +102,29 @@ try {
     lightingCondition: 'D65_noon', textureSet: 'finish', uvScale: [3,2] }
   const probe = elements => ({ meta: { version: '1.1', type: 'asset', name: '纹理尺度' }, geometry: { elements },
     materials: { finish: metricMaterial }, assets: { finish: { kind: 'pbr_texture_set', maps: { baseColor: texture }, realWorldSizeMeters: [2,4] } } })
+  const repeatedBox = { type: 'primitive', shape: 'box', dimensions: [2, 3, 4], material: 'finish' }
+  const repeatedCase = probe([
+    { ...repeatedBox, id: 'a', position: [0, 0, 0], scale: [2, 1, 1] },
+    { ...repeatedBox, id: 'b', position: [10, 0, 0], scale: [2, 1, 1], material: 'finish2' },
+    { ...repeatedBox, id: 'c', position: [20, 0, 0], scale: [-1, 3, 1] },
+    { ...repeatedBox, id: 'd', position: [3, 0, 0], dimensions: [3, 3, 4], lightSource: { intensity: 12 } },
+  ])
+  repeatedCase.materials.finish2 = { ...metricMaterial, baseColor: [.8, .2, .3] }
+  const reuseCache = new ElementGeometryCache()
+  const firstShared = await reconstructEntity(repeatedCase, reuseCache)
+  const [sharedA, sharedB, sharedC, independent] = firstShared.meshes
+  assert.equal(sharedA.geometry, sharedB.geometry)
+  assert.equal(sharedA.geometry, sharedC.geometry)
+  assert.equal(sharedA.uvs, sharedB.uvs)
+  assert.notDeepEqual(sharedA.uvs, sharedC.uvs)
+  assert.equal(sharedB.materialRef, 'finish2')
+  assert.equal(independent.interaction.lowIntensity, 12)
+  assert.deepEqual(firstShared.boundingBox, { min: [-2, -4.5, -2], max: [21, 4.5, 2] })
+  const buffers = [...new Set(firstShared.meshes.flatMap(mesh =>
+    [mesh.geometry, mesh.indices, mesh.normals, mesh.uvs].flatMap(array => array ? [array.buffer] : [])))]
+  const received = structuredClone(firstShared, { transfer: buffers })
+  assert.deepEqual(await reconstructEntity(repeatedCase, reuseCache), received)
+  results.push('primitive buffer sharing, metric UV variants, material binding and Worker transfer isolation')
   const density = mesh => {
     for (let offset = 0; offset < mesh.indices.length; offset += 3) {
       const [a,b,c] = Array.from(mesh.indices.slice(offset,offset+3))

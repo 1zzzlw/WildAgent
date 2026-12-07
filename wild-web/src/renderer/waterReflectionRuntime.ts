@@ -2,6 +2,15 @@ import * as THREE from 'three'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import { getWaterReflectionUniforms } from './waterSurfaceMaterial'
 
+interface SurfaceVisibility {
+  query: WebGLQuery | null
+  issuedAt: number
+  resultAt: number
+  visible: boolean
+  before: THREE.Mesh['onBeforeRender']
+  after: THREE.Mesh['onAfterRender']
+}
+
 /** 一次捕获主水位的真实场景反射；PBR 仍负责透射/吸收，其他水位保留 IBL。 */
 export class WaterReflectionRuntime {
   private reflector: Reflector | null = null
@@ -18,6 +27,15 @@ export class WaterReflectionRuntime {
   private cameraProjection = new THREE.Matrix4()
   private up = new THREE.Vector3()
   private cameraPosition = new THREE.Vector3()
+  private readonly waterTriangles = new WeakMap<THREE.BufferGeometry, THREE.Vector3[]>()
+  private readonly polygonA = Array.from({ length: 10 }, () => new THREE.Vector3())
+  private readonly polygonB = Array.from({ length: 10 }, () => new THREE.Vector3())
+  private readonly queries = new Map<THREE.Mesh, SurfaceVisibility>()
+  private readonly visibilityMatrix = new THREE.Matrix4()
+  private readonly visibilityProjection = new THREE.Matrix4()
+  private visibilityCamera: THREE.Camera | null = null
+  private activeQuery: SurfaceVisibility | null = null
+  private visibilityRevision = 0
   private dirty = true
   private lastCapture = -Infinity
   private capturedHeight = NaN
@@ -30,6 +48,14 @@ export class WaterReflectionRuntime {
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene) { this.renderer = renderer; this.scene = scene }
 
   setRoot(root: THREE.Object3D | null): void {
+    const gl = this.webgl2()
+    for (const [mesh, entry] of this.queries) {
+      if (entry.query) gl?.deleteQuery(entry.query)
+      mesh.onBeforeRender = entry.before
+      mesh.onAfterRender = entry.after
+      delete mesh.userData.waterVisibilityQuery
+    }
+    this.queries.clear()
     this.invalidate()
     this.lastCapture = -Infinity
     for (const material of this.materials) {
@@ -45,22 +71,74 @@ export class WaterReflectionRuntime {
       if (materials.some(material => material.userData.wildWaterSurface)) {
         this.surfaces.push(object)
         materials.filter(material => material.userData.wildWaterSurface).forEach(material => this.materials.add(material))
+        if (gl && materials.length === 1 && materials[0] instanceof THREE.MeshPhysicalMaterial && materials[0].transmission > 0) {
+          this.trackVisibility(object, gl)
+        }
       }
     })
     if (!this.surfaces.length) this.releaseTarget()
   }
 
-  invalidate(): void { this.dirty = true }
+  invalidate(): void { this.dirty = true; this.visibilityRevision++ }
+
+  private webgl2(): WebGL2RenderingContext | null {
+    return this.renderer.capabilities.isWebGL2 ? this.renderer.getContext() as WebGL2RenderingContext : null
+  }
+
+  private trackVisibility(mesh: THREE.Mesh, gl: WebGL2RenderingContext): void {
+    const entry: SurfaceVisibility = { query: null, issuedAt: -1, resultAt: -1, visible: true,
+      before: mesh.onBeforeRender, after: mesh.onAfterRender }
+    this.queries.set(mesh, entry)
+    mesh.userData.waterVisibilityQuery = true
+    mesh.onBeforeRender = (...args) => {
+      entry.before.apply(mesh, args)
+      if (args[2] !== this.visibilityCamera || !(args[4] as THREE.MeshPhysicalMaterial).transmission
+        || !args[4].userData.wildWaterSurface || this.activeQuery || entry.issuedAt === this.visibilityRevision) return
+      if (entry.issuedAt > entry.resultAt) return
+      entry.query ??= gl.createQuery()
+      if (!entry.query) return
+      gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, entry.query)
+      entry.issuedAt = this.visibilityRevision
+      this.activeQuery = entry
+    }
+    mesh.onAfterRender = (...args) => {
+      if (this.activeQuery === entry) this.endVisibilityDraw(false)
+      entry.after.apply(mesh, args)
+    }
+  }
+
+  beginVisibilityDraw(camera: THREE.Camera): void { this.visibilityCamera = camera }
+
+  endVisibilityDraw(clearCamera = true): void {
+    if (this.activeQuery) {
+      const gl = this.webgl2()
+      if (gl) gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE)
+      this.activeQuery = null
+    }
+    if (clearCamera) this.visibilityCamera = null
+  }
 
   hasVisibleSurface(camera: THREE.Camera): boolean { return this.getVisibleWaterLevel(camera) !== null }
 
   getVisibleWaterLevel(camera: THREE.Camera): number | null {
     if (!this.surfaces.length) return null
     camera.updateMatrixWorld()
+    if (!this.visibilityMatrix.equals(camera.matrixWorld) || !this.visibilityProjection.equals(camera.projectionMatrix)) {
+      this.visibilityMatrix.copy(camera.matrixWorld)
+      this.visibilityProjection.copy(camera.projectionMatrix)
+      this.visibilityRevision++
+    }
+    const gl = this.webgl2()
     this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     this.frustum.setFromProjectionMatrix(this.projection)
     let largestArea = 0, height = 0
     for (const mesh of this.surfaces) {
+      const entry = this.queries.get(mesh)
+      if (gl && entry?.query && entry.issuedAt > entry.resultAt && gl.getQueryParameter(entry.query, gl.QUERY_RESULT_AVAILABLE)) {
+        entry.visible = Boolean(gl.getQueryParameter(entry.query, gl.QUERY_RESULT))
+        entry.resultAt = entry.issuedAt
+      }
+      if (entry && entry.resultAt === this.visibilityRevision && !entry.visible) continue
       let visible = true
       for (let object: THREE.Object3D | null = mesh; object; object = object.parent) if (!object.visible) { visible = false; break }
       if (!visible) continue
@@ -77,10 +155,47 @@ export class WaterReflectionRuntime {
         this.worldBox.copy(mesh.geometry.boundingBox!).applyMatrix4(matrix)
         if (!this.frustum.intersectsBox(this.worldBox)) continue
         const area = (this.worldBox.max.x - this.worldBox.min.x) * (this.worldBox.max.z - this.worldBox.min.z)
+        // 长条或凹形水域的大包围盒可能覆盖整个建筑群。只对这种大面做真实三角面裁剪。
+        if (area > 4096 && !this.intersectsWaterGeometry(mesh.geometry, matrix)) continue
         if (area > largestArea) { largestArea = area; height = this.worldBox.max.y }
       }
     }
     return largestArea ? height : null
+  }
+
+  private intersectsWaterGeometry(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4): boolean {
+    const position = geometry.getAttribute('position'), index = geometry.getIndex()
+    const count = index?.count ?? position?.count ?? 0
+    if (!position || !count || count > 12000) return true
+    let triangles = this.waterTriangles.get(geometry)
+    if (!triangles) {
+      triangles = Array.from({ length: count }, (_, i) => new THREE.Vector3().fromBufferAttribute(position, index ? index.getX(i) : i))
+      this.waterTriangles.set(geometry, triangles)
+    }
+    for (let i = 0; i + 2 < triangles.length; i += 3) {
+      let input = this.polygonA, output = this.polygonB, length = 3
+      for (let j = 0; j < 3; j++) input[j].copy(triangles[i + j]).applyMatrix4(matrix)
+      for (const plane of this.frustum.planes) {
+        let next = 0, previous = input[length - 1]
+        let previousDistance = plane.distanceToPoint(previous)
+        for (let j = 0; j < length; j++) {
+          const point = input[j], distance = plane.distanceToPoint(point)
+          if ((distance >= 0) !== (previousDistance >= 0)) {
+            output[next++].lerpVectors(previous, point, previousDistance / (previousDistance - distance))
+          }
+          if (distance >= 0) output[next++].copy(point)
+          previous = point
+          previousDistance = distance
+        }
+        length = next
+        if (!length) break
+        const swap = input
+        input = output
+        output = swap
+      }
+      if (length) return true
+    }
+    return false
   }
 
   update(camera: THREE.Camera, force = false, visibleLevel?: number | null): void {

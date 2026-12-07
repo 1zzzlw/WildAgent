@@ -32,6 +32,7 @@ export class WorldVisibilityRuntime {
   private readonly cross = new THREE.Vector3()
   private readonly towardCamera = new THREE.Vector3()
   private readonly projections = new WeakMap<THREE.Vector3[], Occluder>()
+  private deferredProbes = 0
 
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, draw: () => void,
     beforeDraw?: (occluded: readonly THREE.Mesh[]) => void): void {
@@ -44,7 +45,10 @@ export class WorldVisibilityRuntime {
     const autoUpdate = scene.matrixWorldAutoUpdate
     if (autoUpdate) scene.updateMatrixWorld()
     if (camera.parent === null && camera.matrixWorldAutoUpdate) camera.updateMatrixWorld()
-    const hidden = this.findOccluded(scene, camera, Boolean(beforeDraw))
+    // 低收益时少做 CPU 投影。跳过的帧提交完整场景，视锥剔除照常运行。
+    const hidden = this.deferredProbes > 0 ? [] : this.findOccluded(scene, camera, Boolean(beforeDraw))
+    if (this.deferredProbes > 0) this.deferredProbes--
+    else if (this.stats.tested >= 1000 && this.stats.occluded < this.stats.tested * .10) this.deferredProbes = 9
     // 反射相机仍会看到完整场景，遮挡结果只用于筛选主相机能看见的反射面。
     beforeDraw?.(hidden)
     // 主颜色与 AO 共享本帧变换，避免每个 pass 都遍历、重算整棵场景树。
@@ -136,6 +140,7 @@ export class WorldVisibilityRuntime {
     if (!occluders.length) return []
     const hidden: THREE.Mesh[] = []
     for (const mesh of meshes) {
+      if (mesh.userData.waterVisibilityQuery) continue
       const p = this.projectBounds(this.bounds(mesh).bounds, camera)
       if (!p) continue
       this.stats.tested++

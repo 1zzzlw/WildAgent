@@ -19,6 +19,7 @@ try {
     const {reconstructScene}=await import('/src/renderer/reconstructionClient.ts')
     const {reconstructWildEntity}=await import('/src/renderer/wildCoreAdapter.ts')
     const {meshSignature}=await import('/src/renderer/meshSignature.ts')
+    const {createSceneGroupFromEntity,clearSceneObjectResources}=await import('/src/renderer/renderEntity.ts')
     const {MaterialCache}=await import('/src/renderer/materialAdapter.ts')
     const {updateWorldEffectState}=await import('/src/renderer/worldEffectRuntime.ts')
     const {updateWorldRenderingState}=await import('/src/renderer/worldEnvironmentRuntime.ts')
@@ -27,6 +28,21 @@ try {
     window.presentationTest.render.entranceEnabled=false
     const store=window.presentationTest.scene
     const assert=(ok,message)=>{if(!ok)throw Error(message)}
+    // 两个顶点仅有符号位之差，旧的逐 32 位字哈希会把镜像网格分到同一实例批次。
+    const triangle={materialRef:'mirror-check',indices:new Uint32Array([0,1,2])}
+    const positive={...triangle,geometry:new Float32Array([0,0,0,1,0,-1,2,1,0])}
+    const negative={...triangle,geometry:new Float32Array([0,0,0,-1,0,-1,-2,1,0])}
+    assert(meshSignature(positive)!==meshSignature(negative),'镜像网格的复用键碰撞')
+    const mirrorMeshes=[positive,negative].flatMap((mesh,side)=>Array.from({length:3},(_,i)=>({
+      ...mesh,elementId:'mirror-'+side+'-'+i,transform:{position:[i*5,0,0],rotation:[0,0,0],scale:[1,1,1]},
+    })))
+    const mirrorGroup=createSceneGroupFromEntity({meshes:mirrorMeshes,materialParams:[]})
+    try {
+      assert(mirrorGroup.children.length===2&&mirrorGroup.children.every(mesh=>mesh.isInstancedMesh&&mesh.count===3),
+        '镜像网格没有分成两个实例批次')
+      const [right,left]=mirrorGroup.children.map(mesh=>mesh.geometry.boundingBox)
+      assert(right.min.x===0&&right.max.x===2&&left.min.x===-2&&left.max.x===0,'实例批次套用了另一个镜像顶点缓冲')
+    } finally {clearSceneObjectResources(mirrorGroup)}
     const source=await fetch('/scripts/fixtures/render-upgrade.json').then(r=>r.json())
     const snapshot=JSON.stringify(source)
     const worker=await reconstructScene(source),direct=await reconstructWildEntity(source)

@@ -51,7 +51,50 @@ try {
     let restoredOnError=false;const shadowRender=renderer.shadowMap.render;
     try { visibility.render(renderer,scene,camera,()=>{throw Error('draw failed')}) } catch {restoredOnError=root.children.every(mesh=>mesh.visible)&&scene.matrixWorldAutoUpdate&&renderer.shadowMap.render===shadowRender}
     root.clear();cases.push(compare('cleared-root'));
-    return {cases,restoredOnError};
+    const {StaticRenderBatches}=await import('/src/renderer/staticRenderBatches.ts');
+    const batching=new StaticRenderBatches();
+    const batchMaterial=new T.MeshStandardMaterial({color:0x8a9cb0,roughness:.8});
+    for(let i=0;i<810;i++){
+      const mesh=new T.Mesh(geometry,batchMaterial);
+      mesh.name='source_'+i;mesh.position.set((i%30)*.46-6.67,Math.floor(i/300)*.46,Math.floor(i/30)%10*.46-4);
+      mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh);
+    }
+    camera.position.set(3,4.6,13);camera.lookAt(0,1,-2);camera.updateMatrixWorld();
+    post.setAmbientOcclusion('off');renderer.info.reset();renderer.shadowMap.needsUpdate=true;post.render();
+    const beforeBatch=pixels(), callsBefore=renderer.info.render.calls;
+    batching.setRoot(root);renderer.info.reset();renderer.shadowMap.needsUpdate=true;batching.draw(()=>post.render(),true);
+    const afterBatch=pixels(), callsAfter=renderer.info.render.calls;
+    let changed=0;
+    for(let i=0;i<beforeBatch.length;i+=4){
+      if(Math.max(...[0,1,2].map(offset=>Math.abs(beforeBatch[i+offset]-afterBatch[i+offset])))>2)changed++;
+    }
+    const sourceBefore=root.getObjectByName('source_0');
+    const ray=new T.Raycaster(new T.Vector3(-6.67,0,-10),new T.Vector3(0,0,1));
+    const batch={changed,callsBefore,callsAfter,restored:root.children.every(mesh=>mesh.visible),picked:ray.intersectObjects(root.children)[0]?.object===sourceBefore};
+    batching.setRoot(null);root.clear();batchMaterial.dispose();
+    const {WaterReflectionRuntime}=await import('/src/renderer/waterReflectionRuntime.ts');
+    const waterRuntime=new WaterReflectionRuntime(renderer,scene);
+    const waterMaterial=new T.MeshPhysicalMaterial({color:0x274f5a,transmission:.96});waterMaterial.userData.wildWaterSurface=true;
+    const water=new T.Mesh(new T.BoxGeometry(2,.2,2),waterMaterial);water.position.y=.1;root.add(water);
+    const blocker=new T.Mesh(new T.BoxGeometry(8,7,.4),material);blocker.position.set(0,2,3);root.add(blocker);
+    camera.position.set(0,2.5,7);camera.lookAt(0,0,0);camera.updateMatrixWorld();
+    waterRuntime.setRoot(root);
+    const poll=async predicate=>{
+      for(let i=0;i<40;i++){
+        const level=waterRuntime.getVisibleWaterLevel(camera);
+        waterRuntime.beginVisibilityDraw(camera);
+        try { post.render(); } finally { waterRuntime.endVisibilityDraw(); }
+        if(predicate(level)) return true;
+        await new Promise(requestAnimationFrame);
+      }
+      return false;
+    };
+    const covered=await poll(level=>level===null);
+    blocker.visible=false;waterRuntime.invalidate();
+    for(let i=0;i<6;i++){await new Promise(requestAnimationFrame);await poll(level=>level!==null)}
+    const revealed=waterRuntime.getVisibleWaterLevel(camera)!==null;
+    waterRuntime.dispose();waterMaterial.dispose();water.geometry.dispose();blocker.geometry.dispose();root.clear();
+    return {cases,restoredOnError,batch,water:{covered,revealed}};
   })()`)
   assert.deepEqual(p.errors,[])
   for(const entry of result.cases){assert.equal(entry.changed,0,entry.name);assert.equal(entry.restored,true,entry.name)}
@@ -59,6 +102,11 @@ try {
   assert.equal(result.cases.find(c=>c.name==='material-becomes-transparent').stats.occluded,0)
   assert.equal(result.cases.find(c=>c.name==='occluder-layer-disabled').stats.occluded,0)
   assert.equal(result.restoredOnError,true)
+  assert.ok(result.batch.callsAfter < result.batch.callsBefore / 4, JSON.stringify(result.batch))
+  assert.ok(result.batch.changed < 200, JSON.stringify(result.batch))
+  assert.equal(result.batch.restored,true)
+  assert.equal(result.batch.picked,true)
+  assert.deepEqual(result.water,{covered:true,revealed:true})
   await writeFile(output+'/visibility.json',JSON.stringify(result,null,2))
   console.log(JSON.stringify(result))
 }finally{await browser.close()}

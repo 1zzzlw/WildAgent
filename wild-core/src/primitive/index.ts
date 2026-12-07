@@ -27,11 +27,34 @@ function computeWorldAABB(meshes: MeshData[]): AABB {
 
   let minX = Infinity, minY = Infinity, minZ = Infinity;
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  const localBounds = new WeakMap<Float32Array, AABB>();
 
   for (const m of meshes) {
     const { position, rotation, scale } = m.transform;
     const [sx, sy, sz] = scale;
     const [px, py, pz] = position;
+    const verts = m.geometry;
+    if (verts.length && rotation.every(value => value === 0)) {
+      let local = localBounds.get(verts);
+      if (!local) {
+        local = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+        for (let i = 0; i < verts.length; i += 3) {
+          for (let axis = 0; axis < 3; axis++) {
+            const value = verts[i + axis];
+            if (value < local.min[axis]) local.min[axis] = value;
+            if (value > local.max[axis]) local.max[axis] = value;
+          }
+        }
+        localBounds.set(verts, local);
+      }
+      minX = Math.min(minX, px + sx * (sx < 0 ? local.max[0] : local.min[0]));
+      maxX = Math.max(maxX, px + sx * (sx < 0 ? local.min[0] : local.max[0]));
+      minY = Math.min(minY, py + sy * (sy < 0 ? local.max[1] : local.min[1]));
+      maxY = Math.max(maxY, py + sy * (sy < 0 ? local.min[1] : local.max[1]));
+      minZ = Math.min(minZ, pz + sz * (sz < 0 ? local.max[2] : local.min[2]));
+      maxZ = Math.max(maxZ, pz + sz * (sz < 0 ? local.min[2] : local.max[2]));
+      continue;
+    }
     // 欧拉角 XYZ 顺序 → 旋转矩阵
     const rx = rotation[0], ry = rotation[1], rz = rotation[2];
     const cx = Math.cos(rx), sx_ = Math.sin(rx);
@@ -47,7 +70,6 @@ function computeWorldAABB(meshes: MeshData[]): AABB {
     const m20 = -cx * sy_ * cz + sx_ * sz_;
     const m21 = cx * sy_ * sz_ + sx_ * cz;
     const m22 = cx * cy;
-    const verts = m.geometry;
     for (let i = 0; i < verts.length; i += 3) {
       // 先缩放
       let x = verts[i] * sx;
@@ -272,6 +294,9 @@ async function reconstructGeometry(bp: Blueprint, geometryCache?: ElementGeometr
   // 3. 同步重建每种构件的几何体 + 绑定 elementId
   const rawEntries: { elId: string; meshes: MeshData[] }[] = [];
   const reportedCapabilityTypes = new Set<string>();
+  // 缓冲只在同一份重建结果内共享。长期缓存仍通过副本隔离 Worker 的转移所有权。
+  const primitiveBuffers = new Map<string, MeshData>();
+  const scaledPrimitiveUvs = new WeakMap<Float32Array, Map<string, Float32Array>>();
 
   for (const el of elements) {
     if (solidEvaluator?.hidden.has(el.id)) continue;
@@ -307,11 +332,25 @@ async function reconstructGeometry(bp: Blueprint, geometryCache?: ElementGeometr
     const metricUVs = material?.procedural?.type === 'brick'
       || Boolean(material?.surfacePattern)
       || Boolean(material?.textureSet && bp.assets?.[material.textureSet]?.realWorldSizeMeters);
+    const sharedPrimitive = el.type === 'primitive' && !el.lightSource && !el.label && !el._interaction;
     try {
       // 布尔实体还依赖 evaluator 的操作数图；沿用完整求值，不使用单实体缓存。
-      meshes = el.type === 'solid' && solidEvaluator ? solidEvaluator.build(el)
-        : geometryCache && el.type !== 'solid' ? geometryCache.build(el, metricUVs, registration.build)
-        : registration.build(el, metricUVs);
+      if (sharedPrimitive && el.type === 'primitive') {
+        const { id: _id, position, rotation, scale, material, _instanceTransform: _instance, ...shape } = el as typeof el & { _instanceTransform?: unknown };
+        const key = JSON.stringify([shape, metricUVs]);
+        let base = primitiveBuffers.get(key);
+        if (!base) {
+          base = geometryCache ? geometryCache.build(shape, metricUVs, registration.build)[0] : registration.build(shape, metricUVs)[0];
+          primitiveBuffers.set(key, base);
+        }
+        meshes = [{ ...base, materialRef: material || 'default', transform: {
+          position: position ?? [0, 0, 0], rotation: rotation ?? [0, 0, 0], scale: scale ?? [1, 1, 1],
+        } }];
+      } else {
+        meshes = el.type === 'solid' && solidEvaluator ? solidEvaluator.build(el)
+          : geometryCache && el.type !== 'solid' ? geometryCache.build(el, metricUVs, registration.build)
+          : registration.build(el, metricUVs);
+      }
     } catch (buildError) {
       diagnostics.push({
         level: 'error',
@@ -366,7 +405,22 @@ async function reconstructGeometry(bp: Blueprint, geometryCache?: ElementGeometr
       }
       if (!m.uvs) m.uvs = generatePlanarUVs(m.geometry);
       applyInstanceTransform(m, el);
-      if (meshMetricUVs) scaleMetricUVs(m);
+      if (meshMetricUVs) {
+        if (!sharedPrimitive || !m.uvs) scaleMetricUVs(m);
+        else if (m.transform.scale.some(value => value !== 1)) {
+          const uv = m.uvs;
+          const variants = scaledPrimitiveUvs.get(uv) ?? new Map<string, Float32Array>();
+          scaledPrimitiveUvs.set(uv, variants);
+          const key = m.transform.scale.join(',');
+          const scaled = variants.get(key);
+          if (scaled) m.uvs = scaled;
+          else {
+            m.uvs = uv.slice();
+            scaleMetricUVs(m);
+            variants.set(key, m.uvs);
+          }
+        }
+      }
     }
 
     rawEntries.push({ elId: el.id, meshes });

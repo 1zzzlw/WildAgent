@@ -94,6 +94,7 @@ import { resolveBuildingApproach, type BuildingApproach } from '../../renderer/b
 import { isMechanismControl, tickMechanisms } from '../../renderer/mechanismRuntime'
 import { configureElementBehaviorRendering, tickElementBehaviors } from '../../renderer/elementBehaviorRuntime'
 import { WaterReflectionRuntime } from '../../renderer/waterReflectionRuntime'
+import { StaticRenderBatches } from '../../renderer/staticRenderBatches'
 import {
   CAMERA_PRESETS,
   ENVIRONMENT_PRESETS,
@@ -126,6 +127,7 @@ import type { PlanPoint } from '../../wild/floorPlan'
 import { useBoxSelection } from './useBoxSelection'
 
 const props = withDefaults(defineProps<{ active?: boolean; inputLocked?: boolean }>(), { active: true })
+const staticRenderBatches = new StaticRenderBatches()
 const emit = defineEmits<{ exit: [] }>()
 const containerRef = ref<HTMLDivElement>()
 const canvasRef = ref<HTMLCanvasElement>()
@@ -983,9 +985,15 @@ function renderFrame(timestamp: number) {
       mirrors: postProcessing?.reflections.captureCount ?? 0,
       shadowPending: renderer.shadowMap.enabled && renderer.shadowMap.needsUpdate,
     }
-    waterReflection?.update(camera, false, visibleWaterLevel)
-    if (postProcessing) postProcessing.render()
-    else renderer.render(scene, camera)
+    const activeRenderer = renderer, activeScene = scene, activeCamera = camera
+    staticRenderBatches.draw(() => {
+      waterReflection?.update(activeCamera, false, visibleWaterLevel)
+      waterReflection?.beginVisibilityDraw(activeCamera)
+      try {
+        if (postProcessing) postProcessing.render()
+        else activeRenderer.render(activeScene, activeCamera)
+      } finally { waterReflection?.endVisibilityDraw() }
+    }, !entranceAnimating && !assemblyRuntime?.active && !rotation?.active && !dragStartPosition && !sceneStore.editPreview && !renderPanel.showEdges)
     renderSubmitMs = performance.now() - renderStarted
     needsRender = false
     if (workBeforeDraw) frameProfiler?.record(timestamp, continuousFrame, {
@@ -1050,6 +1058,7 @@ function updateScene() {
   buildingApproach = null
 
   const entity = sceneStore.reconstructed
+  staticRenderBatches.setRoot(null)
   if (!entity) {
     worldRuntime?.getInstance('editor:active-blueprint')?.assembly?.finish()
     fixtureLighting.setRoot(null)
@@ -1090,6 +1099,7 @@ function updateScene() {
   }
   fixtureLighting.setRoot(sceneGroup)
   waterReflection?.setRoot(sceneGroup)
+  staticRenderBatches.setRoot(sceneGroup)
   postProcessing?.reflections.setRoot(sceneGroup)
   markShadowsDirty()
 
@@ -2573,6 +2583,7 @@ function cleanup() {
   roamingCollision = null
   fixtureLighting.dispose()
   waterReflection?.dispose()
+  staticRenderBatches.setRoot(null)
   waterReflection = null
   renderLoopActive = false
   if (animationFrameId !== null) cancelAnimationFrame(animationFrameId)

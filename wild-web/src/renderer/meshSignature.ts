@@ -23,11 +23,10 @@ function hashTypedArray(array: Float32Array | Uint32Array): number {
   const cached = typedArrayHashCache.get(array)
   if (cached !== undefined) return cached
   let hash = 2166136261
-  const words = array instanceof Float32Array
-    ? new Uint32Array(array.buffer, array.byteOffset, array.length)
-    : array
-  for (let index = 0; index < words.length; index++) {
-    hash ^= words[index]!
+  // 按字节混合。按 32 位字混合会让偶数次浮点符号位差异抵消。
+  const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength)
+  for (let index = 0; index < bytes.length; index++) {
+    hash ^= bytes[index]!
     hash = Math.imul(hash, 16777619)
   }
   const result = hash >>> 0
