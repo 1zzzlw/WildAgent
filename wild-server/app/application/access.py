@@ -2,6 +2,7 @@
 from app.application.errors import ApplicationError
 from app.infrastructure.persistence.repositories.blueprints import blueprint_repository
 from app.infrastructure.persistence.repositories.blueprints import session_for_filename
+from app.infrastructure.persistence.repositories.blueprints import validate_filename
 from app.infrastructure.persistence.repositories.conversations import conversations
 
 
@@ -17,6 +18,10 @@ def check_session(session_id: str, user: dict | None) -> None:
 
 
 def check_blueprint(filename: str, user: dict | None) -> None:
+    if (user or {}).get("id"):
+        # 已登录账号共享蓝图，校验文件名即可。
+        validate_filename(filename)
+        return
     row = blueprint_repository.get_metadata(filename)
     if row:
         check_resource_access(row["owner_id"], user)

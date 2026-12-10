@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { h, ref, toRaw, watch } from 'vue'
+import { computed, h, ref, toRaw, watch } from 'vue'
 import { ElMessage, ElMessageBox, ElOption, ElRadio, ElRadioGroup, ElSelect } from 'element-plus'
 import 'element-plus/es/components/radio/style/css'
 import 'element-plus/es/components/radio-group/style/css'
@@ -19,9 +19,47 @@ import { readLocalSceneDraft, removeLocalSceneDraft, writeLocalSceneDraft } from
 export const useWorkspaceStore = defineStore('workspace', () => {
   const isSaving = ref(false)
   const isImporting = ref(false)
+  const sessionSearch = ref('')
+  const sessionCategory = ref(-1)
+  const sessionListReady = ref(false)
+  const sessionListLoading = ref(false)
+  const sessionListError = ref(false)
+  const sessionNextCursor = ref<string | null>(null)
+  const pageSessionIds = ref(new Set<string>())
+  const serverSessionIds = ref(new Set<string>())
+  let pageLoad: AbortController | null = null
   let sessionLoad: AbortController | null = null
   let pendingImport: { documentId: string; categoryId?: number } | undefined
-  watch(() => useAuthStore().user?.id, cancelSessionLoad)
+
+  watch(() => {
+    const user = useAuthStore().user
+    return user ? user.id ?? 'guest' : null
+  }, () => {
+    pageLoad?.abort()
+    pageLoad = null
+    sessionListReady.value = sessionListLoading.value = sessionListError.value = false
+    sessionNextCursor.value = null
+    pageSessionIds.value.clear()
+    serverSessionIds.value.clear()
+    cancelSessionLoad()
+    const agent = useAgentStore()
+    agent.currentSessionId = ''
+    agent.sessions = []
+  }, { flush: 'sync' })
+
+  const visibleSessions = computed(() => {
+    const agent = useAgentStore()
+    const search = sessionSearch.value.toLowerCase()
+    const category = sessionCategory.value
+    return agent.sessions.filter(info => {
+      if (pageSessionIds.value.has(info.session_id)) return true
+      if (serverSessionIds.value.has(info.session_id)) {
+        return !search && category === -1 && info.session_id === agent.currentSessionId
+      }
+      return (category === -1 || (info.category_id ?? 0) === category)
+        && (!search || info.name.toLowerCase().includes(search) || info.session_id.toLowerCase().includes(search))
+    }).sort((a, b) => b.created_at - a.created_at || a.session_id.localeCompare(b.session_id))
+  })
 
   function draftKey(sessionId: string) {
     return JSON.stringify([useAuthStore().user?.id, sessionId])
@@ -116,57 +154,72 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
-  async function restoreSessions(refreshOnly = false) {
-    const agentStore = useAgentStore()
-    const auth = useAuthStore()
-    if (!auth.user) return
-    // 有正在执行/待审核的任务时，保持当前会话，避免被服务器快照切走。
-    const hasActiveTask = agentStore.currentTurns.some(
-      turn => turn.status === 'running' || turn.status === 'waiting_review',
-    )
-    if (hasActiveTask && !refreshOnly) return
-    const restoringSessionId = agentStore.currentSessionId
-    const restoringAccountId = auth.user?.id
-    const serverScenes = await agentBridge.fetchSessionList()
-    if (!auth.user || auth.user.id !== restoringAccountId) return
-    if (!refreshOnly && agentStore.currentSessionId !== restoringSessionId) return
-    if (serverScenes === null && refreshOnly) return
-    const serverSessions = (serverScenes ?? []).map((scene, index) => {
-      const filename = scene.filename || ''
-      const basename = filename.split(/[\\/]/).pop()?.replace(/\.wild$/, '') || ''
-      const match = basename.match(/^(session_\d+)/)
-      const session_id = scene.session_id || (match ? match[1] : basename) || `session_restored_${index}`
-      return {
-        session_id,
-        filename: filename || undefined,
-        locked: Boolean(scene.locked),
-        name: scene.name,
-        created_at: scene.created_at || scene.updated_at,
-        updated_at: scene.updated_at,
-        elements_count: scene.elements_count,
-        components_count: scene.components_count || 0,
-        message_count: scene.message_count || 0,
-        building_type: scene.building_type,
-        category_id: scene.category_id,
-        status: agentStore.sessions.find(session => session.session_id === session_id)?.status === 'generating'
-          ? 'generating' as const : scene.status === 'draft' ? 'draft' as const : 'saved' as const,
-      }
-    })
-    agentStore.replaceSessions(serverSessions)
-    if (refreshOnly) return
+  async function restoreSessions(append = false) {
+    if (!useAuthStore().user) return
+    const cursor = append ? sessionNextCursor.value : null
+    if (append && (!cursor || pageLoad)) return
+    pageLoad?.abort()
+    const controller = new AbortController()
+    pageLoad = controller
+    sessionListLoading.value = true
+    sessionListError.value = false
+    if (!append) sessionNextCursor.value = null
 
-    if (agentStore.sessions.length === 0) {
-      await newScene()
+    const agent = useAgentStore()
+    const shouldRestore = !sessionListReady.value && !agent.currentSessionId
+    const lastId = shouldRestore ? agent.getLastSessionId() : null
+    const page = await agentBridge.fetchSessionList({
+      cursor: cursor ?? undefined,
+      search: sessionSearch.value,
+      category: sessionCategory.value,
+      resume: shouldRestore ? lastId ?? '' : undefined,
+    }, controller.signal)
+    if (pageLoad !== controller) return
+    pageLoad = null
+    sessionListLoading.value = false
+    if (!page) {
+      sessionListError.value = true
       return
     }
 
-    // 优先恢复上次使用的会话（localStorage），否则恢复最近更新的
-    const lastId = agentStore.getLastSessionId()
-    const targetId = lastId && agentStore.sessions.some(s => s.session_id === lastId)
-      ? lastId
-      : agentStore.sessions[0].session_id
+    if (!sessionListReady.value) agent.replaceSessions(agent.sessions)
+    const known = new Map(agent.sessions.map(info => [info.session_id, info]))
+    const ids = append ? pageSessionIds.value : new Set<string>()
+    for (const item of page.items) ids.add(item.session_id)
+    const summaries = page.resume_session ? [...page.items, page.resume_session] : page.items
+    for (const item of summaries) {
+      const previous = known.get(item.session_id)
+      known.set(item.session_id, {
+        ...previous,
+        ...item,
+        filename: item.filename || undefined,
+        status: previous?.status === 'generating' ? 'generating' : item.status,
+      })
+      serverSessionIds.value.add(item.session_id)
+    }
+    agent.sessions = [...known.values()]
+    pageSessionIds.value = ids
+    sessionNextCursor.value = page.next_cursor
+    sessionListReady.value = true
 
-    await openSession(targetId)
+    // 列表和恢复目标各自确定，筛选和分页不会改变已打开的会话。
+    if (!shouldRestore || agent.currentSessionId || sessionLoad) return
+    const target = (lastId && known.get(lastId)) || page.resume_session || agent.sessions[0]
+    if (target) await openSession(target.session_id)
+    else await newScene()
+  }
+
+  function filterSessions(search: string, category: number) {
+    search = search.trim()
+    if (search === sessionSearch.value && category === sessionCategory.value) return
+    sessionSearch.value = search
+    sessionCategory.value = category
+    pageSessionIds.value.clear()
+    void restoreSessions()
+  }
+
+  function isServerSession(sessionId: string) {
+    return serverSessionIds.value.has(sessionId)
   }
 
   async function saveScene(): Promise<boolean> {
@@ -370,5 +423,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
-  return { isSaving, isImporting, saveScene, newScene, importFile, openSession, restoreSessions, discardLocalDraft }
+  return {
+    isSaving, isImporting, saveScene, newScene, importFile, openSession, discardLocalDraft,
+    restoreSessions, filterSessions, isServerSession, visibleSessions, sessionSearch, sessionCategory,
+    sessionListReady, sessionListLoading, sessionListError, sessionNextCursor,
+  }
 })

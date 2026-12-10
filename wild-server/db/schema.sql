@@ -6,6 +6,7 @@
 -- 已有每日额度字段的数据库执行 migrations/20261123_ai_daily_limit.sql 更新 AI 默认额度。
 -- 已有 audit_logs 的数据库可执行 migrations/20261123_admin_audit_index.sql 加入全站日志时间索引。
 -- 已有会话表的数据库执行 migrations/20261201_building_categories.sql 新增建筑分类。
+-- 已有会话表的数据库执行 migrations/20261210_session_pagination.sql 增加会话列表索引。
 
 SET NAMES utf8mb4;
 
@@ -65,6 +66,9 @@ CREATE TABLE IF NOT EXISTS conversation_sessions (
 )ENGINE=InnoDB CHARSET=utf8mb4 COLLATE utf8mb4_bin;
 
 CREATE INDEX ix_sessions_owner_updated ON conversation_sessions (owner_id, updated_at);
+CREATE INDEX ix_sessions_created_id ON conversation_sessions (created_at DESC, session_id);
+CREATE INDEX ix_sessions_owner_created_id ON conversation_sessions (owner_id, created_at DESC, session_id);
+CREATE INDEX ix_sessions_updated_id ON conversation_sessions (updated_at DESC, session_id DESC);
 
 CREATE TABLE IF NOT EXISTS generation_events (
 	request_id VARCHAR(128) NOT NULL, 

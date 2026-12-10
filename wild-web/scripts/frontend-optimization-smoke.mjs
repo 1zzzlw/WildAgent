@@ -26,7 +26,7 @@ try {
     const {scene:store,pinia}=window.presentationTest;
     useAuthStore(pinia).user.identity=2;
     agentBridge.syncBlueprintToBackend=async()=>true;
-    agentBridge.fetchSessionList=async()=>[];
+    agentBridge.fetchSessionList=async()=>({items:[],next_cursor:null});
     const source=await fetch('/scripts/fixtures/presentation.json').then(r=>r.json());
     check(await store.loadBlueprint(source),'导入失败');await nextTick();
     const s=document.querySelector('.canvas-viewport').__vueParentComponent.setupState;

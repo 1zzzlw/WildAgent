@@ -3,11 +3,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import PurePosixPath
 import re
+from zlib import decompress
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import LargeBinary, Text, delete, func, insert, select, type_coerce, update
 
 from app.infrastructure.persistence.database import database
-from app.infrastructure.persistence.repositories.building_categories import latest_blueprint, validate_category
+from app.infrastructure.persistence.repositories.building_categories import latest_blueprint, latest_blueprint_query, validate_category
 from app.infrastructure.persistence.schema import blueprints
 from app.infrastructure.persistence.repositories.conversations import ensure_session
 from app.infrastructure.persistence.repositories.conversations import now_ms
@@ -51,6 +52,21 @@ class BlueprintRepository:
             row = conn.execute(select(blueprints).where(blueprints.c.filename == filename)).mappings().first()
             return dict(row) if row else None
 
+    def get_json_bytes(self, filename: str) -> bytes | None:
+        validate_filename(filename)
+        matches = blueprints.c.filename == filename
+        with database.engine.connect() as conn:
+            packed = func.compress(blueprints.c.blueprint_json, type_=LargeBinary)
+            row = conn.execute(select(packed).where(matches)).first()
+            if row is None:
+                return None
+            if row[0] is None:
+                # 未编译压缩支持的 MySQL 会返回 NULL。
+                text = conn.scalar(select(type_coerce(blueprints.c.blueprint_json, Text)).where(matches))
+                return text.encode("utf-8") if text is not None else None
+        # COMPRESS() 在 zlib 正文之前写入四字节的原始长度。
+        return decompress(row[0][4:])
+
     def list(self, user_id: str | None) -> list[dict]:
         with database.engine.connect() as conn:
             rows = conn.execute(select(*SUMMARY_COLUMNS).where(visible_to(blueprints.c.owner_id, user_id))
@@ -63,8 +79,7 @@ class BlueprintRepository:
 
     def for_session(self, session_id: str) -> dict | None:
         with database.engine.connect() as conn:
-            row = conn.execute(select(*SUMMARY_COLUMNS).where(blueprints.c.session_id == session_id)
-                               .order_by(blueprints.c.updated_at.desc(), blueprints.c.filename).limit(1)).mappings().first()
+            row = conn.execute(latest_blueprint_query(blueprints, session_id, *SUMMARY_COLUMNS)).mappings().first()
             return self.summary(dict(row)) if row else None
 
     def for_sessions(self, session_ids: list[str]) -> dict[str, dict]:

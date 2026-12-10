@@ -34,6 +34,9 @@ sessions = Table("conversation_sessions", metadata,
     Column("created_at", BigInteger, nullable=False),
     Column("updated_at", BigInteger, nullable=False), **options)
 Index("ix_sessions_owner_updated", sessions.c.owner_id, sessions.c.updated_at)
+Index("ix_sessions_created_id", sessions.c.created_at.desc(), sessions.c.session_id)
+Index("ix_sessions_owner_created_id", sessions.c.owner_id, sessions.c.created_at.desc(), sessions.c.session_id)
+Index("ix_sessions_updated_id", sessions.c.updated_at.desc(), sessions.c.session_id.desc())
 messages = Table("conversation_messages", metadata,
     Column("session_id", String(128), ForeignKey("conversation_sessions.session_id", ondelete="CASCADE"), primary_key=True),
     Column("message_id", String(128), primary_key=True),

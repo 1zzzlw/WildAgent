@@ -24,10 +24,16 @@ def validate_category(conn: Connection, category_id: int | None) -> None:
             raise ApplicationError("invalid_input", "该建筑标签已不存在，请重新选择")
 
 
+def latest_blueprint_query(blueprint_table, session_id, *columns):
+    return select(*columns).where(blueprint_table.c.session_id == session_id).order_by(
+        blueprint_table.c.updated_at.desc(), blueprint_table.c.filename
+    ).limit(1)
+
+
 def latest_blueprint(conn: Connection, session_id: str):
-    return conn.execute(select(blueprints.c.filename, blueprints.c.category_id)
-        .where(blueprints.c.session_id == session_id)
-        .order_by(blueprints.c.updated_at.desc(), blueprints.c.filename).limit(1)).first()
+    return conn.execute(latest_blueprint_query(
+        blueprints, session_id, blueprints.c.filename, blueprints.c.category_id
+    )).first()
 
 
 def set_session_category(conn: Connection, session_id: str, category_id: int | None) -> None:

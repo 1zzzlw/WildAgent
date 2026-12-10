@@ -1,6 +1,7 @@
 """HTTP 身份与共享资料访问检查。"""
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from redis.exceptions import RedisError
 from sqlalchemy.exc import SQLAlchemyError
@@ -59,6 +60,7 @@ async def enforce_write_access(request: Request, call_next):
             await run_in_threadpool(record_activity, user["id"], action,
                                     resource=path, details={"method": request.method, "status": response.status_code})
         elif request.method == "GET" and path.startswith("/api/scenes/"):
-            await run_in_threadpool(record_activity, user["id"], "blueprint.view",
-                                    resource=path.removeprefix("/api/scenes/"))
+            response.background = BackgroundTask(
+                record_activity, user["id"], "blueprint.view", resource=path.removeprefix("/api/scenes/")
+            )
     return response

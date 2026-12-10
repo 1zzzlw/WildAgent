@@ -1,10 +1,10 @@
 <template>
-  <div class="session-list-panel">
+  <div ref="panel" class="session-list-panel">
     <p v-if="scene.document?.dirty" class="session-save-notice" role="status">
       <el-icon><WarningFilled /></el-icon>当前修改保留在此浏览器，点击「保存」可更新服务器蓝图。
     </p>
     <div class="session-picker-tools">
-      <el-input v-model="searchQuery" placeholder="搜索会话名称或 ID"
+      <el-input v-model="searchQuery" placeholder="搜索会话名称或 ID" maxlength="255"
         :prefix-icon="Search" clearable aria-label="搜索会话" />
       <el-button v-if="auth.canEdit" type="primary" :disabled="busy" @click="workspace.newScene()">
         <el-icon><Plus /></el-icon><span>新建会话</span>
@@ -20,15 +20,15 @@
     </label>
     <p v-if="categoriesError" class="session-category-error" role="status">{{ categoriesError }}</p>
     <div class="session-list-hint">
-      <span>{{ filteredSessions.length }} 个会话</span>
+      <span>已显示 {{ workspace.visibleSessions.length }} 个会话</span>
       <span>按创建时间排序</span>
     </div>
     <div class="session-cards" aria-label="会话列表">
-      <div v-for="session in filteredSessions" :key="session.session_id"
+      <div v-for="session in workspace.visibleSessions" :key="session.session_id"
         :class="['session-card', { 'session-active': session.session_id === agentStore.currentSessionId }]">
         <button type="button" class="session-select"
           :aria-current="session.session_id === agentStore.currentSessionId ? 'true' : undefined"
-          :disabled="busy" @click="selectSession(session.session_id)">
+          :disabled="editingInProgress" @click="selectSession(session.session_id)">
           <span :class="['header-dot', `dot-${session.status}`]"></span>
           <span class="session-card-body">
             <span class="session-name-row">
@@ -61,7 +61,14 @@
           </template>
         </el-dropdown>
       </div>
-      <div v-if="filteredSessions.length === 0" class="session-empty">
+      <div v-if="workspace.sessionListLoading" class="session-empty" role="status">正在加载会话…</div>
+      <el-button v-else-if="workspace.sessionListError" @click="workspace.restoreSessions(!!workspace.sessionNextCursor)">
+        加载失败，点击重试
+      </el-button>
+      <div v-else-if="workspace.sessionNextCursor" ref="pageEnd" class="session-page-end">
+        <el-button text @click="workspace.restoreSessions(true)">加载更多会话</el-button>
+      </div>
+      <div v-else-if="workspace.sessionListReady && workspace.visibleSessions.length === 0" class="session-empty">
         {{ searchQuery.trim() || categoryFilter !== -1 ? '没有符合条件的会话' : '暂无会话' }}
       </div>
     </div>
@@ -69,7 +76,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, h, onActivated, onMounted } from 'vue'
+import { ref, computed, h, onActivated, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Check, Plus, Search, WarningFilled } from '@element-plus/icons-vue'
 import { useAgentStore, formatRelativeTime } from '../../stores/agentStore'
@@ -86,9 +93,12 @@ const presence = usePresenceStore()
 
 const agentStore = useAgentStore()
 const workspace = useWorkspaceStore()
-const busy = computed(() => workspace.isSaving || workspace.isImporting || scene.isCommitting || scene.isLoading)
-const searchQuery = ref('')
-const categoryFilter = ref(-1)
+const editingInProgress = computed(() => workspace.isSaving || workspace.isImporting || scene.isCommitting)
+const busy = computed(() => editingInProgress.value || scene.isLoading)
+const searchQuery = ref(workspace.sessionSearch)
+const categoryFilter = ref(workspace.sessionCategory)
+const panel = ref<HTMLElement | null>(null)
+const pageEnd = ref<HTMLElement | null>(null)
 const categories = ref<BuildingCategory[]>([])
 const categoriesError = ref('')
 const assigning = ref(false)
@@ -101,16 +111,28 @@ async function loadCategories() {
   catch { categoriesError.value = '建筑分类暂不可用' }
   finally { loadingCategories = false }
 }
-onMounted(loadCategories)
-onActivated(loadCategories)
-const filteredSessions = computed(() => {
-  const query = searchQuery.value.trim().toLowerCase()
-  return agentStore.sessions
-    .filter(session => !query || session.name.toLowerCase().includes(query) || session.session_id.toLowerCase().includes(query))
-    .filter(session => categoryFilter.value === -1 || (session.category_id ?? 0) === categoryFilter.value)
-    .slice()
-    .sort((a, b) => b.created_at - a.created_at || a.session_id.localeCompare(b.session_id))
+onMounted(() => {
+  void loadCategories()
+  if (workspace.sessionListReady && !workspace.sessionListLoading) void workspace.restoreSessions()
 })
+onActivated(loadCategories)
+function applyFilters() {
+  workspace.filterSessions(searchQuery.value, categoryFilter.value)
+  panel.value?.closest('.dock-content')?.scrollTo({ top: 0 })
+}
+watch(searchQuery, (_, __, onCleanup) => {
+  const timer = window.setTimeout(applyFilters, 250)
+  onCleanup(() => window.clearTimeout(timer))
+})
+watch(categoryFilter, applyFilters)
+watch(pageEnd, (target, _, onCleanup) => {
+  if (!target) return
+  const observer = new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) void workspace.restoreSessions(true)
+  }, { root: target.closest('.dock-content'), rootMargin: '0px 0px 48px 0px' })
+  observer.observe(target)
+  onCleanup(() => observer.disconnect())
+}, { flush: 'post' })
 
 async function assignCategory(session: SessionInfo) {
   const categoryId = ref(session.category_id ?? 0)
@@ -140,12 +162,13 @@ async function assignCategory(session: SessionInfo) {
     if (!await agentBridge.updateSessionMeta(session.session_id, { category_id: next })) return
     const current = agentStore.sessions.find(item => item.session_id === session.session_id)
     if (current) current.category_id = next
+    if (workspace.sessionCategory !== -1) void workspace.restoreSessions()
     ElMessage.success('已更新建筑分类')
   } finally { assigning.value = false }
 }
 
 async function selectSession(sessionId: string) {
-  if (busy.value || sessionId === agentStore.currentSessionId) return
+  if (editingInProgress.value || sessionId === agentStore.currentSessionId) return
   if (await workspace.openSession(sessionId)) {
     const name = agentStore.sessions.find(item => item.session_id === sessionId)?.name || '未命名建筑'
     if (auth.canEdit) agentStore.addSystemMessage(`✅ 已切换到: ${name}`)
@@ -170,6 +193,7 @@ async function deleteSession(sessionId: string) {
   const wasCurrentSession = sessionId === agentStore.currentSessionId
   void workspace.discardLocalDraft(sessionId)
   agentStore.removeSession(sessionId)
+  void workspace.restoreSessions()
   if (wasCurrentSession) {
     scene.document = null
     await workspace.openSession(agentStore.currentSessionId)
@@ -187,7 +211,11 @@ async function renameSession(session: SessionInfo) {
       cancelButtonText: '取消',
     })
     const name = value.trim()
-    if (name !== session.name) agentStore.renameSession(session.session_id, name)
+    if (name === session.name) return
+    if ((session.filename || workspace.isServerSession(session.session_id))
+        && !await agentBridge.updateSessionMeta(session.session_id, { name })) return
+    agentStore.renameSession(session.session_id, name)
+    if (workspace.sessionSearch) void workspace.restoreSessions()
   } catch {
     // 用户取消
   }

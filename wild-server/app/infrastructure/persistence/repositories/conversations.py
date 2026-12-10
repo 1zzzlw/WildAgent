@@ -3,11 +3,12 @@ from __future__ import annotations
 from time import time
 from uuid import uuid4
 
-from sqlalchemy import delete, func, insert, select, true, update
+from sqlalchemy import and_, case, delete, func, insert, or_, select, true, update
 from sqlalchemy.exc import IntegrityError
 
 from app.infrastructure.persistence.database import database
-from app.infrastructure.persistence.repositories.building_categories import set_session_category
+from app.infrastructure.persistence.repositories.building_categories import latest_blueprint_query, set_session_category
+from app.infrastructure.persistence.schema import blueprints
 from app.infrastructure.persistence.schema import messages
 from app.infrastructure.persistence.schema import sessions
 from app.infrastructure.persistence.schema import turns
@@ -70,6 +71,81 @@ class ConversationRepository:
             return [{**row["metadata_json"], "session_id": row["session_id"], "category_id": row["category_id"], "created_at": row["created_at"],
                      "updated_at": row["updated_at"], "message_count": row["message_count"] or 0,
                      "turn_count": row["turn_count"] or 0} for row in rows]
+
+    def list_page(
+        self,
+        user_id: str | None,
+        *,
+        limit: int,
+        before: tuple[int, str] | None,
+        search: str,
+        category_id: int | None,
+        resume: str | None,
+    ) -> tuple[list[tuple[dict, dict | None]], tuple[dict, dict | None] | None]:
+        candidate = blueprints.alias("latest_candidate")
+        latest_filename = latest_blueprint_query(
+            candidate, sessions.c.session_id, candidate.c.filename
+        ).correlate(sessions).scalar_subquery()
+        blueprint_keys = ("filename", "name", "category_id", "elements_count", "components_count", "locked")
+        visibility = visible_to(sessions.c.owner_id, user_id)
+        order = (sessions.c.created_at.desc(), sessions.c.session_id)
+        summary = select(
+            sessions.c.session_id, sessions.c.metadata_json, sessions.c.category_id,
+            sessions.c.created_at, sessions.c.updated_at,
+            *(blueprints.c[key].label(f"blueprint_{key}") for key in blueprint_keys),
+        ).select_from(sessions.outerjoin(blueprints, blueprints.c.filename == latest_filename)).where(visibility)
+        seek = true()
+        if before is not None:
+            timestamp, session_id = before
+            seek = or_(
+                sessions.c.created_at < timestamp,
+                and_(sessions.c.created_at == timestamp, sessions.c.session_id > session_id),
+            )
+        page = summary.where(seek).order_by(*order).limit(limit)
+        if category_id is not None:
+            category = case(
+                (blueprints.c.filename.is_not(None), blueprints.c.category_id),
+                else_=sessions.c.category_id,
+            )
+            page = page.where(category == category_id if category_id else category.is_(None))
+        if search:
+            name = func.trim(sessions.c.metadata_json["name"].as_string())
+            searchable_name = case(
+                (name.not_in(("", "新建筑", "未命名建筑")), name),
+                else_=func.coalesce(func.nullif(blueprints.c.name, ""), func.nullif(name, ""), "未命名建筑"),
+            )
+            page = page.where(or_(
+                func.lower(searchable_name).contains(search, autoescape=True),
+                func.lower(sessions.c.session_id).contains(search, autoescape=True),
+            ))
+        if category_id is None and not search:
+            # 先用覆盖索引完成排序和截断，再读会话元数据及蓝图摘要。
+            keys = select(sessions.c.session_id, sessions.c.created_at).where(
+                visibility, seek
+            ).order_by(*order).limit(limit).subquery("session_page")
+            page = summary.join(keys, keys.c.session_id == sessions.c.session_id).order_by(
+                keys.c.created_at.desc(), keys.c.session_id
+            )
+
+        def unpack(row):
+            meta = {**row["metadata_json"], **{key: row[key] for key in (
+                "session_id", "category_id", "created_at", "updated_at",
+            )}}
+            blueprint = {key: row[f"blueprint_{key}"] for key in blueprint_keys} if row["blueprint_filename"] else None
+            return meta, blueprint
+
+        with database.engine.connect() as conn:
+            rows = conn.execute(page).mappings().all()
+            restored = None
+            if resume is not None:
+                if resume:
+                    restored = next((row for row in rows if row["session_id"] == resume), None)
+                    if restored is None:
+                        restored = conn.execute(summary.where(sessions.c.session_id == resume)).mappings().first()
+                if restored is None:
+                    recent = summary.order_by(sessions.c.updated_at.desc(), sessions.c.session_id.desc()).limit(1)
+                    restored = conn.execute(recent).mappings().first()
+        return [unpack(row) for row in rows], unpack(restored) if restored is not None else None
 
     @staticmethod
     def _replace(conn, table, session_id: str, values: list[dict]) -> None:

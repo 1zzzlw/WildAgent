@@ -40,10 +40,10 @@ def _read_session_meta(session_id: str) -> dict | None:
     return conversations.read(_safe_session_id(session_id))
 
 
-def _build_session_info(session_id: str, meta: dict, bp: dict | None) -> dict:
+def _build_session_info(session_id: str, meta: dict, bp: dict | None, *, include_counts: bool = True) -> dict:
     name = str(meta.get("name") or "").strip()
     custom = name if name not in {"", "新建筑", "未命名建筑"} else ""
-    return {
+    info = {
         "session_id": session_id, "filename": bp["filename"] if bp else meta.get("filename"),
         "name": custom or compact_blueprint_title(bp["name"] if bp else name),
         "building_type": meta.get("building_type"),
@@ -51,11 +51,13 @@ def _build_session_info(session_id: str, meta: dict, bp: dict | None) -> dict:
         "created_at": meta.get("created_at", 0), "updated_at": meta.get("updated_at", 0),
         "elements_count": bp["elements_count"] if bp else 0,
         "components_count": bp["components_count"] if bp else 0,
-        "message_count": meta.get("message_count", len(meta.get("messages", []))),
-        "turn_count": meta.get("turn_count", len(meta.get("turns", []))),
         "status": "saved" if bp else "draft",
         "locked": bool(bp and bp.get("locked")),
     }
+    if include_counts:
+        info["message_count"] = meta.get("message_count", len(meta.get("messages", [])))
+        info["turn_count"] = meta.get("turn_count", len(meta.get("turns", [])))
+    return info
 
 
 def list_sessions(user: dict | None):
@@ -64,6 +66,34 @@ def list_sessions(user: dict | None):
     blueprints = blueprint_repository.for_sessions([meta["session_id"] for meta in metadata])
     values = [_build_session_info(meta["session_id"], meta, blueprints.get(meta["session_id"])) for meta in metadata]
     return values
+
+
+def list_session_page(user: dict | None, *, limit: int, cursor: str | None,
+                      search: str, category_id: int | None, resume: str | None) -> dict:
+    before = None
+    if cursor is not None:
+        match = re.fullmatch(r"([0-9]{1,19}):([A-Za-z0-9_-]{1,128})", cursor)
+        if match is None or int(match[1]) > 2**63 - 1:
+            raise ApplicationError("invalid_input", "无效的会话分页游标")
+        before = int(match[1]), match[2]
+    if resume:
+        _safe_session_id(resume)
+    rows, restored = conversations.list_page(
+        (user or {}).get("id"), limit=limit + 1, before=before,
+        search=search.strip().lower(), category_id=category_id, resume=resume,
+    )
+    result = {
+        "items": [_build_session_info(meta["session_id"], meta, bp, include_counts=False)
+                  for meta, bp in rows[:limit]],
+        "next_cursor": None,
+    }
+    if len(rows) > limit:
+        last = rows[limit - 1][0]
+        result["next_cursor"] = f'{last["created_at"]}:{last["session_id"]}'
+    if restored is not None:
+        meta, bp = restored
+        result["resume_session"] = _build_session_info(meta["session_id"], meta, bp, include_counts=False)
+    return result
 
 
 def create_session(user: dict | None):

@@ -56,7 +56,6 @@ import { isGuestPanel, PANEL_SHORTCUTS, useUIStore, type PanelType } from '../..
 import { useSceneStore } from '../../stores/sceneStore'
 import { useSelectionStore } from '../../stores/selectionStore'
 import { useAuthStore } from '../../stores/authStore'
-import { useWorkspaceStore } from '../../stores/workspaceStore'
 import EditorTools from './EditorTools.vue'
 import SceneTree from '../panels/SceneTree.vue'
 import ValidationPanel from '../panels/ValidationPanel.vue'
@@ -68,12 +67,10 @@ const MaterialPanel = defineAsyncComponent(() => import('../panels/MaterialPanel
 const WorldLookPanel = defineAsyncComponent(() => import('../panels/WorldLookPanel.vue'))
 const ui = useUIStore()
 const buildingVisible = computed(() => ui.panelOpen && ui.activePanel === 'building')
-const workspace = useWorkspaceStore()
 const visitedPanels = ref(new Set<PanelType>())
 watch([() => ui.activePanel, () => ui.panelOpen], ([panel, open]) => {
   if (!open) return
   visitedPanels.value.add(panel)
-  if (panel === 'sessions') void workspace.restoreSessions(true)
 }, { immediate: true })
 const scene = useSceneStore()
 const selection = useSelectionStore()

@@ -51,7 +51,7 @@ import { trackSessionActivity } from '../extensions/presence/activity'
 import { PRESENCE_VISITOR_NAME_CHANGED_EVENT } from '../extensions/presence/types'
 import { generateSceneSummary } from '../wild/sceneSummary'
 import { AGENT_PROTOCOL_VERSION, createUserMessageRequest } from './protocol'
-import type { AgentMessage, AgentReplyResponse, AgentTurn, BlueprintGeneratedResponse, ChatMessage, SessionInfo, StopGenerationRequest } from '../types/agent'
+import type { AgentMessage, AgentReplyResponse, AgentTurn, BlueprintGeneratedResponse, ChatMessage, SessionInfo, SessionPage, StopGenerationRequest } from '../types/agent'
 import type { Blueprint } from '../types/blueprint'
 
 type BlueprintImportTarget = SessionInfo & { filename: string }
@@ -1130,15 +1130,23 @@ export class AgentBridge {
     }
   }
 
-  /** 获取当前账号可访问的会话列表。 */
-  async fetchSessionList(): Promise<Array<{ session_id?: string; filename?: string; name: string; elements_count: number; updated_at: number; created_at?: number; components_count?: number; message_count?: number; status?: string; building_type?: string; locked?: boolean; category_id?: number | null }> | null> {
+  /** 获取当前账号可访问的一页会话摘要。 */
+  async fetchSessionList(
+    options: { cursor?: string; search: string; category: number; resume?: string },
+    signal: AbortSignal,
+  ): Promise<SessionPage | null> {
     try {
-      const baseUrl = this.httpBaseUrl
-
-      const response = await fetch(`${baseUrl}/api/sessions`, { cache: 'no-store' })
-      return response.ok ? await response.json() : null
+      const query = new URLSearchParams({ limit: '20' })
+      if (options.cursor) query.set('cursor', options.cursor)
+      if (options.search) query.set('search', options.search)
+      if (options.category >= 0) query.set('category_id', String(options.category))
+      if (options.resume !== undefined) query.set('resume', options.resume)
+      const response = await fetch(`${this.httpBaseUrl}/api/sessions?${query}`, { cache: 'no-store', signal })
+      if (!response.ok) return null
+      const page = await response.json()
+      return Array.isArray(page.items) ? page : null
     } catch (err) {
-      console.error('[AgentBridge] 获取会话列表失败:', err)
+      if (!signal.aborted) console.error('[AgentBridge] 获取会话列表失败:', err)
       return null
     }
   }

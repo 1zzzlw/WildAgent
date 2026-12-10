@@ -1,5 +1,6 @@
 """blueprints 业务用例，传输协议由 API 层适配。"""
 
+import json
 from collections.abc import Callable
 
 from app.application.errors import ApplicationError
@@ -20,14 +21,18 @@ def list_scenes(user: dict | None):
     return blueprint_repository.list(user.get("id"))
 
 
-def get_scene(filename: str):
+def get_scene_json(filename: str) -> bytes:
     try:
-        row = blueprint_repository.get(filename)
+        body = blueprint_repository.get_json_bytes(filename)
     except ValueError as exc:
         raise ApplicationError('invalid_input', str(exc)) from exc
-    if row is None:
+    if body is None:
         raise ApplicationError('not_found', "蓝图不存在")
-    return row["blueprint_json"]
+    return body
+
+
+def get_scene(filename: str):
+    return json.loads(get_scene_json(filename))
 
 
 def update_scene(filename: str, user: dict | None, blueprint: dict=None, *,

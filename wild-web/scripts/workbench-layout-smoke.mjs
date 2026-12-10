@@ -7,30 +7,58 @@ import { launchEditorBrowser } from './editor-browser.mjs'
 const output = process.argv[2] || '../.workbuddy/editor-ui-20261201'
 const sample = JSON.parse(await readFile('scripts/fixtures/presentation.json', 'utf8'))
 const target = { ...sample, meta: { ...sample.meta, name: '切换目标' } }
+const olderBlueprint = { ...sample, meta: { ...sample.meta, name: '跨页蓝图' } }
 const primary = process.env.UI_BLUEPRINT ? JSON.parse(await readFile(process.env.UI_BLUEPRINT, 'utf8')) : sample
 const sessions = [primary, target].map((blueprint, index) => ({
   session_id: `layout-${index}`, filename: `layout-${index}.wild`,
   name: blueprint.meta.name, status: 'saved', category_id: index === 0 ? 2 : 1,
   created_at: Date.now() - index * 3600000, updated_at: Date.now() - index,
 }))
+const olderSessions = Array.from({ length: 21 }, (_, index) => ({
+  session_id: `older-${index}`, name: `历史草稿 ${index}`, status: 'draft', category_id: null,
+  created_at: sessions[1].created_at - index - 1, updated_at: sessions[1].created_at - index - 1,
+  elements_count: 0,
+}))
+Object.assign(olderSessions[20], { filename: 'older-20.wild', name: olderBlueprint.meta.name, status: 'saved' })
+const allSessions = [...sessions, ...olderSessions]
 let allowSave = true
 let writes = 0
 let guest = false
+let holdLayoutTarget = false
 const server = await createServer({
   logLevel: 'error', server: { host: '127.0.0.1', port: 5192, strictPort: true },
   plugins: [{ name: 'workbench-fixture', configureServer(server) {
     server.middlewares.use((request, response, next) => {
-      const path = new URL(request.url, 'http://localhost').pathname
+      const { pathname: path, searchParams } = new URL(request.url, 'http://localhost')
       if (!path.startsWith('/api/')) return next()
       let payload = {}
       if (path === '/api/auth/session') payload = { id: 'layout-check', username: guest ? '访客' : 'zlw', role: guest ? 'guest' : 'editor', identity: guest ? 1 : 2 }
-      else if (path === '/api/sessions') payload = sessions
+      else if (path === '/api/sessions') {
+        const resume = searchParams.get('resume')
+        const search = searchParams.get('search') || ''
+        const category = searchParams.get('category_id')
+        const limit = Number(searchParams.get('limit'))
+        const filtered = allSessions.filter(item =>
+          (item.name.includes(search) || item.session_id.includes(search))
+          && (category === null || Number(category) === (item.category_id ?? 0)))
+        const start = filtered.findIndex(item => item.session_id === searchParams.get('cursor')) + 1
+        const items = filtered.slice(start, start + limit)
+        payload = { items, next_cursor: start + limit < filtered.length ? items.at(-1).session_id : null }
+        if (resume !== null) payload.resume_session = allSessions.find(session => session.session_id === resume) || sessions[0]
+      }
       else if (path === '/api/building-categories') payload = [{ id: 1, name: '公共建筑' }, { id: 2, name: '居住建筑' }]
       else if (path.startsWith('/api/scenes/') && request.method === 'PUT') {
         writes++
         if (!allowSave) { response.statusCode = 503; payload = { detail: '保存失败回归' } }
       } else if (path === '/api/scenes/layout-0.wild') payload = primary
-      else if (path === '/api/scenes/layout-1.wild') payload = target
+      else if (path === '/api/scenes/layout-1.wild') {
+        if (holdLayoutTarget) {
+          response.once('close', () => { holdLayoutTarget = false })
+          return
+        }
+        payload = target
+      }
+      else if (path === '/api/scenes/older-20.wild') payload = olderBlueprint
       else if (path.endsWith('/messages') || path.endsWith('/turns')) payload = []
       else if (path.startsWith('/api/sessions/')) payload = sessions.find(session => path.endsWith(session.session_id)) || {}
       response.setHeader('Content-Type', 'application/json')
@@ -76,6 +104,33 @@ try {
   const sessionPicker = '.editor-dock button[aria-label="会话列表"]'
   const sessionList = '.dock-content .session-list-panel'
   await p.wait('document.querySelector(".save-state")?.textContent.includes("已保存")')
+
+  await click(sessionPicker)
+  await p.wait('document.querySelectorAll(".session-card").length === 20')
+  await p.evaluate('document.querySelector(".dock-content").scrollTop = document.querySelector(".dock-content").scrollHeight')
+  await p.wait('document.querySelectorAll(".session-card").length === 23')
+  assert.equal(await p.evaluate('new Set([...document.querySelectorAll(".session-id")].map(item => item.title)).size'), 23)
+  const setSearch = value => p.evaluate(`(() => {
+    const input = document.querySelector('input[aria-label="搜索会话"]')
+    input.value = ${JSON.stringify(value)}
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })()`)
+  await setSearch('切换目标')
+  await p.wait('document.querySelectorAll(".session-card").length === 1 && document.querySelector(".session-id").title === "layout-1"')
+  holdLayoutTarget = true
+  await click('.session-select')
+  await p.wait('document.querySelector(".save-state")?.textContent === "读取会话中…"')
+  await setSearch('older-20')
+  await p.wait('document.querySelectorAll(".session-card").length === 1 && document.querySelector(".session-id").title === "older-20"')
+  await click('.session-select')
+  await p.wait('document.querySelector(".document-name")?.textContent === "跨页蓝图"')
+  assert.equal(holdLayoutTarget, false, '切换会话应取消上一次蓝图下载')
+  await p.evaluate('window.beforePaginationReload = true')
+  await p.send('Page.reload', {})
+  await p.wait('!window.beforePaginationReload && document.querySelector(".document-name")?.textContent === "跨页蓝图"')
+  assert.equal(await p.evaluate('document.querySelector(".wild-editor").__vueParentComponent.setupState.workspace.openSession("layout-0")'), true)
+  if (await p.evaluate(shown(sessionList))) await click('button[aria-label="场景树"]')
+  console.log('PASS session pagination, cross-page search and restore outside the first page')
 
   const boxFixture = {
     meta: { version: '1.0', type: 'building', name: '框选回归' },

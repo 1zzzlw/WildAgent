@@ -25,7 +25,7 @@ try {
     useAuthStore().user = {id:'lazy-panel', username:'fixture', role:'editor', identity:2}
     useUIStore().activePanel = 'aiChat'
     useUIStore().panelOpen = true
-    agentBridge.fetchSessionList = async () => []
+    agentBridge.fetchSessionList = async () => ({ items: [], next_cursor: null })
     useItemCatalogStore().load = async () => {}
     const host = document.createElement('div')
     host.style.cssText = 'position:fixed;inset:0 auto 0 0;width:460px;z-index:1000'

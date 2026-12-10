@@ -448,3 +448,9 @@ export interface SessionInfo {
   turn_count?: number        // Agent 执行轮次数量
   status: 'saved' | 'draft' | 'generating'  // 会话状态
 }
+
+export interface SessionPage {
+  items: SessionInfo[]
+  next_cursor: string | null
+  resume_session?: SessionInfo
+}

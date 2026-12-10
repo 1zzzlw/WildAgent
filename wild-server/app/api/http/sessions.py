@@ -1,6 +1,6 @@
 """会话、聊天消息与执行轮次 API；存储与并发合并由仓储负责。"""
 
-from fastapi import APIRouter, Body, Request
+from fastapi import APIRouter, Body, Query, Request
 from fastapi.responses import JSONResponse
 import app.application.sessions as use_cases
 
@@ -8,8 +8,21 @@ router = APIRouter(prefix="/api/sessions", tags=["sessions"])
 
 
 @router.get("")
-def list_sessions(request: Request):
-    result = use_cases.list_sessions(getattr(request.state, "user", None))
+def list_sessions(
+    request: Request,
+    limit: int | None = Query(None, ge=1, le=100),
+    cursor: str | None = Query(None, max_length=148),
+    search: str = Query("", max_length=255),
+    category_id: int | None = Query(None, ge=0, le=2147483647),
+    resume: str | None = Query(None, max_length=128),
+):
+    user = getattr(request.state, "user", None)
+    if limit is None and cursor is None and not search and category_id is None and resume is None:
+        result = use_cases.list_sessions(user)
+    else:
+        result = use_cases.list_session_page(
+            user, limit=limit or 20, cursor=cursor, search=search, category_id=category_id, resume=resume
+        )
     return JSONResponse(result, headers={'Cache-Control': 'no-store, max-age=0'})
 
 

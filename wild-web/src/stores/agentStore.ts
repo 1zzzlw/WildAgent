@@ -775,6 +775,7 @@ export const useAgentStore = defineStore('agent', () => {
     if (info) {
       info.name = newName
       info.updated_at = Date.now()
+      if (info.status === 'draft') saveDraftSessions(sessions.value)
     }
   }
 
