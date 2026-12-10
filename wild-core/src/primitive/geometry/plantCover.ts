@@ -19,6 +19,7 @@ export function buildPlantCover(source: MeshData, material: MaterialDef): MeshDa
   if (!count) return;
 
   const positions: number[] = [], indices: number[] = [], colors: number[] = [];
+  const farIndices: number[] = [];
   // MeshData 顶点色采用 sRGB，渲染端负责转换到线性空间。
   const [red, green, blue] = material.baseColor;
   // 同样的局部几何共用确定性的采样结果，移动、重载和实例化时不抖动。
@@ -45,10 +46,18 @@ export function buildPlantCover(source: MeshData, material: MaterialDef): MeshDa
       colors.push(Math.min(1, red * variation * tint[i] * (1 + .72 * young)),
         Math.min(1, green * variation * tint[i]), Math.min(1, blue * variation * tint[i] * (1 - .34 * young)));
     }
-    for (const vertex of triangles) indices.push(first + vertex);
+    // 按表面积的采样顺序均匀保留整片叶子。两个档位共用完整的顶点与颜色。
+    const targetIndices = count >= 24 && index % 3 === 1 ? farIndices : indices;
+    for (const vertex of triangles) targetIndices.push(first + vertex);
   }
 
-  return { geometry: new Float32Array(positions), indices: new Uint32Array(indices), vertexColors: new Float32Array(colors),
+  const fullIndices = new Uint32Array(farIndices.length + indices.length);
+  fullIndices.set(farIndices);
+  fullIndices.set(indices, farIndices.length);
+  const plantCoverLod = farIndices.length
+    ? { indexCount: farIndices.length, leafSize: cover.size * (blades ? 1.8 : 1.5) }
+    : undefined;
+  return { geometry: new Float32Array(positions), indices: fullIndices, vertexColors: new Float32Array(colors), plantCoverLod,
     transform: source.transform, elementId: source.elementId, materialRef: source.materialRef, visualOnly: true };
 }
 

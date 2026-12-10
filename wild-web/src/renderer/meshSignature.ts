@@ -16,6 +16,8 @@ export function meshSignature(meshData: MeshData): string {
     meshData.normals ? hashTypedArray(meshData.normals) : 0,
     meshData.uvs ? hashTypedArray(meshData.uvs) : 0,
     meshData.vertexColors ? hashTypedArray(meshData.vertexColors) : 0,
+    meshData.plantCoverLod?.indexCount ?? 0,
+    meshData.plantCoverLod?.leafSize ?? 0,
   ].join(':')
 }
 

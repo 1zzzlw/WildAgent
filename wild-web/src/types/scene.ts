@@ -96,6 +96,7 @@ export interface MeshData {
   indices?: Uint32Array
   vertexColors?: Float32Array
   visualOnly?: boolean
+  plantCoverLod?: import('wild-core/primitive').MeshData['plantCoverLod']
   materialRef: string
   transform: {
     position: [number, number, number]

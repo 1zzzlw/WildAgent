@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
@@ -261,6 +262,42 @@ try {
   )
   const bool = (op, operands = ['a', 'b'], id = 'result') =>
     solid('boolean', { operation: op, operands, cutMaterial: op === 'difference' ? 'cut' : undefined }, id)
+  const firstSolid = solid('extrude', { profile: rect(1, 1), vector: [0, 2, 0] }, 'a')
+  const movedSolid = {
+    ...firstSolid,
+    id: 'b',
+    material: 'cut',
+    position: [6, 0, 0],
+    rotation: [0, 0.5, 0],
+    scale: [2, 1, 1]
+  }
+  const tallerSolid = { ...movedSolid, id: 'taller', position: [12, 0, 0], vector: [0, 3, 0] }
+  await good('shared_solid_shape', [firstSolid, movedSolid, tallerSolid], 48, 0.001, (_, entity) => {
+    const [first, moved, taller] = entity.meshes
+    assert.notStrictEqual(first, moved)
+    assert.strictEqual(first.geometry, moved.geometry)
+    assert.strictEqual(first.indices, moved.indices)
+    assert.strictEqual(first.normals, moved.normals)
+    assert.notStrictEqual(first.geometry, taller.geometry)
+    assert.equal(first.elementId, 'a')
+    assert.equal(moved.elementId, 'b')
+    assert.equal(moved.materialRef, 'cut')
+    assert.deepEqual(moved.transform, {
+      position: movedSolid.position, rotation: movedSolid.rotation, scale: movedSolid.scale
+    })
+  })
+  const invalidScale = await api.reconstructEntity(bp([firstSolid, { ...movedSolid, scale: [-1, 1, 1] }]))
+  assert.deepEqual(invalidScale.meshes.map(mesh => mesh.elementId), ['a'])
+  assert.ok(invalidScale.diagnostics.some(d =>
+    d.elementId === 'b' && d.code === 'ELEMENT_BUILD_FAILED' && d.message === 'solid scale must be positive'
+  ))
+  await good(
+    'boolean_with_shared_solid_shapes',
+    [firstSolid, { ...firstSolid, id: 'b', position: [1, 0, 0] }, bool('intersection')],
+    4,
+    0.001,
+    m => assert.deepEqual(m.ids, ['result'])
+  )
   for (const [op, vol] of [
     ['union', 12],
     ['difference', 4],

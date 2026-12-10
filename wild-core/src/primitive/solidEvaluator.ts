@@ -1,7 +1,6 @@
 import { csgBoundaryTriangles } from './geometry/csgBoundary';
 import modeling from '@jscad/modeling';
 import type { GeometryElement, SolidParams, MeshData, EngineDiagnostic } from './types';
-import { buildSolid } from './geometry/solid';
 import { buildPrimitive } from './geometry/primitive';
 import {
   meshTriangles,
@@ -19,7 +18,7 @@ import {
 } from './geometry/solidMath';
 const { booleans, geometries, measurements } = modeling;
 /** Blueprint-local dependency evaluator. No source JSON or operand visibility is mutated. */
-export function createSolidEvaluator(elements: GeometryElement[]) {
+export function createSolidEvaluator(elements: GeometryElement[], buildSolid: (solid: SolidParams) => MeshData[]) {
   const by = new Map<string, GeometryElement>(),
     duplicates = new Set<string>();
   for (const e of elements) {

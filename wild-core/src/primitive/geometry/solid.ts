@@ -283,15 +283,36 @@ function sweep(s: SolidParams): Tri[] {
   if (closed) layers[layers.length - 1] = layers[0].map(p => [...p]);
   return layered(layers, pp[0], pp[pp.length - 1], closed);
 }
-export function buildSolid(s: SolidParams): MeshData[] {
+export function buildSolid(s: SolidParams, solidBuffers?: Map<string, MeshData[]>): MeshData[] {
   if (s.scale?.some(v => !Number.isFinite(v) || v <= 0)) throw Error('solid scale must be positive');
   if (s.smoothAngle !== undefined && (!Number.isFinite(s.smoothAngle) || s.smoothAngle < 0 || s.smoothAngle > 1.57)) {
     throw Error('solid.smoothAngle 必须在 0～1.57 弧度之间');
   }
-  const ts = validateTriangles(shapeTriangles(s));
-  return trianglesToMeshes(ts, s.material, {
-    position: s.position ?? [0, 0, 0],
-    rotation: s.rotation ?? [0, 0, 0],
-    scale: s.scale ?? [1, 1, 1]
-  }, s.smoothAngle);
+
+  const { id: _id, position, rotation, scale, material = 'default', _instanceTransform: _instance, ...shape } =
+    s as SolidParams & { _instanceTransform?: unknown };
+  const transform: MeshData['transform'] = {
+    position: position ?? [0, 0, 0],
+    rotation: rotation ?? [0, 0, 0],
+    scale: scale ?? [1, 1, 1]
+  };
+  let cacheable = true;
+  const key = solidBuffers && JSON.stringify(shape, (_key, value) => {
+    // 这些值在 JSON 键中可能与其他输入混淆，保留完整构建。
+    if (value === null || (typeof value === 'number' && (!Number.isFinite(value) || Object.is(value, -0)))) {
+      cacheable = false;
+    }
+    return value;
+  });
+  if (cacheable && key !== undefined) {
+    const cached = solidBuffers?.get(key);
+    if (cached) return cached.map(mesh => ({ ...mesh, materialRef: material, transform }));
+  }
+
+  const meshes = trianglesToMeshes(validateTriangles(shapeTriangles(s)), material, transform, s.smoothAngle);
+  if (cacheable && key !== undefined) {
+    // 仅共享形状缓冲。后续会给每个网格绑定 ID、贴图坐标和交互状态。
+    solidBuffers?.set(key, meshes.map(mesh => ({ ...mesh })));
+  }
+  return meshes;
 }

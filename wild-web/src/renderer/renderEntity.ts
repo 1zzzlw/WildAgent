@@ -26,6 +26,36 @@ import { disposeElementBehavior, interactElementBehavior, syncElementBehaviorRun
 const MAX_VERTICES = 50000
 const INSTANCE_CELL_SIZE = 16
 const renderKeys = new WeakMap<THREE.Object3D, string>()
+const plantCoverInstanceScales = new WeakMap<THREE.InstancedMesh, number>()
+const plantCoverViewCenter = new THREE.Vector3()
+const plantCoverViewport = new THREE.Vector4()
+
+function applyPlantCoverLod(mesh: THREE.Mesh, lod: MeshData['plantCoverLod']): void {
+  if (!lod) return
+  const reducedCameras = new WeakSet<THREE.Camera>()
+  const instances = mesh instanceof THREE.InstancedMesh ? mesh : undefined
+  const geometry = mesh.geometry
+  mesh.onBeforeRender = (renderer, _scene, camera) => {
+    const bounds = instances ? instances.boundingSphere : geometry.boundingSphere
+    if (!(camera instanceof THREE.PerspectiveCamera) || !bounds) return
+    plantCoverViewCenter.copy(bounds.center).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse)
+    const worldScale = mesh.matrixWorld.getMaxScaleOnAxis()
+    const nearDepth = -plantCoverViewCenter.z - bounds.radius * worldScale
+    const leafSize = lod.leafSize * worldScale * (instances ? plantCoverInstanceScales.get(instances) ?? 1 : 1)
+    const focalPixels = renderer.getCurrentViewport(plantCoverViewport).w * camera.projectionMatrix.elements[5] / 2
+    // 以包围球最近一侧估计叶片的投影尺寸。相机进出远景使用不同阈值，避免在边缘反复切换。
+    const threshold = reducedCameras.has(camera) ? 3.25 : 2.5
+    if (nearDepth > 0 && leafSize * focalPixels <= threshold * nearDepth) {
+      reducedCameras.add(camera)
+      geometry.setDrawRange(0, lod.indexCount)
+    } else {
+      reducedCameras.delete(camera)
+    }
+  }
+  mesh.onAfterRender = () => {
+    if (geometry.drawRange.count === lod.indexCount) geometry.setDrawRange(0, Infinity)
+  }
+}
 
 /**
  * 将 wild-core 的 MeshData 转换为 Three.js Mesh
@@ -97,6 +127,7 @@ function createMeshFromMeshData(
   if (meshData.visualOnly) {
     mesh.userData.visualOnly = true
     mesh.raycast = () => {}
+    applyPlantCoverLod(mesh, meshData.plantCoverLod)
   }
   mesh.userData.interactive = meshData.interactive || false
   mesh.userData.draggable = meshData.draggable || false
@@ -364,6 +395,7 @@ function createInstancedMesh(
   if (first.meshData.visualOnly) {
     instanced.userData.visualOnly = true
     instanced.raycast = () => {}
+    applyPlantCoverLod(instanced, first.meshData.plantCoverLod)
   }
   instanced.userData.ownsMaterial = !params
   return instanced
@@ -379,6 +411,8 @@ function updateInstanceMatrices(
   const scale = new THREE.Vector3()
   const euler = new THREE.Euler()
   const buffer = instanced.instanceMatrix.array
+  const hasPlantCoverLod = !!entries[0].meshData.plantCoverLod
+  let largestScale = 0
   let changed = false
 
   for (let index = 0; index < entries.length; index++) {
@@ -390,6 +424,10 @@ function updateInstanceMatrices(
       meshData.transform.rotation[2],
       'XYZ',
     )
+    if (hasPlantCoverLod) {
+      const [x, y, z] = meshData.transform.scale
+      largestScale = Math.max(largestScale, Math.abs(x), Math.abs(y), Math.abs(z))
+    }
     quaternion.setFromEuler(euler)
     scale.fromArray(meshData.transform.scale)
     matrix.compose(position, quaternion, scale)
@@ -406,6 +444,7 @@ function updateInstanceMatrices(
   }
   // 重建其他构件时保留已有实例缓冲及其剔除边界。
   if (changed) instanced.instanceMatrix.needsUpdate = true
+  if (hasPlantCoverLod) plantCoverInstanceScales.set(instanced, largestScale)
   if (changed || !instanced.boundingSphere) instanced.computeBoundingSphere()
   if (changed || !instanced.boundingBox) instanced.computeBoundingBox()
 }

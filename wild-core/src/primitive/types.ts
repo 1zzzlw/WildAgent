@@ -45,6 +45,8 @@ export interface MeshData {
   vertexColors?: Float32Array;
   /** 附着在原构件上的外观几何，碰撞和拾取仍使用原构件。 */
   visualOnly?: boolean;
+  /** 植被远景使用索引的前 indexCount 项，leafSize 是局部坐标中的叶片尺寸估计。 */
+  plantCoverLod?: { indexCount: number; leafSize: number };
   transform: {
     position: Vec3;
     rotation: Vec3;

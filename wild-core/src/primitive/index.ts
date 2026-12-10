@@ -4,13 +4,14 @@
  * 将 .wild 蓝图编译为可渲染的几何体与材质参数。
  * 这是引擎的唯一公开入口。
  */
-import type { Blueprint, ReconstructedEntity, AABB, MeshData, MaterialParams, EngineDiagnostic, Vec3 } from './types';
+import type { Blueprint, ReconstructedEntity, AABB, MeshData, MaterialParams, EngineDiagnostic, SolidParams, Vec3 } from './types';
 import { expandTemplates, expandPlacements } from './expander';
 import { resolveSpatialRelations } from './resolver';
 import { generateArchitecturalSurfaceAttributes, generatePlanarUVs, scaleMetricUVs } from './geometry/mesh-helper';
 import { applyMaterials } from './materials/apply';
 import { getElementBuilder } from './registry';
 import { buildPlantCover } from './geometry/plantCover';
+import { buildSolid } from './geometry/solid';
 import { normalizeBlueprintInput } from './parser';
 import { ElementGeometryCache } from './geometryCache';
 import type { CompileObserver } from '../profiler';
@@ -276,8 +277,10 @@ async function reconstructGeometry(bp: Blueprint, geometryCache?: ElementGeometr
   // 2.5 展开 placement（此时父构件已定位）
   expandPlacements(bp, elements, diagnostics);
 
+  const solidBuffers = new Map<string, MeshData[]>();
+  const buildLocalSolid = (solid: SolidParams) => buildSolid(solid, solidBuffers);
   const solidEvaluator = elements.some(element => element.type === 'solid' && element.kind === 'boolean')
-    ? (await import('./solidEvaluator')).createSolidEvaluator(elements)
+    ? (await import('./solidEvaluator')).createSolidEvaluator(elements, buildLocalSolid)
     : undefined;
   if (solidEvaluator) diagnostics.push(...solidEvaluator.notices);
   const hiddenElementIds = new Set(solidEvaluator?.hidden);
@@ -347,8 +350,8 @@ async function reconstructGeometry(bp: Blueprint, geometryCache?: ElementGeometr
           position: position ?? [0, 0, 0], rotation: rotation ?? [0, 0, 0], scale: scale ?? [1, 1, 1],
         } }];
       } else {
-        meshes = el.type === 'solid' && solidEvaluator ? solidEvaluator.build(el)
-          : geometryCache && el.type !== 'solid' ? geometryCache.build(el, metricUVs, registration.build)
+        meshes = el.type === 'solid' ? solidEvaluator?.build(el) ?? buildLocalSolid(el)
+          : geometryCache ? geometryCache.build(el, metricUVs, registration.build)
           : registration.build(el, metricUVs);
       }
     } catch (buildError) {
